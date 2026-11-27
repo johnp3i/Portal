@@ -76,7 +76,19 @@ public class QuotationController : Controller
     [HttpGet]
     public async Task<IActionResult> Index(int? status, int? customer, DateTime? dateFrom, DateTime? dateTo, string? search, int page = 1)
     {
+        // Remember the user's filters between visits (open a quotation, come back: still filtered).
+        var restoreUrl = Portal.Web.Services.ListFilterMemory.Apply(HttpContext, "quotation_filter_qs", "/Quotation");
+        if (restoreUrl != null)
+            return Redirect(restoreUrl);
+
         var pagedQuotations = await _quotationService.GetQuotationsPagedAsync(status, customer, dateFrom, dateTo, search, page);
+
+        // A remembered page can be past the end once data changes: fall back to page 1.
+        if (page > 1 && pagedQuotations.Items.Count == 0 && pagedQuotations.TotalCount > 0)
+        {
+            page = 1;
+            pagedQuotations = await _quotationService.GetQuotationsPagedAsync(status, customer, dateFrom, dateTo, search, page);
+        }
         var customers = await _customerService.GetCustomersAsync(null, true);
         var profile = await _businessService.GetBusinessProfileAsync(_tenantService.CurrentBusinessId);
 

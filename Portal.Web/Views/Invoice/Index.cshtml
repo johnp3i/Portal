@@ -9,13 +9,13 @@
         + (ViewBag.FinancialStatusFilter != null ? 1 : 0)
         + (ViewBag.CustomerFilter != null ? 1 : 0)
         + (ViewBag.VatPeriodFilter != null ? 1 : 0)
+        + (!string.IsNullOrEmpty((string?)ViewBag.DateFrom) ? 1 : 0)
+        + (!string.IsNullOrEmpty((string?)ViewBag.DateTo) ? 1 : 0)
         + (!string.IsNullOrWhiteSpace((string?)ViewBag.SearchTerm) ? 1 : 0);
-        // NOTE: InvoiceController.Index does not currently bind dateFrom/dateTo, so date inputs are
-        // not counted here (they would always read 0). Add them if/when the controller supports them.
 
     // Same export query-string on the desktop buttons and the mobile More menu so exports respect
     // the active filters in either layout.
-    var exportQuery = $"status={ViewBag.StatusFilter}&financialStatus={ViewBag.FinancialStatusFilter}&customer={ViewBag.CustomerFilter}&search={ViewBag.SearchTerm}&vatPeriodId={ViewBag.VatPeriodFilter}";
+    var exportQuery = $"status={ViewBag.StatusFilter}&financialStatus={ViewBag.FinancialStatusFilter}&customer={ViewBag.CustomerFilter}&search={ViewBag.SearchTerm}&vatPeriodId={ViewBag.VatPeriodFilter}&dateFrom={ViewBag.DateFrom}&dateTo={ViewBag.DateTo}";
 }
 
 <style>
@@ -143,8 +143,10 @@
                 <label>To</label>
                 <input type="date" name="dateTo" id="invoiceDateTo" value="@ViewBag.DateTo" />
             </div>
-            <div style="padding-bottom:2px;">
+            <div style="display:flex;gap:10px;padding-bottom:2px;">
                 <button type="submit" class="btn btn-primary">Filter</button>
+                @* ?reset=1 makes the server forget the remembered filters (see ListFilterMemory). *@
+                <a href="/Invoice?reset=1" class="btn btn-secondary">Clear</a>
             </div>
         </div>
         <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">

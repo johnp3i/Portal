@@ -368,7 +368,9 @@ public class InvoiceRepository : GenericStoredProcedureRepository<Invoice>
         string? searchTerm,
         int offset,
         int pageSize,
-        int? vatPeriodId = null)
+        int? vatPeriodId = null,
+        DateOnly? dateFrom = null,
+        DateOnly? dateTo = null)
     {
         try
         {
@@ -412,6 +414,8 @@ public class InvoiceRepository : GenericStoredProcedureRepository<Invoice>
                       [invoice].[Invoice].[InvoiceNumber] LIKE '%' + @SearchTerm + '%'
                       OR [customer].[Customer].[Name] LIKE '%' + @SearchTerm + '%'
                   ))
+                  AND (@DateFrom IS NULL OR [invoice].[Invoice].[InvoiceDate] >= @DateFrom)
+                  AND (@DateTo IS NULL OR [invoice].[Invoice].[InvoiceDate] <= @DateTo)
                 ORDER BY [invoice].[Invoice].[InvoiceDate] DESC, [invoice].[Invoice].[Id] DESC
                 OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY";
 
@@ -437,6 +441,8 @@ public class InvoiceRepository : GenericStoredProcedureRepository<Invoice>
                 command.Parameters.Add(new SqlParameter("@CustomerFilter", customerFilter ?? (object)DBNull.Value));
                 command.Parameters.Add(new SqlParameter("@VatPeriodId", vatPeriodId ?? (object)DBNull.Value));
                 command.Parameters.Add(new SqlParameter("@SearchTerm", (object?)escapedSearchTerm ?? DBNull.Value));
+                command.Parameters.Add(new SqlParameter("@DateFrom", SqlDbType.Date) { Value = dateFrom.HasValue ? dateFrom.Value.ToDateTime(TimeOnly.MinValue) : DBNull.Value });
+                command.Parameters.Add(new SqlParameter("@DateTo", SqlDbType.Date) { Value = dateTo.HasValue ? dateTo.Value.ToDateTime(TimeOnly.MinValue) : DBNull.Value });
                 command.Parameters.Add(new SqlParameter("@Offset", offset));
                 command.Parameters.Add(new SqlParameter("@PageSize", pageSize));
 
@@ -488,7 +494,9 @@ public class InvoiceRepository : GenericStoredProcedureRepository<Invoice>
         int? financialStatusFilter,
         int? customerFilter,
         string? searchTerm,
-        int? vatPeriodId = null)
+        int? vatPeriodId = null,
+        DateOnly? dateFrom = null,
+        DateOnly? dateTo = null)
     {
         try
         {
@@ -518,6 +526,8 @@ public class InvoiceRepository : GenericStoredProcedureRepository<Invoice>
                       [invoice].[Invoice].[InvoiceNumber] LIKE '%' + @SearchTerm + '%'
                       OR [customer].[Customer].[Name] LIKE '%' + @SearchTerm + '%'
                   ))
+                  AND (@DateFrom IS NULL OR [invoice].[Invoice].[InvoiceDate] >= @DateFrom)
+                  AND (@DateTo IS NULL OR [invoice].[Invoice].[InvoiceDate] <= @DateTo)
                 ORDER BY [invoice].[Invoice].[InvoiceDate] DESC, [invoice].[Invoice].[Id] DESC";
 
             var results = new List<InvoiceListDto>();
@@ -541,6 +551,8 @@ public class InvoiceRepository : GenericStoredProcedureRepository<Invoice>
                 command.Parameters.Add(new SqlParameter("@CustomerFilter", customerFilter ?? (object)DBNull.Value));
                 command.Parameters.Add(new SqlParameter("@VatPeriodId", vatPeriodId ?? (object)DBNull.Value));
                 command.Parameters.Add(new SqlParameter("@SearchTerm", (object?)escapedSearchTerm ?? DBNull.Value));
+                command.Parameters.Add(new SqlParameter("@DateFrom", SqlDbType.Date) { Value = dateFrom.HasValue ? dateFrom.Value.ToDateTime(TimeOnly.MinValue) : DBNull.Value });
+                command.Parameters.Add(new SqlParameter("@DateTo", SqlDbType.Date) { Value = dateTo.HasValue ? dateTo.Value.ToDateTime(TimeOnly.MinValue) : DBNull.Value });
 
                 using var reader = await command.ExecuteReaderAsync();
                 while (await reader.ReadAsync())

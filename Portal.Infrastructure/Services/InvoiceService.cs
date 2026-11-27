@@ -519,7 +519,9 @@ public class InvoiceService : IInvoiceService
         string? searchTerm = null,
         int page = 1,
         int pageSize = 15,
-        int? vatPeriodId = null)
+        int? vatPeriodId = null,
+        DateOnly? dateFrom = null,
+        DateOnly? dateTo = null)
     {
         var businessId = _currentTenantService.CurrentBusinessId;
 
@@ -532,7 +534,8 @@ public class InvoiceService : IInvoiceService
         int offset = (page - 1) * pageSize;
 
         var (items, totalCount) = await _invoiceRepository.GetPagedByBusinessIdAsync(
-            businessId, statusFilter, financialStatusFilter, customerFilter, searchTerm, offset, pageSize, vatPeriodId);
+            businessId, statusFilter, financialStatusFilter, customerFilter, searchTerm, offset, pageSize, vatPeriodId,
+            dateFrom, dateTo);
 
         return new PagedResult<InvoiceListDto>
         {
@@ -548,11 +551,13 @@ public class InvoiceService : IInvoiceService
         int? financialStatusFilter = null,
         int? customerFilter = null,
         string? searchTerm = null,
-        int? vatPeriodId = null)
+        int? vatPeriodId = null,
+        DateOnly? dateFrom = null,
+        DateOnly? dateTo = null)
     {
         var businessId = _currentTenantService.CurrentBusinessId;
         return await _invoiceRepository.GetAllFilteredByBusinessIdAsync(
-            businessId, statusFilter, financialStatusFilter, customerFilter, searchTerm, vatPeriodId);
+            businessId, statusFilter, financialStatusFilter, customerFilter, searchTerm, vatPeriodId, dateFrom, dateTo);
     }
 
     public async Task<Invoice?> GetInvoiceByIdAsync(int id)

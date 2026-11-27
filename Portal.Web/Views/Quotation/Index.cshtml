@@ -74,8 +74,10 @@
                 <label>To</label>
                 <input type="date" name="dateTo" id="dateTo" value="@(Model.DateTo?.ToString("yyyy-MM-dd"))" />
             </div>
-            <div style="padding-bottom:2px;">
+            <div style="display:flex;gap:10px;padding-bottom:2px;">
                 <button type="submit" class="btn btn-primary">Filter</button>
+                @* ?reset=1 makes the server forget the remembered filters (see ListFilterMemory). *@
+                <a href="/Quotation?reset=1" class="btn btn-secondary">Clear</a>
             </div>
         </div>
         <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">

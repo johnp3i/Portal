@@ -27,13 +27,17 @@ public interface IInvoiceService
         string? searchTerm = null,
         int page = 1,
         int pageSize = 15,
-        int? vatPeriodId = null);
+        int? vatPeriodId = null,
+        DateOnly? dateFrom = null,
+        DateOnly? dateTo = null);
     Task<List<InvoiceListDto>> GetInvoicesFilteredAsync(
         int? statusFilter = null,
         int? financialStatusFilter = null,
         int? customerFilter = null,
         string? searchTerm = null,
-        int? vatPeriodId = null);
+        int? vatPeriodId = null,
+        DateOnly? dateFrom = null,
+        DateOnly? dateTo = null);
     Task<Invoice?> GetInvoiceByIdAsync(int id);
     Task<Invoice?> GetInvoiceByIdAsync(int id, int businessId);
     Task<List<InvoiceLine>> GetInvoiceLinesAsync(int invoiceId);

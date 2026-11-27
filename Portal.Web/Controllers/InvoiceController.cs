@@ -126,9 +126,21 @@ public class InvoiceController : Controller
     }
 
     [HttpGet]
-    public async Task<IActionResult> Index(int? status, int? financialStatus, int? customer, string? search, int? vatPeriodId, int page = 1)
+    public async Task<IActionResult> Index(int? status, int? financialStatus, int? customer, string? search, int? vatPeriodId, DateOnly? dateFrom, DateOnly? dateTo, int page = 1)
     {
-        var pagedResult = await _invoiceService.GetInvoicesPagedAsync(status, financialStatus, customer, search, page, vatPeriodId: vatPeriodId);
+        // Remember the user's filters between visits (open an invoice, come back: still filtered).
+        var restoreUrl = Portal.Web.Services.ListFilterMemory.Apply(HttpContext, "invoice_filter_qs", "/Invoice");
+        if (restoreUrl != null)
+            return Redirect(restoreUrl);
+
+        var pagedResult = await _invoiceService.GetInvoicesPagedAsync(status, financialStatus, customer, search, page, vatPeriodId: vatPeriodId, dateFrom: dateFrom, dateTo: dateTo);
+
+        // A remembered page can be past the end once data changes (e.g. invoices removed): fall back to page 1.
+        if (page > 1 && pagedResult.Items.Count == 0 && pagedResult.TotalCount > 0)
+        {
+            page = 1;
+            pagedResult = await _invoiceService.GetInvoicesPagedAsync(status, financialStatus, customer, search, page, vatPeriodId: vatPeriodId, dateFrom: dateFrom, dateTo: dateTo);
+        }
         var customers = await _customerService.GetCustomersAsync(null, true);
         var profile = await _businessService.GetBusinessProfileAsync(_tenantService.CurrentBusinessId);
         var vatPeriods = await _vatPeriodRepository.GetAllByBusinessIdAsync(_tenantService.CurrentBusinessId);
@@ -168,6 +180,8 @@ public class InvoiceController : Controller
         ViewBag.CurrencySymbol = profile?.CurrencySymbol ?? "€";
         ViewBag.VatPeriods = vatPeriods;
         ViewBag.VatPeriodFilter = vatPeriodId;
+        ViewBag.DateFrom = dateFrom?.ToString("yyyy-MM-dd");
+        ViewBag.DateTo = dateTo?.ToString("yyyy-MM-dd");
         ViewBag.Statuses = new List<InvoiceStatusType>
         {
             new() { Id = 1, Name = "Draft" },
@@ -187,9 +201,9 @@ public class InvoiceController : Controller
     }
 
     [HttpGet]
-    public async Task<IActionResult> ExportCsv(int? status, int? financialStatus, int? customer, string? search, int? vatPeriodId)
+    public async Task<IActionResult> ExportCsv(int? status, int? financialStatus, int? customer, string? search, int? vatPeriodId, DateOnly? dateFrom, DateOnly? dateTo)
     {
-        var invoices = await _invoiceService.GetInvoicesFilteredAsync(status, financialStatus, customer, search, vatPeriodId);
+        var invoices = await _invoiceService.GetInvoicesFilteredAsync(status, financialStatus, customer, search, vatPeriodId, dateFrom, dateTo);
         var profile = await _businessService.GetBusinessProfileAsync(_tenantService.CurrentBusinessId);
         var currencySymbol = profile?.CurrencySymbol ?? "€";
 
@@ -205,9 +219,9 @@ public class InvoiceController : Controller
     }
 
     [HttpGet]
-    public async Task<IActionResult> ExportPdf(int? status, int? financialStatus, int? customer, string? search, int? vatPeriodId)
+    public async Task<IActionResult> ExportPdf(int? status, int? financialStatus, int? customer, string? search, int? vatPeriodId, DateOnly? dateFrom, DateOnly? dateTo)
     {
-        var invoices = await _invoiceService.GetInvoicesFilteredAsync(status, financialStatus, customer, search, vatPeriodId);
+        var invoices = await _invoiceService.GetInvoicesFilteredAsync(status, financialStatus, customer, search, vatPeriodId, dateFrom, dateTo);
         var profile = await _businessService.GetBusinessProfileAsync(_tenantService.CurrentBusinessId);
         var currencySymbol = profile?.CurrencySymbol ?? "€";
 

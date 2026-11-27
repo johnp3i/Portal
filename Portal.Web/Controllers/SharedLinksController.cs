@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Portal.Infrastructure.Data;
 using Portal.Infrastructure.Models;
 using Portal.Infrastructure.Repositories;
 using Portal.Infrastructure.Services;
@@ -16,15 +18,18 @@ public class SharedLinksController : Controller
     private readonly ProposalShareRepository _proposalShareRepository;
     private readonly IInvoiceSharingService _invoiceSharingService;
     private readonly ICurrentTenantService _tenantService;
+    private readonly PortalDbContext _dbContext;
 
     public SharedLinksController(
         ProposalShareRepository proposalShareRepository,
         IInvoiceSharingService invoiceSharingService,
-        ICurrentTenantService tenantService)
+        ICurrentTenantService tenantService,
+        PortalDbContext dbContext)
     {
         _proposalShareRepository = proposalShareRepository;
         _invoiceSharingService = invoiceSharingService;
         _tenantService = tenantService;
+        _dbContext = dbContext;
     }
 
     [HttpGet("")]
@@ -35,6 +40,25 @@ public class SharedLinksController : Controller
         var proposalShares = await _proposalShareRepository.GetByBusinessIdAsync(businessId);
         var invoiceShares = await _invoiceSharingService.GetSharesByBusinessIdAsync(businessId);
 
+        // Resolve the documents' REAL numbers (what the Invoices / Quotations lists show). The share
+        // rows only carry the document's database Id; building "INV-{business}-{Id}" from that id
+        // produced a number that does not exist (e.g. INV-1-01210 for invoice INV-1-00101), because
+        // the invoice number comes from a per-business sequence, not from the row id.
+        // Two batched lookups, scoped to this business.
+        var invoiceIds = invoiceShares.Select(s => s.InvoiceId).Distinct().ToList();
+        var invoiceNumbers = invoiceIds.Count == 0
+            ? new Dictionary<int, string>()
+            : await _dbContext.Invoices.IgnoreQueryFilters().AsNoTracking()
+                .Where(i => i.BusinessId == businessId && invoiceIds.Contains(i.Id))
+                .ToDictionaryAsync(i => i.Id, i => i.InvoiceNumber);
+
+        var quotationIds = proposalShares.Select(s => s.QuotationId).Distinct().ToList();
+        var quotationReferences = quotationIds.Count == 0
+            ? new Dictionary<int, string>()
+            : await _dbContext.Quotations.IgnoreQueryFilters().AsNoTracking()
+                .Where(q => q.BusinessId == businessId && quotationIds.Contains(q.Id))
+                .ToDictionaryAsync(q => q.Id, q => q.Reference);
+
         var links = new List<SharedLinkViewModel>();
 
         foreach (var ps in proposalShares)
@@ -43,7 +67,9 @@ public class SharedLinksController : Controller
             {
                 Id = ps.Id,
                 DocumentType = "Quotation",
-                DocumentReference = $"QUO-{ps.BusinessId}-{ps.QuotationId:D5}",
+                DocumentReference = quotationReferences.TryGetValue(ps.QuotationId, out var quoRef) && !string.IsNullOrWhiteSpace(quoRef)
+                    ? quoRef
+                    : $"QUO-{ps.BusinessId}-{ps.QuotationId:D5}", // fallback if the document can't be found
                 CustomerName = "",
                 CustomerEmail = ps.CustomerEmail,
                 ShareToken = ps.ShareToken,
@@ -60,7 +86,9 @@ public class SharedLinksController : Controller
             {
                 Id = invShare.Id,
                 DocumentType = "Invoice",
-                DocumentReference = $"INV-{invShare.BusinessId}-{invShare.InvoiceId:D5}",
+                DocumentReference = invoiceNumbers.TryGetValue(invShare.InvoiceId, out var invNo) && !string.IsNullOrWhiteSpace(invNo)
+                    ? invNo
+                    : $"INV-{invShare.BusinessId}-{invShare.InvoiceId:D5}", // fallback if the document can't be found
                 CustomerName = "",
                 CustomerEmail = invShare.CustomerEmail,
                 ShareToken = invShare.ShareToken,
