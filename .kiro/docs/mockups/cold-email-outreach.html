@@ -1,0 +1,783 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Cold Email Outreach - mockup</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet" />
+<style>
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+  :root{--blue:#0D5EA6;--blue-dark:#0B4E89;--cyan:#57B8E8;--green:#129867;--warning:#C8912E;--danger:#C24A4A;--text:#0B1B28;--muted:#5E7385;--muted2:#73889A;--bg:#F7FAFC;--bg2:#EEF4F8;--line:rgba(13,94,166,.11)}
+  body{font-family:Inter,system-ui,sans-serif;color:var(--text);line-height:1.5;background:var(--bg2);padding:28px 24px 80px}
+  h1,h2,h3,h4{font-family:Manrope,Inter,sans-serif;letter-spacing:-.03em}
+  a{color:inherit;text-decoration:none}
+  .stage{max-width:1180px;margin:0 auto}
+  .legend{font-size:12px;color:var(--muted);background:rgba(200,145,46,.08);border:1px solid rgba(200,145,46,.22);border-radius:12px;padding:10px 14px;margin-bottom:14px}
+  .tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:20px}
+  .tabs button{border:1.5px solid rgba(13,94,166,.15);background:#fff;color:var(--muted);border-radius:12px;padding:9px 14px;font-weight:800;font-size:12px;cursor:pointer;font-family:inherit}
+  .tabs button.on{background:var(--blue);color:#fff;border-color:var(--blue)}
+  .screen{display:none}
+  .screen.on{display:block}
+  .breadcrumb{font-size:12px;color:var(--muted2);margin-bottom:2px}
+  .breadcrumb a{color:var(--blue)}
+  .eyebrow{display:inline-flex;align-items:center;gap:9px;border:1px solid rgba(13,94,166,.10);background:rgba(255,255,255,.9);color:var(--blue-dark);border-radius:999px;padding:7px 13px;font-size:11px;font-weight:800;letter-spacing:.12em;text-transform:uppercase}
+  .dot{width:8px;height:8px;border-radius:999px;background:var(--cyan);box-shadow:0 0 0 5px rgba(87,184,232,.12)}
+  .topbar{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin:14px 0 22px;flex-wrap:wrap}
+  .topbar h1{font-size:34px;margin:10px 0 4px}
+  .topbar .sub{color:var(--muted);font-size:14px;max-width:760px}
+  .actions{display:flex;gap:8px;flex-wrap:wrap}
+  .card{background:#fff;border:1px solid var(--line);border-radius:24px;box-shadow:0 6px 24px rgba(13,94,166,.05);padding:24px}
+  .gap{margin-bottom:22px}
+  .gap24{margin-top:24px}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:12px;padding:10px 16px;font-weight:800;font-size:13px;border:1.5px solid transparent;cursor:pointer;font-family:inherit}
+  .btn-primary{background:linear-gradient(180deg,#1A6BB8,#0D5EA6);color:#fff;box-shadow:0 12px 24px rgba(13,94,166,.2)}
+  .btn-secondary{background:rgba(13,94,166,.06);color:var(--blue-dark);border-color:rgba(13,94,166,.14)}
+  .btn-danger{background:rgba(194,74,74,.08);color:#A23A3A;border-color:rgba(194,74,74,.25)}
+  .btn-sm{padding:6px 12px;font-size:12px}
+  .btn[disabled]{opacity:.55;cursor:default}
+  .section-label{font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--muted2);margin-bottom:12px}
+  .card h3{font-size:18px;margin-bottom:4px}
+  .muted{color:var(--muted)}
+  .small{font-size:12px}
+  .field{min-width:180px}
+  .field label{display:block;font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted2);margin-bottom:6px}
+  .field input,.field select,.field textarea{width:100%;padding:10px 12px;border:1.5px solid rgba(13,94,166,.15);border-radius:10px;font-size:14px;font-family:inherit;background:#fff;color:var(--text)}
+  .field textarea{min-height:130px;resize:vertical;line-height:1.5}
+  .field .hint{font-size:11px;color:var(--muted2);margin-top:4px}
+  .filters{display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+  .two{display:grid;grid-template-columns:1.6fr 1fr;gap:22px}
+  .scroll{overflow-x:auto}
+  table{width:100%;border-collapse:collapse}
+  th{text-align:left;font-size:10px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted2);padding:8px 10px;border-bottom:1.5px solid var(--line);white-space:nowrap}
+  td{padding:10px;font-size:13px;border-bottom:1px solid rgba(13,94,166,.05);vertical-align:middle;white-space:nowrap}
+  td.num,th.num{text-align:right}
+  .pill{display:inline-flex;align-items:center;padding:2px 9px;border-radius:999px;font-size:10px;font-weight:800;letter-spacing:.04em}
+  .p-red{background:rgba(194,74,74,.08);color:#A23A3A;border:1px solid rgba(194,74,74,.18)}
+  .p-amb{background:rgba(200,145,46,.1);color:#8D5D07;border:1px solid rgba(200,145,46,.25)}
+  .p-grn{background:rgba(18,152,103,.09);color:#0B7550;border:1px solid rgba(18,152,103,.22)}
+  .p-gry{background:#F0F2F5;color:#5A6A7A;border:1px solid rgba(90,106,122,.14)}
+  .p-blu{background:rgba(87,184,232,.12);color:#0B4E89;border:1px solid rgba(87,184,232,.35)}
+  .note{font-size:12px;color:var(--muted);background:rgba(13,94,166,.04);border:1px solid rgba(13,94,166,.08);border-radius:12px;padding:12px 14px;margin-top:14px}
+  .note.warn{background:rgba(200,145,46,.08);border-color:rgba(200,145,46,.25);color:#7a5410}
+  .note.dry{background:rgba(87,184,232,.1);border-color:rgba(87,184,232,.4);color:#0B4E89;font-weight:700}
+  .pager{display:flex;justify-content:space-between;align-items:center;margin-top:18px;flex-wrap:wrap;gap:12px}
+  .pager .info{font-size:14px;color:#5a6a7a}
+  .pager button{padding:6px 12px;border-radius:8px;font-size:13px;font-weight:700;border:1.5px solid rgba(13,94,166,.15);background:#fff;color:var(--blue-dark);cursor:pointer;font-family:inherit}
+  .pager button.on{background:var(--blue);color:#fff;border-color:var(--blue)}
+  .kv{display:flex;justify-content:space-between;gap:12px;padding:6px 0;font-size:13px;border-bottom:1px solid rgba(13,94,166,.05)}
+  .kv:last-child{border-bottom:0}
+  .kv b{font-weight:800}
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+  .kpi{background:#fff;border:1px solid var(--line);border-radius:20px;padding:16px 18px;box-shadow:0 6px 24px rgba(13,94,166,.05)}
+  .kpi .l{font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted2)}
+  .kpi .v{font-family:Manrope,Inter,sans-serif;font-size:28px;font-weight:800;letter-spacing:-.03em;margin:4px 0 0}
+  .kpi .d{font-size:12px;color:var(--muted)}
+  .check{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-bottom:1px solid rgba(13,94,166,.06)}
+  .check:last-child{border-bottom:0}
+  .tick{width:22px;height:22px;border-radius:7px;border:2px solid rgba(13,94,166,.25);flex:none;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;color:#fff}
+  .tick.ok{background:var(--green);border-color:var(--green)}
+  .switch{display:inline-flex;align-items:center;gap:10px;font-weight:800;font-size:13px}
+  .sw{width:44px;height:24px;border-radius:99px;background:#cfd8e0;position:relative;flex:none}
+  .sw::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:99px;background:#fff;transition:.15s}
+  .sw.on{background:var(--green)}
+  .sw.on::after{left:23px}
+  /* email */
+  .mail{border:1px solid var(--line);border-radius:16px;overflow:hidden;background:#fff}
+  .mail .hd{background:var(--bg);padding:12px 16px;font-size:12px;color:var(--muted);border-bottom:1px solid var(--line)}
+  .mail .hd b{color:var(--text)}
+  .mail .bd{padding:18px 20px;font-size:14px;white-space:pre-wrap;line-height:1.6}
+  .mail .ft{padding:12px 20px 16px;font-size:11px;color:#6b7c8c;border-top:1px dashed rgba(13,94,166,.18);line-height:1.5}
+  .mf{background:rgba(87,184,232,.18);border-radius:4px;padding:0 3px;font-weight:700;color:#0B4E89}
+  .timeline{border-left:2px solid var(--line);padding-left:16px;margin-left:6px}
+  .timeline div{position:relative;padding:6px 0;font-size:13px}
+  .timeline div::before{content:"";position:absolute;left:-23px;top:12px;width:10px;height:10px;border-radius:99px;background:var(--cyan)}
+  /* public page */
+  .public{max-width:560px;margin:0 auto;background:#fff;border:1px solid var(--line);border-radius:24px;box-shadow:0 6px 24px rgba(13,94,166,.06);padding:34px 32px}
+  .public h2{font-size:24px;margin-bottom:10px}
+  .public p{font-size:14px;color:var(--muted);margin-bottom:14px}
+  .public label.cb{display:flex;gap:10px;align-items:flex-start;font-size:13px;margin:10px 0}
+  .public .ft{font-size:11px;color:#6b7c8c;border-top:1px solid var(--line);margin-top:24px;padding-top:14px;line-height:1.5}
+  @media(max-width:900px){.kpis{grid-template-columns:repeat(2,1fr)}.two,.grid2,.grid3{grid-template-columns:1fr}.topbar h1{font-size:28px}}
+  @media(max-width:560px){body{padding:18px 12px 60px}.card{padding:18px}.kpis{grid-template-columns:1fr}}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+</head>
+<body>
+<div class="stage">
+
+  <div class="legend"><b>Mockup only.</b> Sample data, nothing is connected. Open this file directly in a browser. Use the tabs to move between screens. Buttons open SweetAlert2 dialogs to show the confirmation and result wording. Items tagged <span class="pill p-blu">PHASE B</span> belong to the second delivery phase.</div>
+
+  <div class="tabs" id="tabs">
+    <button class="on" data-t="s1">1 Sender accounts</button>
+    <button data-t="s2">2 Assistant card + limits</button>
+    <button data-t="s3">3 Campaign email settings + go-live</button>
+    <button data-t="s4">4 Prospect: Email outreach</button>
+    <button data-t="s5">5 Public opt-out page</button>
+    <button data-t="s6">6 Group report (Phase B)</button>
+    <button data-t="s7">7 Review queue</button>
+    <button data-t="s8">8 Delivery problems</button>
+    <button data-t="s9">9 Outcome review (Phase D)</button>
+  </div>
+
+  <!-- ============ 1. SENDER ACCOUNTS ============ -->
+  <div class="screen on" id="s1">
+    <div class="breadcrumb">Sales / Prospecting / <a href="#">Outreach</a> / <b>Sender accounts</b></div>
+    <div class="topbar">
+      <div>
+        <div class="eyebrow"><span class="dot"></span> Outreach &middot; Senders</div>
+        <h1>Sender accounts</h1>
+        <p class="sub">Mailboxes used for cold outreach. They are separate from platform mail. Passwords are write-only and never shown again. New or edited accounts need Super Admin approval.</p>
+      </div>
+      <div class="actions"><button class="btn btn-primary" onclick="swInfo('Add sender account','The add form opens here (see the edit panel below).')">+ Add sender account</button></div>
+    </div>
+
+    <section class="card gap">
+      <div class="section-label">Accounts</div>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Display name</th><th>From address</th><th>Host</th><th>Security</th><th class="num">Daily cap</th><th>Window</th><th>Status</th><th>Last test</th><th></th></tr></thead>
+          <tbody>
+            <tr><td><b>John Papamichael</b></td><td>john@pro.chaplin.events</td><td>mail.3inventors.com:587</td><td>StartTls</td><td class="num">5</td><td>Mon-Fri 09:00-16:00 (Europe/London)</td><td><span class="pill p-grn">Active</span></td><td><span class="pill p-grn">Passed</span> <span class="small muted">28 Nov 09:12</span></td>
+              <td><button class="btn btn-secondary btn-sm" onclick="testConn()">Test connection</button> <button class="btn btn-secondary btn-sm">Edit</button> <button class="btn btn-danger btn-sm" onclick="pauseAcc()">Pause</button></td></tr>
+            <tr><td><b>Team outreach</b></td><td>team@business.chaplin.events</td><td>mail.3inventors.com:465</td><td>SslOnConnect</td><td class="num">5</td><td>Mon-Fri 09:00-16:00 (Europe/London)</td><td><span class="pill p-amb">Pending approval</span></td><td><span class="pill p-gry">Not tested</span></td>
+              <td><button class="btn btn-secondary btn-sm" onclick="testConn()">Test connection</button> <button class="btn btn-primary btn-sm" onclick="approveAcc()">Approve</button></td></tr>
+            <tr><td><b>Old test sender</b></td><td>test@pro.chaplin.events</td><td>mail.3inventors.com:587</td><td>StartTls</td><td class="num">2</td><td>Mon-Fri 10:00-15:00 (Europe/London)</td><td><span class="pill p-red">Failing</span></td><td><span class="pill p-red">Password cannot be read</span></td>
+              <td><button class="btn btn-secondary btn-sm">Edit</button></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="note warn">Old test sender: the stored password can no longer be decrypted, so nothing is sent. Please re-enter the password and save. The account then returns to Pending approval.</div>
+    </section>
+
+    <section class="card">
+      <div class="section-label">Edit sender account</div>
+      <div class="grid3">
+        <div class="field"><label>Display name</label><input value="John Papamichael" /></div>
+        <div class="field"><label>From address</label><input value="john@pro.chaplin.events" /><div class="hint">The sending domain is taken from this address.</div></div>
+        <div class="field"><label>Reply-to (optional)</label><input value="" placeholder="Same as from address" /></div>
+        <div class="field"><label>SMTP host</label><input value="mail.3inventors.com" /><div class="hint">Must match the server's TLS certificate.</div></div>
+        <div class="field"><label>Port</label><input value="587" /></div>
+        <div class="field"><label>Security</label><select><option>StartTls</option><option>SslOnConnect</option></select><div class="hint">No fallback to a weaker mode.</div></div>
+        <div class="field"><label>Username</label><input value="john@pro.chaplin.events" /></div>
+        <div class="field"><label>Password</label><input type="password" placeholder="Leave empty to keep the stored password" /><div class="hint">Write-only. Never displayed or logged.</div></div>
+        <div class="field"><label>Time zone (IANA)</label><input value="Europe/London" /></div>
+        <div class="field"><label>Send days</label><select><option>Monday to Friday</option><option>Custom...</option></select></div>
+        <div class="field"><label>Window start</label><input value="09:00" /></div>
+        <div class="field"><label>Window end</label><input value="16:00" /></div>
+        <div class="field" style="grid-column:1/-1"><label>Reply mailbox <span class="pill p-blu">PHASE D</span></label>
+          <div style="display:flex;gap:18px;flex-wrap:wrap;margin:4px 0 8px">
+            <label style="font-size:13px;font-weight:600;text-transform:none;letter-spacing:0;color:var(--text)"><input type="radio" name="rm" onclick="rmMode(0)" style="width:auto;margin-right:6px" /> No reply mailbox</label>
+            <label style="font-size:13px;font-weight:600;text-transform:none;letter-spacing:0;color:var(--text)"><input type="radio" name="rm" onclick="rmMode(1)" checked style="width:auto;margin-right:6px" /> Same as the sender</label>
+            <label style="font-size:13px;font-weight:600;text-transform:none;letter-spacing:0;color:var(--text)"><input type="radio" name="rm" onclick="rmMode(2)" style="width:auto;margin-right:6px" /> Add new</label>
+          </div>
+          <div id="rmNone" class="note" style="display:none;margin-top:0">Nothing is read. You record replies and bounces by hand.</div>
+          <div id="rmSame" class="note" style="margin-top:0">Uses this sender's own mailbox (same username and password). It only looks for replies to our emails and bounces. Every other message is left untouched, unread status included, and no message text is stored. Enter the IMAP details below.</div>
+          <div id="rmNew" style="display:none"><div class="note" style="margin-top:0">A separate mailbox for replies and bounces. It is used as the Reply-To address of the emails.</div></div>
+          <div id="rmFields" class="grid3" style="margin-top:12px">
+            <div class="field"><label>IMAP host</label><input value="mail.3inventors.com" /></div>
+            <div class="field"><label>IMAP port</label><input value="993" /></div>
+            <div class="field"><label>Security</label><select><option>SslOnConnect</option><option>StartTls</option></select></div>
+            <div class="field rmSep" style="display:none"><label>Reply address</label><input placeholder="replies@business.chaplin.events" /></div>
+            <div class="field rmSep" style="display:none"><label>Username</label><input placeholder="replies@business.chaplin.events" /></div>
+            <div class="field rmSep" style="display:none"><label>Password</label><input type="password" placeholder="Write-only" /></div>
+            <div class="field rmSep" style="display:none;grid-column:1/-1"><label style="text-transform:none;letter-spacing:0;font-size:13px;color:var(--text)"><input type="checkbox" style="width:auto;margin-right:6px" /> Also use this address for bounces (needs the mail server to accept it as sender; check with a dry run)</label></div>
+          </div>
+          <div class="actions" style="margin-top:8px"><button class="btn btn-secondary btn-sm" onclick="swInfo('Connection OK','Opened the folder read-only. Nothing was changed. Needs Super Admin approval before reading starts.')">Test reply mailbox</button></div>
+        </div>
+        <div class="field" style="grid-column:1/-1"><label>Signature (plain text, added after every email)</label><textarea style="min-height:90px">Kind regards,
+John Papamichael
+Founder | 3 Inventors Limited
+www.3inventors.com</textarea><div class="hint">Max 500 characters. Editing it cancels the approvals of unsent messages that use this sender. The legal footer is separate and added automatically.</div></div>
+      </div>
+      <div class="note">Changing host, port, security, username, password or from address sends the account back to <b>Pending approval</b>. Daily cap is edited on the assistant settings screen (tab 2).</div>
+      <div class="actions" style="margin-top:16px"><button class="btn btn-primary" onclick="saveAcc()">Save</button><button class="btn btn-secondary">Cancel</button></div>
+    </section>
+  </div>
+
+  <!-- ============ 2. ASSISTANT CARD + LIMITS ============ -->
+  <div class="screen" id="s2">
+    <div class="breadcrumb">Settings / <a href="#">Digital Assistants</a> / <b>Cold Outreach</b></div>
+    <div class="topbar">
+      <div>
+        <div class="eyebrow"><span class="dot"></span> Digital Assistants</div>
+        <h1>Cold Outreach assistant</h1>
+        <p class="sub">Turns sending on or off for your business and sets the limits per campaign. The assistant is off by default.</p>
+      </div>
+    </div>
+
+    <section class="card gap">
+      <div class="two">
+        <div>
+          <div class="section-label">Assistant status</div>
+          <div class="switch" id="asw"><span class="sw"></span><span id="aswt">Disabled</span></div>
+          <p class="small muted" style="margin-top:10px">Disabling cancels every Draft, Approved and Queued message of the business. Mail already being submitted is not recalled.</p>
+          <div class="actions" style="margin-top:14px">
+            <button class="btn btn-primary btn-sm" onclick="toggleAssistant(true)">Enable</button>
+            <button class="btn btn-danger btn-sm" onclick="toggleAssistant(false)">Disable and cancel unsent</button>
+          </div>
+        </div>
+        <div>
+          <div class="section-label">Today (Europe/London)</div>
+          <div class="kv"><span>Sent today</span><b>3 of 5</b></div>
+          <div class="kv"><span>Remaining cap</span><b>2</b></div>
+          <div class="kv"><span>Next scheduled send</span><b>Today 11:42</b></div>
+          <div class="kv"><span>Messages in Unknown status</span><b><span class="pill p-amb">1</span> <a href="#" style="color:var(--blue)">Review</a></b></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card gap">
+      <div class="section-label">Limits per campaign</div>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Campaign</th><th>Sender account</th><th class="num">Account daily cap</th><th class="num">Campaign daily limit</th><th class="num">Platform ceiling</th><th class="num">Effective limit</th><th class="num">Follow-up delay (business days)</th></tr></thead>
+          <tbody>
+            <tr><td><b>UK Events 1</b></td><td>John Papamichael</td><td class="num"><input style="width:70px;padding:6px 8px;border:1.5px solid rgba(13,94,166,.15);border-radius:8px" value="5" /></td><td class="num"><input style="width:70px;padding:6px 8px;border:1.5px solid rgba(13,94,166,.15);border-radius:8px" value="5" /></td><td class="num">10</td><td class="num"><b>5</b></td><td class="num"><input style="width:70px;padding:6px 8px;border:1.5px solid rgba(13,94,166,.15);border-radius:8px" value="7" /></td></tr>
+            <tr><td><b>UK Video Production 1</b></td><td>John Papamichael</td><td class="num"><span class="muted">5 (shared)</span></td><td class="num"><input style="width:70px;padding:6px 8px;border:1.5px solid rgba(13,94,166,.15);border-radius:8px" value="8" /></td><td class="num">10</td><td class="num"><b>5</b> <span class="pill p-amb">limited by account cap</span></td><td class="num"><input style="width:70px;padding:6px 8px;border:1.5px solid rgba(13,94,166,.15);border-radius:8px" value="7" /></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="note">The lowest of the account cap, the campaign limit and the platform ceiling always applies. The account cap is shared by all campaigns that use the same sender. Changes apply from the next dispatcher cycle and every change is logged.</div>
+      <div class="actions" style="margin-top:16px"><button class="btn btn-primary" onclick="saveLimits()">Save limits</button></div>
+    </section>
+
+    <section class="card">
+      <div class="section-label">Activity log</div>
+      <div class="timeline">
+        <div><b>Accepted</b> &middot; message #1042 (initial) &middot; 28 Nov 10:15 UTC</div>
+        <div><b>Limit changed</b> &middot; UK Events 1 daily limit 3 &rarr; 5 &middot; John Papamichael &middot; 28 Nov 09:40 UTC</div>
+        <div><b>Unknown</b> &middot; message #1038 (initial) &middot; 27 Nov 15:58 UTC</div>
+      </div>
+      <div class="pager"><div class="info">Showing 1-3 of 3</div><div><button class="on">1</button></div></div>
+    </section>
+  </div>
+
+  <!-- ============ 3. CAMPAIGN EMAIL SETTINGS + GO-LIVE ============ -->
+  <div class="screen" id="s3">
+    <div class="breadcrumb">Sales / Prospecting / <a href="#">Campaigns</a> / <b>UK Events 1</b></div>
+    <div class="topbar">
+      <div>
+        <div class="eyebrow"><span class="dot"></span> Campaign &middot; Email outreach</div>
+        <h1>UK Events 1 &mdash; Email settings</h1>
+        <p class="sub">Channel, sender, profile, market and launch checks for this campaign. Limits are read-only here and edited in the Cold Outreach assistant.</p>
+      </div>
+      <div class="actions">
+        <a class="btn btn-secondary" href="#">&larr; Back to Campaigns</a>
+        <button class="btn btn-danger" onclick="pauseCamp()">Pause campaign</button>
+      </div>
+    </div>
+
+    <div class="note dry gap" style="margin-top:0">Dry run is ON. Messages are delivered only to the 3 test mailboxes. No prospect receives anything.</div>
+
+    <section class="card gap">
+      <div class="section-label">Configuration</div>
+      <div class="grid3">
+        <div class="field"><label>Channel</label><select><option>Email</option><option>Call</option></select></div>
+        <div class="field"><label>Market</label><select><option>UK</option><option>US (needs compliance approval)</option><option>FR (needs compliance approval)</option></select></div>
+        <div class="field"><label>Region label (optional)</label><input value="South East England" /></div>
+        <div class="field"><label>Sender account</label><select><option>John Papamichael (john@pro.chaplin.events)</option></select></div>
+        <div class="field"><label>Outreach profile</label><select><option>Chaplin Pro / 3 Inventors Limited</option></select></div>
+        <div class="field"><label>Weekly outreach target (planning only)</label><input value="25" /></div>
+      </div>
+      <div class="grid3" style="margin-top:14px">
+        <div><div class="small muted">Campaign daily limit</div><b>5</b> <a href="#" class="small" style="color:var(--blue)">Edit in assistant</a></div>
+        <div><div class="small muted">Follow-up delay</div><b>7 business days</b> (1 follow-up)</div>
+        <div><div class="small muted">Effective daily limit</div><b>5</b></div>
+      </div>
+      <div class="note warn">The company registration number is read from the Business Profile. It is currently <b>set</b> and will appear in the footer. If it were empty it would be left out. <a href="#" style="color:var(--blue);font-weight:800">Open Business Profile</a></div>
+      <div class="actions" style="margin-top:16px"><button class="btn btn-primary" onclick="swInfo('Saved','Campaign settings saved.')">Save</button></div>
+    </section>
+
+    <section class="card gap">
+      <div class="section-label">Compliance policy for market UK <span class="small muted">(managed by Super Admin, one policy covers all UK campaigns)</span></div>
+      <div class="two">
+        <div>
+          <div class="kv"><span>Status</span><b><span class="pill p-amb">Draft: real sending blocked</span></b></div>
+          <div class="kv"><span>Version</span><b>1</b></div>
+          <div class="kv"><span>Document references</span><b>(none yet)</b></div>
+        </div>
+        <div class="note warn" style="margin-top:0">Real emails cannot leave until a Super Admin approves the UK policy. Needed first: the Cypriot legal opinion, the Business Prospecting Privacy Notice and the legitimate interests assessment. Dry run to your own mailboxes works now.</div>
+      </div>
+      <div class="actions" style="margin-top:14px"><button class="btn btn-secondary btn-sm" onclick="swInfo('Super Admin only','Approving needs document references and a confirmation that the external legal gates are complete.')">Approve policy (Super Admin)</button></div>
+    </section>
+
+    <section class="card gap">
+      <div class="section-label">Approval mode</div>
+      <div class="switch"><span class="sw"></span><span>Auto-approve clean emails</span> <span class="pill p-gry">OFF</span></div>
+      <p class="small muted" style="margin-top:10px">Off: you approve every email yourself in the review queue. On: emails that pass all automatic checks are approved for you; anything that fails stays in the review queue with the reason. Follow-ups, edited emails and emails you revoked are never auto-approved.</p>
+      <div class="note warn">Locked for now. It becomes available after you have approved 30 emails manually (counted across all your campaigns, not a checklist item). <b>12 of 30 approved.</b></div>
+      <div class="actions" style="margin-top:14px">
+        <button class="btn btn-primary btn-sm" onclick="swInfo('Review queue','Opens the review queue for this campaign (tab 7).')">Open review queue (18 waiting)</button>
+        <button class="btn btn-secondary btn-sm" disabled>Switch auto-approve on</button>
+      </div>
+    </section>
+
+    <section class="card gap">
+      <div class="section-label">Dry run test mailboxes (1 to 5)</div>
+      <div class="grid3">
+        <div class="field"><label>Mailbox 1</label><input value="john.test@gmail.com" /></div>
+        <div class="field"><label>Mailbox 2</label><input value="john.test@outlook.com" /></div>
+        <div class="field"><label>Mailbox 3</label><input value="ops@3inventors.com" /></div>
+      </div>
+    </section>
+
+    <section class="card gap">
+      <div class="section-label">Go-live checklist <span class="small muted">(4 items, each recorded where it applies)</span></div>
+      <div class="check"><span class="tick"></span><div style="flex:1"><b>1. Compliance policy for UK is approved</b> <span class="pill p-gry">MARKET &middot; computed</span><div class="small muted">Draft. Covers legal pages, Business Prospecting Privacy Notice, legitimate interests assessment and the legal opinion. A Super Admin approves it above; nobody ticks this here.</div></div></div>
+      <div class="check"><span class="tick ok">&check;</span><div><b>2. Mail authentication verified</b> <span class="pill p-gry">SENDER &middot; John Papamichael</span><div class="small muted">SPF, DKIM (d=pro.chaplin.events), DMARC alignment, PTR, blocklist &middot; John Papamichael &middot; 27 Nov 2026 09:05 UTC &middot; valid for every campaign on this sender. Clears itself if the sender host, from address or domain changes.</div></div></div>
+      <div class="check"><span class="tick"></span><div style="flex:1"><b>3. Opt-out tested (page and reply route)</b> <span class="pill p-gry">SENDER &middot; John Papamichael</span><div class="small muted">Not completed. Clears itself if the opt-out base URL or the profile's privacy URL or wording changes.</div></div><button class="btn btn-primary btn-sm" onclick="swInfo('Item completed','Recorded with your name and time. It applies to every campaign that uses this sender.')">Mark complete</button></div>
+      <div class="check"><span class="tick"></span><div style="flex:1"><b>4. Dry run passed in Gmail and Outlook</b> <span class="pill p-gry">THIS CAMPAIGN</span><div class="small muted">Not completed</div></div><button class="btn btn-primary btn-sm" onclick="swInfo('Item completed','Recorded with your name and time.')">Mark complete</button></div>
+      <div class="note">Overall status: <span class="pill p-amb">3 items open</span> Real sending stays blocked until all four items are complete. Only a Super Admin or the founder can complete or clear an item. A new campaign on this sender needs only item 4 (and an approved policy for its market).</div>
+      <div class="check" style="margin-top:12px;border-top:1px dashed rgba(13,94,166,.18)"><span class="tick"></span><div><b>DKIM covers the List-Unsubscribe headers <span class="pill p-gry">NOT A GATE</span></b><div class="small muted">Not yet verified. Known limitation: the footer opt-out link is the main opt-out route until this is verified.</div></div></div>
+      <div class="actions" style="margin-top:16px">
+        <button class="btn btn-secondary" onclick="goLive()">Switch dry run off</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="section-label">Stop triggers (check before every batch)</div>
+      <div class="grid2">
+        <div class="kv"><span>Any spam complaint</span><b>Pause now</b></div>
+        <div class="kv"><span>2 hard bounces in the first 20 sends</span><b>Auto pause</b></div>
+        <div class="kv"><span>A provider block message</span><b>Pause now</b></div>
+        <div class="kv"><span>A blocklist listing</span><b>Pause now</b></div>
+        <div class="kv"><span>A lawyer objection</span><b>Pause now</b></div>
+      </div>
+      <p class="small muted" style="margin-top:10px">Mail already submitted to the mail server cannot be recalled.</p>
+    </section>
+  </div>
+
+  <!-- ============ 4. PROSPECT EMAIL OUTREACH ============ -->
+  <div class="screen" id="s4">
+    <div class="breadcrumb">Sales / Prospecting / UK Events 1 / <a href="#">Prospects</a> / <b>Brightline Events Ltd</b></div>
+    <div class="topbar">
+      <div>
+        <div class="eyebrow"><span class="dot"></span> Prospect</div>
+        <h1>Brightline Events Ltd</h1>
+        <p class="sub">Event management &middot; Brighton &middot; Status <span class="pill p-blu">Ready</span> &middot; Campaign UK Events 1 <span class="pill p-blu">DRY RUN</span></p>
+      </div>
+      <div class="actions"><a class="btn btn-secondary" href="#">&larr; Back to Prospects</a></div>
+    </div>
+
+    <section class="card gap">
+      <div class="section-label">Email eligibility</div>
+      <div class="grid2">
+        <div>
+          <div class="check"><span class="tick ok">&check;</span><div><b>Public business email</b><div class="small muted">info@brightlineevents.co.uk <span class="pill p-grn">Role-based address</span></div></div></div>
+          <div class="check"><span class="tick ok">&check;</span><div><b>Evidence or source URL</b><div class="small muted">brightlineevents.co.uk/contact (shown in the email footer as the source)</div></div></div>
+          <div class="check"><span class="tick ok">&check;</span><div><b>Address verified on the company's public page</b><div class="small muted">John Papamichael &middot; 27 Nov 2026</div></div></div>
+        </div>
+        <div>
+          <div class="check"><span class="tick ok">&check;</span><div><b>Corporate legal status</b><div class="small muted">Limited company (eligible). Not a free webmail address.</div></div></div>
+          <div class="check"><span class="tick ok">&check;</span><div><b>Not suppressed</b><div class="small muted">No address or domain match</div></div></div>
+          <div class="check"><span class="tick"></span><div><b>Approved message</b><div class="small muted">Missing: approve the email below (or use the review queue)</div></div></div>
+        </div>
+      </div>
+      <div class="note">A named address such as john.smith@... is allowed but is personal data in a corporate context. It is flagged here as information; it does not block sending.</div>
+    </section>
+
+    <section class="card gap">
+      <div class="section-label">Email outreach &middot; initial message</div>
+      <div class="two">
+        <div>
+          <div class="field"><label>Subject (written by the research agent)</label><input value="Planning crew and schedules for Brightline's festival season" /></div>
+          <div class="field" style="margin-top:12px"><label>Body (final text, no template)</label><textarea>Hello team at Brightline Events,
+
+I saw that you run corporate and festival events along the south coast, with crews that change from one event to the next. We built Chaplin Pro to help event teams plan crew, schedules and availability in one place.
+
+If this is a headache for you at the moment, I would be glad to send a short walkthrough. There is a 14-day free trial and no card is needed.</textarea><div class="hint">Do not add a signature, footer, unsubscribe line or links. The Portal adds the product link, your signature and the legal footer. Links or web addresses in the text block approval.</div></div>
+          <div class="actions" style="margin-top:14px">
+            <button class="btn btn-secondary" onclick="swInfo('Draft saved','Saving an edit clears any existing approval. This message will not be auto-approved again.')">Save edit</button>
+            <button class="btn btn-primary" onclick="approveMsg()">Approve message</button>
+          </div>
+          <div class="note" style="margin-top:14px"><b>Automatic checks:</b> eligible prospect &check; not suppressed &check; UK policy approved <span class="pill p-amb">Draft, dry run only</span> signature present &check; footer complete &check; source present &check; no links in text &check; opt-out link ready &check;</div>
+        </div>
+        <div>
+          <div class="section-label">Preview (exactly what the recipient sees)</div>
+          <div class="mail">
+            <div class="hd"><b>From:</b> John Papamichael &lt;john@pro.chaplin.events&gt;<br><b>To:</b> info@brightlineevents.co.uk<br><b>Subject:</b> Planning crew and schedules for Brightline's festival season</div>
+            <div class="bd">Hello team at Brightline Events,
+
+I saw that you run corporate and festival events along the south coast, with crews that change from one event to the next. We built Chaplin Pro to help event teams plan crew, schedules and availability in one place.
+
+If this is a headache for you at the moment, I would be glad to send a short walkthrough. There is a 14-day free trial and no card is needed.
+
+Chaplin Pro: https://pro.chaplin.events
+
+Kind regards,
+John Papamichael
+Founder | 3 Inventors Limited
+www.3inventors.com</div>
+            <div class="ft">3 Inventors Limited, registered in the Republic of Cyprus. Company registration number: HE000000 (read from the Business Profile). Registered office: 18 Michael Karaoli, 2108 Aglantzia, Nicosia, Cyprus.<br>This is a commercial introduction to Chaplin Pro. We obtained your business contact details from publicly available business information at brightlineevents.co.uk/contact.<br>If you do not wish to receive further marketing from us, <a style="color:var(--blue)" href="#">click here</a> or simply reply to this email and we will remove you straight away.<br>Business Prospecting Privacy Notice: https://www.3inventors.com/legal/business-prospecting &middot; Contact: privacy@3inventors.com</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card gap">
+      <div class="section-label">Delivery status</div>
+      <div class="grid3">
+        <div><div class="small muted">Message status</div><span class="pill p-gry">Draft</span></div>
+        <div><div class="small muted">Approval</div><span class="pill p-gry">Not approved</span></div>
+        <div><div class="small muted">Follow-up</div><span class="pill p-gry">Not due &middot; 7 business days after sending &middot; always reviewed by you</span></div>
+      </div>
+      <div class="note">After sending, "Accepted" means the mail server took the message. It does not mean it reached the inbox.</div>
+    </section>
+
+    <section class="card">
+      <div class="section-label">Record outcome <span class="pill p-blu">PHASE B</span></div>
+      <div class="filters">
+        <div class="field"><label>Outcome</label><select><option>Positive reply</option><option>Question</option><option>Neutral reply</option><option>Negative reply</option><option>Opt-out (including a reply asking to stop)</option><option>Hard bounce</option><option>Temporary delivery failure</option><option>Out-of-office</option><option>No response observed</option></select></div>
+        <div class="field" style="min-width:300px"><label>Note (optional, max 1000)</label><input placeholder="What happened?" /></div>
+        <div style="padding-bottom:2px"><button class="btn btn-primary" onclick="swInfo('Outcome recorded','Activity added. Unsent follow-ups were updated and suppression applied if needed.')">Record</button></div>
+      </div>
+      <div class="note warn" style="margin-top:14px">Record an opt-out the same day you read it. Follow-up review: automatic stop-on-reply is not available. Before approving a follow-up, confirm that the mailbox is synchronised and that replies, bounces and opt-outs are recorded.</div>
+    </section>
+  </div>
+  <!-- ============ 5. PUBLIC OPT-OUT ============ -->
+  <div class="screen" id="s5">
+    <div class="legend" style="background:rgba(13,94,166,.05);border-color:rgba(13,94,166,.15)">Public page, opened from the email footer at <b>portal.3inventors.com/o/{token}</b>. No login, no cookies, no analytics. Opening the page records nothing; only the button does.</div>
+    <div class="public">
+      <div class="eyebrow"><span class="dot"></span> Chaplin Pro</div>
+      <h2 style="margin-top:14px">Stop emails from us?</h2>
+      <p>We sent you a short message about Chaplin Pro. If you would rather not hear from us, confirm below and we will not contact you again.</p>
+      <label class="cb"><input type="checkbox" /> Please do not contact anyone else at my company either</label>
+      <div class="field" style="margin-top:8px"><label>Reason (optional)</label><input placeholder="Tell us why, if you like" /></div>
+      <div class="actions" style="margin-top:16px"><button class="btn btn-primary" onclick="optOut()">Confirm: do not contact me again</button></div>
+      <div class="ft">3 Inventors Limited, 18 Michael Karaoli, 2108 Aglantzia, Nicosia, Cyprus. How we handle your data: <a style="color:var(--blue)" href="#">Privacy notice</a>.</div>
+    </div>
+    <div class="public" style="margin-top:22px">
+      <h2>You will not be contacted again</h2>
+      <p>We have recorded your request. Thank you, and sorry to have disturbed you.</p>
+      <div class="small muted">This is the confirmation shown after the button, and again if the button is pressed twice.</div>
+    </div>
+    <div class="public" style="margin-top:22px">
+      <h2>This link is not valid</h2>
+      <p>The link may be incomplete. To stop emails, write to hello@3inventors.com and we will handle it.</p>
+      <div class="small muted">Same page for every invalid link, so nothing is revealed about real links.</div>
+    </div>
+  </div>
+
+  <!-- ============ 6. GROUP REPORT ============ -->
+  <div class="screen" id="s6">
+    <div class="breadcrumb">Sales / Prospecting / Outreach / <a href="#">Evaluation groups</a> / <b>UK - first round</b></div>
+    <div class="topbar">
+      <div>
+        <div class="eyebrow"><span class="dot"></span> Evaluation group <span class="pill p-blu">PHASE B</span></div>
+        <h1>UK &mdash; first round</h1>
+        <p class="sub">Market UK &middot; Region South East England. The conversion hypothesis is judged across the included campaigns, not per single campaign.</p>
+      </div>
+      <div class="actions"><button class="btn btn-secondary" onclick="swInfo('Edit membership','Choose which UK campaigns are included.')">Edit campaigns</button></div>
+    </div>
+
+    <div class="kpis gap">
+      <div class="kpi"><div class="l">Unique contacted</div><div class="v">94</div><div class="d">across 3 campaigns</div></div>
+      <div class="kpi"><div class="l">Replies</div><div class="v">9</div><div class="d">4 positive, 2 questions</div></div>
+      <div class="kpi"><div class="l">Paid subscriptions</div><div class="v">2</div><div class="d">1 prospect Unknown</div></div>
+      <div class="kpi"><div class="l">Conversion rate</div><div class="v">2.13%</div><div class="d">2 Oct - 28 Nov 2026</div></div>
+    </div>
+
+    <section class="card gap">
+      <div class="section-label">Included campaigns: message and intensity</div>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Campaign</th><th>Initial subject</th><th class="num">Daily limit</th><th class="num">Effective</th><th class="num">Contacted</th><th class="num">Accepted</th><th class="num">Bounces</th><th class="num">Replies</th><th class="num">Opt-outs</th><th class="num">Paid</th></tr></thead>
+          <tbody>
+            <tr><td><b>UK Events 1</b></td><td>Quick idea for {{company_name}}'s event scheduling</td><td class="num">5</td><td class="num">5</td><td class="num">30</td><td class="num">38</td><td class="num">1</td><td class="num">4</td><td class="num">1</td><td class="num">1</td></tr>
+            <tr><td><b>UK Events 2</b></td><td>Planning crew for your next event?</td><td class="num">5</td><td class="num">5</td><td class="num">32</td><td class="num">40</td><td class="num">2</td><td class="num">3</td><td class="num">0</td><td class="num">0</td></tr>
+            <tr><td><b>UK Video 1</b></td><td>2 distinct subjects</td><td class="num">8</td><td class="num">5</td><td class="num">32</td><td class="num">41</td><td class="num">1</td><td class="num">2</td><td class="num">2</td><td class="num">1</td></tr>
+            <tr style="background:rgba(13,94,166,.03)"><td><b>Group total</b></td><td></td><td class="num"></td><td class="num"></td><td class="num"><b>94</b></td><td class="num"><b>119</b></td><td class="num"><b>4</b></td><td class="num"><b>9</b></td><td class="num"><b>3</b></td><td class="num"><b>2</b></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="note">A prospect contacted in more than one included campaign counts once in the group. Dry-run messages are excluded from every figure. Unknown attribution is excluded from the numerator.</div>
+    </section>
+
+    <section class="card">
+      <div class="section-label">Excluded candidates</div>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Campaign</th><th>Reason</th></tr></thead>
+          <tbody><tr><td><b>UK Events pilot (test)</b></td><td>Internal test list, not a real cohort</td></tr></tbody>
+        </table>
+      </div>
+      <div class="pager"><div class="info">Showing 1-1 of 1</div><div><button class="on">1</button></div></div>
+    </section>
+  </div>
+
+</div>
+
+  <!-- ============ 8. DELIVERY PROBLEMS ============ -->
+  <div class="screen" id="s8">
+    <div class="breadcrumb">Sales / Prospecting / <a href="#">Outreach</a> / <b>Delivery problems</b></div>
+    <div class="topbar">
+      <div>
+        <div class="eyebrow"><span class="dot"></span> Outreach &middot; Delivery</div>
+        <h1>Delivery problems</h1>
+        <p class="sub">Emails the mail server did not accept, with the reason it gave. Permanent problems are never retried. Temporary ones can be retried safely. If we could not tell whether an email was accepted, it is listed as Unknown and is never retried automatically.</p>
+      </div>
+      <div class="actions"><button class="btn btn-secondary" onclick="swInfo('Delivery failure rules','Opens the rule table (Super Admin only), shown below.')">Failure rules</button><button class="btn btn-primary" onclick="retryAll()">Retry all eligible</button></div>
+    </div>
+
+    <section class="card gap">
+      <div class="filters">
+        <div class="field"><label>Campaign</label><select><option>All campaigns</option><option>UK Events 1</option><option>UK Video 1</option></select></div>
+        <div class="field"><label>Status</label><select><option>Failed and Unknown</option><option>Failed</option><option>Unknown</option></select></div>
+        <div class="field"><label>Reason</label><select><option>All reasons</option><option>Address does not exist</option><option>Mailbox full</option><option>Temporary server problem</option><option>Blocked or policy refusal</option><option>Unclassified</option></select></div>
+        <div style="padding-bottom:2px"><button class="btn btn-primary">Filter</button> <button class="btn btn-secondary">Clear</button></div>
+      </div>
+    </section>
+
+    <section class="card gap">
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Recipient</th><th>Campaign</th><th>Status</th><th>Reason</th><th>Codes</th><th>Server reply</th><th class="num">Attempts</th><th>Last attempt</th><th></th></tr></thead>
+          <tbody>
+            <tr><td><b>info@oldtownevents.co.uk</b></td><td>UK Events 1</td><td><span class="pill p-red">Failed</span></td><td>Address does not exist <span class="pill p-gry">PERMANENT</span></td><td>550 &middot; 5.1.1</td><td class="small muted">User unknown in virtual mailbox table</td><td class="num">1</td><td>28 Nov 10:15</td><td><button class="btn btn-secondary btn-sm" onclick="swInfo('Correct address','Opens the prospect. Changing the address clears verification and needs a new approval. This address is already suppressed.')">Correct address</button></td></tr>
+            <tr><td><b>hello@riverbankvideo.co.uk</b></td><td>UK Video 1</td><td><span class="pill p-amb">Failed</span></td><td>Mailbox full <span class="pill p-blu">TEMPORARY</span></td><td>452 &middot; 4.2.2</td><td class="small muted">Mailbox over quota</td><td class="num">2</td><td>27 Nov 14:02</td><td><button class="btn btn-primary btn-sm" onclick="retryOne()">Retry</button></td></tr>
+            <tr><td><b>sales@northgate-live.co.uk</b></td><td>UK Events 1</td><td><span class="pill p-amb">Failed</span></td><td>Temporary server problem <span class="pill p-blu">TEMPORARY</span></td><td>421 &middot; 4.7.0</td><td class="small muted">Try again later</td><td class="num">3 of 3</td><td>27 Nov 11:40</td><td><button class="btn btn-primary btn-sm" onclick="retryOne()">Retry</button></td></tr>
+            <tr><td><b>office@harbourstage.co.uk</b></td><td>UK Events 1</td><td><span class="pill p-red">Failed</span></td><td>Blocked or policy refusal <span class="pill p-red">PAUSED SENDER</span></td><td>554 &middot; 5.7.1</td><td class="small muted">Message refused by policy</td><td class="num">1</td><td>26 Nov 09:31</td><td><span class="small muted">Sender paused. See the sender page.</span></td></tr>
+            <tr><td><b>team@eastlight-productions.co.uk</b></td><td>UK Video 1</td><td><span class="pill p-red">Failed</span></td><td>Unclassified <span class="pill p-amb">NO RULE</span></td><td>553 &middot; none</td><td class="small muted">Sender address rejected: not owned by user</td><td class="num">1</td><td>26 Nov 09:12</td><td><button class="btn btn-secondary btn-sm" onclick="swInfo('Add rule','Super Admin adds a rule for this reply. Until then it never retries.')">Add rule</button></td></tr>
+            <tr><td><b>info@brightlineevents.co.uk</b></td><td>UK Events 1</td><td><span class="pill p-amb">Unknown</span></td><td>Connection lost during sending <span class="pill p-gry">NOT RETRIED</span></td><td>none</td><td class="small muted">Timeout after data was sent</td><td class="num">1</td><td>25 Nov 15:58</td><td><button class="btn btn-secondary btn-sm" onclick="swInfo('Reconcile','Check the sent items in Outlook, then record: confirmed sent, or confirmed not sent.')">Reconcile</button></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="pager"><div class="info">Showing 1-6 of 6</div><div><button class="on">1</button></div></div>
+      <div class="note">Retry keeps the original approval and the same daily cap. It is only offered when the reason is temporary and the prospect is still eligible, not suppressed, and the UK policy is approved.</div>
+    </section>
+
+    <section class="card">
+      <div class="section-label">Failure rules <span class="small muted">(Super Admin only, every change is logged)</span></div>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Reason</th><th>Codes</th><th>Class</th><th class="num">Retries</th><th>Backoff</th><th>Action</th><th>Hard bounce</th><th>Active</th></tr></thead>
+          <tbody>
+            <tr><td>Address does not exist</td><td>5.1.1 &middot; 550 &middot; text: user unknown</td><td>Permanent recipient</td><td class="num">0</td><td>-</td><td>Suppress address</td><td>Yes</td><td><span class="pill p-grn">On</span></td></tr>
+            <tr><td>Bad destination domain</td><td>5.1.2</td><td>Permanent recipient</td><td class="num">0</td><td>-</td><td>Suppress address</td><td>Yes</td><td><span class="pill p-grn">On</span></td></tr>
+            <tr><td>Mailbox disabled</td><td>5.2.1</td><td>Permanent recipient</td><td class="num">0</td><td>-</td><td>Suppress address</td><td>Yes</td><td><span class="pill p-grn">On</span></td></tr>
+            <tr><td>Mailbox full</td><td>4.2.2 &middot; 5.2.2</td><td>Temporary</td><td class="num">1</td><td>24 hours</td><td>None</td><td>No</td><td><span class="pill p-grn">On</span></td></tr>
+            <tr><td>Temporary server problem</td><td>421 &middot; 450 &middot; 451 &middot; 452</td><td>Temporary</td><td class="num">3</td><td>30 s, doubling</td><td>None</td><td>No</td><td><span class="pill p-grn">On</span></td></tr>
+            <tr><td>Blocked or policy refusal</td><td>5.7.1 &middot; 554</td><td>Permanent policy</td><td class="num">0</td><td>-</td><td>Pause sender</td><td>No</td><td><span class="pill p-grn">On</span></td></tr>
+            <tr><td>Authentication failed</td><td>535</td><td>Authentication</td><td class="num">0</td><td>-</td><td>Pause sender</td><td>No</td><td><span class="pill p-grn">On</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="note">Permanent classes cannot be given retries. A reply with no matching rule never retries. If we cannot tell whether an email was accepted (for example a timeout while sending), it is Unknown and rules do not apply.</div>
+      <div class="note warn">Most "address does not exist" answers arrive later as a bounce email in the mailbox, not as the server reply. Until the bounce reader is built, record them with Record outcome &gt; Hard bounce and pick the reason from this list. Reading the bounce mailbox automatically is on the backlog.</div>
+    </section>
+  </div>
+
+  <!-- ============ 9. OUTCOME REVIEW ============ -->
+  <div class="screen" id="s9">
+    <div class="breadcrumb">Sales / Prospecting / <a href="#">Outreach</a> / <b>Outcome review</b></div>
+    <div class="topbar">
+      <div>
+        <div class="eyebrow"><span class="dot"></span> Outreach &middot; Replies <span class="pill p-blu">PHASE D</span></div>
+        <h1>Outcome review</h1>
+        <p class="sub">The reader found these obvious cases in the reply mailbox and recorded them straight away, so a bad address is never mailed again. Please confirm or reject each one. If you are away, a reviewer you designated can do it.</p>
+      </div>
+      <div class="actions"><a class="btn btn-secondary" href="#">&larr; Back to Outreach</a></div>
+    </div>
+
+    <div class="kpis gap">
+      <div class="kpi"><div class="l">Pending review</div><div class="v">3</div><div class="d">oldest 5 hours</div></div>
+      <div class="kpi"><div class="l">Replies received</div><div class="v">4</div><div class="d">you choose the outcome</div></div>
+      <div class="kpi"><div class="l">Reply mailbox</div><div class="v" style="font-size:20px"><span class="pill p-grn">Reading</span></div><div class="d">last read 2 minutes ago</div></div>
+      <div class="kpi"><div class="l">Reviewers</div><div class="v" style="font-size:20px">2</div><div class="d">you and Maria K.</div></div>
+    </div>
+
+    <section class="card gap">
+      <div class="section-label">Automatic outcomes waiting for review</div>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Prospect</th><th>Outcome</th><th>Evidence</th><th>Effect already applied</th><th>Found</th><th></th></tr></thead>
+          <tbody>
+            <tr><td><b>Oldtown Events Ltd</b><div class="small muted">info@oldtownevents.co.uk</div></td><td><span class="pill p-red">Hard bounce</span> <span class="small muted">Address does not exist</span></td><td class="small">Delivery report, status 5.1.1, matched by message id</td><td class="small">Address suppressed, follow-up cancelled</td><td>today 09:12</td><td><button class="btn btn-primary btn-sm" onclick="reviewOutcome(true)">Confirm</button> <button class="btn btn-danger btn-sm" onclick="reviewOutcome(false)">Reject</button></td></tr>
+            <tr><td><b>Riverbank Video Ltd</b><div class="small muted">hello@riverbankvideo.co.uk</div></td><td><span class="pill p-amb">Temporary failure</span> <span class="small muted">Delayed</span></td><td class="small">Delivery report, status 4.4.1, matched by message id</td><td class="small">None (not suppressed)</td><td>today 08:40</td><td><button class="btn btn-primary btn-sm" onclick="reviewOutcome(true)">Confirm</button> <button class="btn btn-danger btn-sm" onclick="reviewOutcome(false)">Reject</button></td></tr>
+            <tr><td><b>Northgate Live Ltd</b><div class="small muted">sales@northgate-live.co.uk</div></td><td><span class="pill p-gry">Out of office</span></td><td class="small">Auto-Submitted: auto-replied, matched by message id</td><td class="small">Follow-up kept, date unchanged</td><td>yesterday 17:03</td><td><button class="btn btn-primary btn-sm" onclick="reviewOutcome(true)">Confirm</button> <button class="btn btn-danger btn-sm" onclick="reviewOutcome(false)">Reject</button></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="pager"><div class="info">Showing 1-3 of 3</div><div><button class="on">1</button></div></div>
+      <div class="note">Only three obvious cases are recorded automatically: a failed delivery report, a delayed one, and an automatic reply. The text of a reply is never read to guess whether it is positive, a question, negative or an opt-out.</div>
+    </section>
+
+    <section class="card gap">
+      <div class="section-label">Replies received (you decide the outcome)</div>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Prospect</th><th>Match</th><th>Follow-up</th><th>Received</th><th></th></tr></thead>
+          <tbody>
+            <tr><td><b>Brightline Events Ltd</b></td><td><span class="pill p-grn">Certain</span> <span class="small muted">reply to our email</span></td><td>Cancelled</td><td>today 10:05</td><td><button class="btn btn-secondary btn-sm" onclick="swInfo('Open prospect','Opens the prospect. Read the reply in Outlook, then record the outcome.')">Open prospect</button></td></tr>
+            <tr><td><b>Harbour Stage Ltd</b></td><td><span class="pill p-amb">Uncertain</span> <span class="small muted">same company domain, no message id</span></td><td>Unchanged</td><td>yesterday 15:20</td><td><button class="btn btn-secondary btn-sm" onclick="swInfo('Confirm match','Check Outlook, then confirm or dismiss the match.')">Check match</button></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="section-label">Who helps when you are away</div>
+      <div class="two">
+        <div>
+          <div class="kv"><span>Designated reviewers</span><b>John Papamichael, Maria K.</b></div>
+          <div class="kv"><span>Notified by digest (at most once an hour)</span><b>john@3inventors.com, maria@3inventors.com</b></div>
+          <div class="kv"><span>Reminder if still pending after</span><b>24 hours</b></div>
+          <div class="kv"><span>Always allowed</span><b>Super Admin, founder user</b></div>
+        </div>
+        <div class="note" style="margin-top:0">If an outcome stays pending longer than the reminder time, the reviewers get a reminder and an administrator alert is raised, so review never waits on one person. Bad addresses are already suppressed while it waits.</div>
+      </div>
+      <div class="actions" style="margin-top:14px"><button class="btn btn-secondary btn-sm" onclick="swInfo('Reviewers','Pick Operators of this business who may confirm or reject automatic outcomes.')">Edit reviewers and recipients</button></div>
+    </section>
+  </div>
+
+  <!-- ============ 7. REVIEW QUEUE ============ -->
+  <div class="screen" id="s7">
+    <div class="breadcrumb">Sales / Prospecting / <a href="#">UK Events 1</a> / <b>Review emails</b></div>
+    <div class="topbar">
+      <div>
+        <div class="eyebrow"><span class="dot"></span> Review queue</div>
+        <h1>Review emails &mdash; UK Events 1</h1>
+        <p class="sub">Approve each email exactly as the recipient will see it. Approved emails are sent only when the campaign, sender, policy and checklist allow it.</p>
+      </div>
+      <div class="actions"><a class="btn btn-secondary" href="#">&larr; Back to campaign</a></div>
+    </div>
+
+    <section class="card gap">
+      <div class="filters" style="justify-content:space-between">
+        <div><b style="font-family:Manrope,Inter,sans-serif;font-size:20px">3 of 18</b> <span class="muted small">waiting for review &middot; 12 of 30 manual approvals so far</span></div>
+        <div class="small muted">Auto-approve is <span class="pill p-gry">OFF</span> until 30 are approved</div>
+      </div>
+    </section>
+
+    <section class="card gap">
+      <div class="two">
+        <div>
+          <div class="section-label">Brightline Events Ltd &middot; info@brightlineevents.co.uk</div>
+          <div class="mail">
+            <div class="hd"><b>From:</b> John Papamichael &lt;john@pro.chaplin.events&gt;<br><b>To:</b> info@brightlineevents.co.uk<br><b>Subject:</b> Planning crew and schedules for Brightline's festival season</div>
+            <div class="bd">Hello team at Brightline Events,
+
+I saw that you run corporate and festival events along the south coast, with crews that change from one event to the next. We built Chaplin Pro to help event teams plan crew, schedules and availability in one place.
+
+If this is a headache for you at the moment, I would be glad to send a short walkthrough. There is a 14-day free trial and no card is needed.
+
+Chaplin Pro: https://pro.chaplin.events
+
+Kind regards,
+John Papamichael
+Founder | 3 Inventors Limited
+www.3inventors.com</div>
+            <div class="ft">3 Inventors Limited, registered in the Republic of Cyprus. Company registration number: HE000000. Registered office: 18 Michael Karaoli, 2108 Aglantzia, Nicosia, Cyprus.<br>This is a commercial introduction to Chaplin Pro. We obtained your business contact details from publicly available business information at brightlineevents.co.uk/contact.<br>If you do not wish to receive further marketing from us, click here or simply reply to this email and we will remove you straight away.<br>Business Prospecting Privacy Notice: https://www.3inventors.com/legal/business-prospecting</div>
+          </div>
+          <div class="actions" style="margin-top:16px">
+            <button class="btn btn-primary" onclick="swInfo('Approved','Approved and moved to message 4 of 18.')">Approve &amp; next</button>
+            <button class="btn btn-secondary" onclick="swInfo('Edit','Opens the subject and body for editing, then returns to this message. An edited email is never auto-approved.')">Edit</button>
+            <button class="btn btn-secondary" onclick="swInfo('Skipped','Left in the queue. Moved to message 4 of 18.')">Skip</button>
+          </div>
+        </div>
+        <div>
+          <div class="section-label">Checks</div>
+          <div class="check"><span class="tick ok">&check;</span><div><b>Eligible prospect</b><div class="small muted">Limited company, verified address, role-based</div></div></div>
+          <div class="check"><span class="tick ok">&check;</span><div><b>Not suppressed</b></div></div>
+          <div class="check"><span class="tick ok">&check;</span><div><b>Signature and footer complete</b></div></div>
+          <div class="check"><span class="tick ok">&check;</span><div><b>No links or addresses in the text</b></div></div>
+          <div class="check"><span class="tick"></span><div><b>UK compliance policy approved</b><div class="small muted">Draft. You can approve now; nothing is sent until it is approved.</div></div></div>
+          <div class="note warn">Check facts too. The research agent can state something that is not true about a company. Read it as if you were signing it.</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="section-label">Needs attention (not eligible for auto-approve)</div>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Prospect</th><th>Reason</th><th></th></tr></thead>
+          <tbody>
+            <tr><td><b>Northside Productions Ltd</b></td><td><span class="pill p-red">Text contains a web address</span> northsideprod.com</td><td><button class="btn btn-secondary btn-sm">Fix</button></td></tr>
+            <tr><td><b>Harbour Media Ltd</b></td><td><span class="pill p-red">Free webmail address</span> harbourmedia@gmail.com</td><td><button class="btn btn-secondary btn-sm">Open prospect</button></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="pager"><div class="info">Showing 1-2 of 2</div><div><button class="on">1</button></div></div>
+    </section>
+  </div>
+<script>
+  document.querySelectorAll('#tabs button').forEach(function(b){
+    b.addEventListener('click', function(){
+      document.querySelectorAll('#tabs button').forEach(function(x){x.classList.remove('on')});
+      document.querySelectorAll('.screen').forEach(function(x){x.classList.remove('on')});
+      b.classList.add('on');
+      document.getElementById(b.getAttribute('data-t')).classList.add('on');
+      window.scrollTo({top:0,behavior:'smooth'});
+    });
+  });
+  var C = '#0D5EA6', D = '#C24A4A';
+  function swInfo(t, m){ Swal.fire({title:t, text:m, icon:'success', confirmButtonColor:C}); }
+  function testConn(){
+    Swal.fire({title:'Testing connection...', text:'Connecting, checking the certificate and signing in. No mail is sent.', icon:'info', confirmButtonColor:C, timer:1400, showConfirmButton:false})
+      .then(function(){ Swal.fire({title:'Connection OK', text:'Certificate valid, StartTls offered, sign-in accepted.', icon:'success', confirmButtonColor:C}); });
+  }
+  function pauseAcc(){
+    Swal.fire({title:'Pause this sender?', text:'Unsent messages that use it will be cancelled. Mail already submitted is not recalled.', icon:'warning', input:'text', inputLabel:'Reason (required)', showCancelButton:true, confirmButtonText:'Yes, pause', confirmButtonColor:D, cancelButtonText:'Cancel'})
+      .then(function(r){ if(r.isConfirmed){ swInfo('Paused','Account paused. Reason recorded.'); } });
+  }
+  function approveAcc(){
+    Swal.fire({title:'Approve this sender?', text:'It becomes Active and can be used by campaigns.', icon:'question', showCancelButton:true, confirmButtonText:'Approve', confirmButtonColor:C})
+      .then(function(r){ if(r.isConfirmed){ swInfo('Approved','Sender account is now Active.'); } });
+  }
+  function saveAcc(){
+    Swal.fire({title:'Saved', text:'Security-relevant fields changed, so the account is back to Pending approval.', icon:'warning', confirmButtonColor:C});
+  }
+  function toggleAssistant(on){
+    if(on){
+      Swal.fire({title:'Enable Cold Outreach?', text:'The dispatcher can then send approved messages inside the send window.', icon:'question', showCancelButton:true, confirmButtonText:'Enable', confirmButtonColor:C}).then(function(r){
+        if(r.isConfirmed){ document.querySelector('#asw .sw').classList.add('on'); document.getElementById('aswt').textContent='Enabled'; swInfo('Enabled','Assistant enabled.'); }
+      });
+    } else {
+      Swal.fire({title:'Disable and cancel unsent mail?', text:'12 Draft, Approved and Queued messages will be cancelled. Mail already submitted is not recalled.', icon:'warning', showCancelButton:true, confirmButtonText:'Yes, disable', confirmButtonColor:D, cancelButtonText:'Cancel'}).then(function(r){
+        if(r.isConfirmed){ document.querySelector('#asw .sw').classList.remove('on'); document.getElementById('aswt').textContent='Disabled'; swInfo('Disabled','Assistant disabled. 12 messages cancelled.'); }
+      });
+    }
+  }
+  function saveLimits(){
+    Swal.fire({title:'Limits saved', text:'2 values changed and logged. The dispatcher uses them from its next cycle.', icon:'success', confirmButtonColor:C});
+  }
+  function pauseCamp(){
+    Swal.fire({title:'Pause this campaign?', text:'Unsent messages of this campaign will be cancelled. Mail already submitted is not recalled.', icon:'warning', input:'text', inputLabel:'Reason (required)', showCancelButton:true, confirmButtonText:'Yes, pause', confirmButtonColor:D, cancelButtonText:'Cancel'})
+      .then(function(r){ if(r.isConfirmed){ swInfo('Campaign paused','12 unsent messages cancelled.'); } });
+  }
+  function goLive(){
+    Swal.fire({title:'Cannot switch dry run off', html:'These checklist items are still open:<br><b>Compliance policy for UK is approved<br>Opt-out tested (sender)<br>Dry run passed in Gmail and Outlook (campaign)</b>', icon:'warning', confirmButtonColor:C});
+  }
+  function rmMode(m){
+    document.getElementById('rmNone').style.display = m===0 ? 'block' : 'none';
+    document.getElementById('rmSame').style.display = m===1 ? 'block' : 'none';
+    document.getElementById('rmNew').style.display = m===2 ? 'block' : 'none';
+    document.getElementById('rmFields').style.display = m===0 ? 'none' : 'grid';
+    document.querySelectorAll('.rmSep').forEach(function(e){ e.style.display = m===2 ? 'block' : 'none'; });
+  }
+  function reviewOutcome(ok){
+    if(ok){ swInfo('Confirmed','Recorded with your name and time.'); return; }
+    Swal.fire({title:'Reject this automatic outcome?', text:'The automatic suppression is removed. Emails it cancelled are not restored. You can create and approve them again.', icon:'warning', input:'text', inputLabel:'Reason (required)', showCancelButton:true, confirmButtonText:'Reject', confirmButtonColor:D, cancelButtonText:'Cancel'})
+      .then(function(r){ if(r.isConfirmed){ swInfo('Rejected','Suppression removed. Reason recorded.'); } });
+  }
+  function retryOne(){
+    Swal.fire({title:'Retry this email?', text:'It goes back to the queue with its original approval and still follows the send window and daily cap.', icon:'question', showCancelButton:true, confirmButtonText:'Retry', confirmButtonColor:C})
+      .then(function(r){ if(r.isConfirmed){ swInfo('Queued','The email will be sent at the next allowed time.'); } });
+  }
+  function retryAll(){
+    Swal.fire({title:'Retry all eligible?', text:'Only temporary failures with a valid approval are retried.', icon:'question', showCancelButton:true, confirmButtonText:'Retry all', confirmButtonColor:C})
+      .then(function(r){ if(r.isConfirmed){ Swal.fire({title:'Done', html:'2 queued.<br>4 skipped: 1 permanent, 1 sender paused, 1 unclassified, 1 unknown (needs reconciliation).', icon:'success', confirmButtonColor:C}); } });
+  }
+  function approveMsg(){
+    Swal.fire({title:'Approve this exact message?', text:'The approval is tied to this subject, body, recipient, sender and campaign. Any change cancels it.', icon:'question', showCancelButton:true, confirmButtonText:'Approve', confirmButtonColor:C})
+      .then(function(r){ if(r.isConfirmed){ swInfo('Approved','Message approved. It is sent only when the campaign, sender and checklist allow it.'); } });
+  }
+  function optOut(){
+    Swal.fire({title:'You will not be contacted again', text:'We have recorded your request.', icon:'success', confirmButtonColor:C});
+  }
+</script>
+</body>
+</html>
