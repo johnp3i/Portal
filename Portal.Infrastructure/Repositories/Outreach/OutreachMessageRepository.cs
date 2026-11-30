@@ -1,0 +1,1027 @@
+﻿using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using Portal.Infrastructure.Entities.Outreach;
+using Portal.Infrastructure.Services.Outreach;
+
+namespace Portal.Infrastructure.Repositories.Outreach;
+
+/// <summary>A message moved by the restart recovery (Sending -> Unknown).</summary>
+public record InterruptedOutreachMessage(int Id, int BusinessId, int ProspectCampaignId, int ProspectId);
+
+/// <summary>
+/// Raw-SQL repository for [outreach].[OutreachMessage] (R10 to R19, R25, R30, R33).
+///
+/// Every status change goes through <see cref="TransitionAsync"/>: the transition is asserted
+/// against <see cref="MessageStateGuard"/> and the allowed source statuses are part of the WHERE
+/// clause, so terminal states never move back through normal flows (R12.11) and a concurrent
+/// change simply affects zero rows. Moving a message that holds a quota reservation to Draft,
+/// Failed or Cancelled gives the unit back in the same batch.
+/// </summary>
+public class OutreachMessageRepository : OutreachRepositoryBase<OutreachMessage>
+{
+    public const string SelectColumns = @"
+        [Id], [BusinessId], [ProspectCampaignId], [ProspectId], [MessageSequence], [SenderAccountId], [OutreachProfileId],
+        [IsDryRun], [RecipientAddress], [Subject], [Body], [IsManuallyEdited], [ApprovedContentHash], [ApprovedByUserId],
+        [ApprovedAtUtc], [ApprovalKind], [ApprovedPolicyVersion], [FailedConditions], [Status], [StatusReason],
+        [QueuedAtUtc], [NextAttemptAtUtc], [AttemptCount], [SendingStartedAtUtc], [AcceptedAtUtc], [MessageIdHeader],
+        [SmtpResponseText], [LastDeliveryFailureRuleId], [LocalSendDate], [HasQuotaReserved], [OptOutToken],
+        [ProspectActivityId], [FollowUpReviewState], [FollowUpDueDate], [FollowUpReviewedByUserId],
+        [FollowUpReviewedAtUtc], [FollowUpApprovalExpiresAtUtc], [UnknownResolution], [ResolvedByUserId],
+        [ResolvedAtUtc], [UpdatedAtUtc], [CreatedAtUtc], [RowVersion]";
+
+    private const string DispatchKeyIndexName = "UX_OutreachMessage_DispatchKey";
+
+    /// <summary>Clears every approval field; used whenever a message returns to Draft.</summary>
+    private const string ClearApprovalSet = @"
+        [ApprovedContentHash] = NULL, [ApprovedByUserId] = NULL, [ApprovedAtUtc] = NULL,
+        [ApprovalKind] = NULL, [ApprovedPolicyVersion] = NULL, [QueuedAtUtc] = NULL, [NextAttemptAtUtc] = NULL";
+
+    private static readonly OutreachMessageStatus[] Unsent = MessageStateGuard.UnsentStatuses;
+
+    private static readonly OutreachMessageStatus[] ApprovedOrQueued =
+    {
+        OutreachMessageStatus.Approved, OutreachMessageStatus.Queued
+    };
+
+    public OutreachMessageRepository(DbContext context) : base(context) { }
+
+    // ------------------------------------------------------------------ reads
+
+    public async Task<OutreachMessage?> GetByIdAsync(int id, int businessId)
+    {
+        try
+        {
+            var query = $@"
+                SELECT {SelectColumns}
+                FROM [outreach].[OutreachMessage]
+                WHERE [outreach].[OutreachMessage].[Id] = @Id
+                  AND [outreach].[OutreachMessage].[BusinessId] = @BusinessId";
+
+            return await QuerySingleAsync(query,
+                new SqlParameter("@Id", id),
+                new SqlParameter("@BusinessId", businessId));
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Resolves an Opt_Out_Token for the public opt-out page. This is the only lookup without a
+    /// businessId: the token is the unguessable key and the business is read from the row.
+    /// </summary>
+    public async Task<OutreachMessage?> GetByOptOutTokenAsync(string optOutToken)
+    {
+        try
+        {
+            var query = $@"
+                SELECT {SelectColumns}
+                FROM [outreach].[OutreachMessage]
+                WHERE [outreach].[OutreachMessage].[OptOutToken] = @OptOutToken";
+
+            return await QuerySingleAsync(query, new SqlParameter("@OptOutToken", optOutToken));
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    public async Task<List<OutreachMessage>> GetForProspectAsync(int businessId, int prospectId)
+    {
+        try
+        {
+            var query = $@"
+                SELECT {SelectColumns}
+                FROM [outreach].[OutreachMessage]
+                WHERE [outreach].[OutreachMessage].[BusinessId] = @BusinessId
+                  AND [outreach].[OutreachMessage].[ProspectId] = @ProspectId
+                ORDER BY [outreach].[OutreachMessage].[MessageSequence], [outreach].[OutreachMessage].[Id]";
+
+            return await QueryListAsync(query,
+                new SqlParameter("@BusinessId", businessId),
+                new SqlParameter("@ProspectId", prospectId));
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    /// <summary>Messages of a campaign in the given statuses, in stable order (Review_Queue uses Draft, sequence 1).</summary>
+    public async Task<List<OutreachMessage>> GetForCampaignAsync(int businessId, int campaignId,
+        IReadOnlyCollection<OutreachMessageStatus> statuses, byte? messageSequence = null, bool? isDryRun = null)
+    {
+        try
+        {
+            if (statuses.Count == 0)
+                return new List<OutreachMessage>();
+
+            var query = $@"
+                SELECT {SelectColumns}
+                FROM [outreach].[OutreachMessage]
+                WHERE [outreach].[OutreachMessage].[BusinessId] = @BusinessId
+                  AND [outreach].[OutreachMessage].[ProspectCampaignId] = @CampaignId
+                  AND [outreach].[OutreachMessage].[Status] IN ({StatusList(statuses)})
+                  AND (@Sequence IS NULL OR [outreach].[OutreachMessage].[MessageSequence] = @Sequence)
+                  AND (@IsDryRun IS NULL OR [outreach].[OutreachMessage].[IsDryRun] = @IsDryRun)
+                ORDER BY [outreach].[OutreachMessage].[Id]";
+
+            return await QueryListAsync(query,
+                new SqlParameter("@BusinessId", businessId),
+                new SqlParameter("@CampaignId", campaignId),
+                new SqlParameter("@Sequence", Db(messageSequence)),
+                new SqlParameter("@IsDryRun", Db(isDryRun)));
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    /// <summary>Approved messages of a sender account waiting for promotion to Queued.</summary>
+    public async Task<List<OutreachMessage>> GetApprovedForSenderAsync(int businessId, int senderAccountId)
+    {
+        try
+        {
+            var query = $@"
+                SELECT {SelectColumns}
+                FROM [outreach].[OutreachMessage]
+                WHERE [outreach].[OutreachMessage].[BusinessId] = @BusinessId
+                  AND [outreach].[OutreachMessage].[SenderAccountId] = @SenderAccountId
+                  AND [outreach].[OutreachMessage].[Status] = @Approved
+                ORDER BY [outreach].[OutreachMessage].[Id]";
+
+            return await QueryListAsync(query,
+                new SqlParameter("@BusinessId", businessId),
+                new SqlParameter("@SenderAccountId", senderAccountId),
+                new SqlParameter("@Approved", (byte)OutreachMessageStatus.Approved));
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Picks the next due Queued message of a sender account and locks it. Must run inside the
+    /// claim transaction; READPAST skips rows another worker holds (R13.7).
+    /// </summary>
+    public async Task<OutreachMessage?> PickNextDueAsync(int businessId, int senderAccountId, DateTime nowUtc)
+    {
+        try
+        {
+            var query = $@"
+                SELECT TOP (1) {SelectColumns}
+                FROM [outreach].[OutreachMessage] WITH (UPDLOCK, READPAST, ROWLOCK)
+                WHERE [outreach].[OutreachMessage].[BusinessId] = @BusinessId
+                  AND [outreach].[OutreachMessage].[SenderAccountId] = @SenderAccountId
+                  AND [outreach].[OutreachMessage].[Status] = @Queued
+                  AND ([outreach].[OutreachMessage].[NextAttemptAtUtc] IS NULL
+                       OR [outreach].[OutreachMessage].[NextAttemptAtUtc] <= @Now)
+                ORDER BY [outreach].[OutreachMessage].[NextAttemptAtUtc], [outreach].[OutreachMessage].[Id]";
+
+            return await QuerySingleAsync(query,
+                new SqlParameter("@BusinessId", businessId),
+                new SqlParameter("@SenderAccountId", senderAccountId),
+                new SqlParameter("@Queued", (byte)OutreachMessageStatus.Queued),
+                DateTimeParam("@Now", nowUtc));
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    /// <summary>True while the prospect has a message in Unknown_Status; follow-ups are blocked (R16.8).</summary>
+    public async Task<bool> HasUnknownForProspectAsync(int businessId, int prospectId)
+    {
+        try
+        {
+            const string query = @"
+                SELECT CASE WHEN EXISTS (
+                    SELECT 1 FROM [outreach].[OutreachMessage]
+                    WHERE [outreach].[OutreachMessage].[BusinessId] = @BusinessId
+                      AND [outreach].[OutreachMessage].[ProspectId] = @ProspectId
+                      AND [outreach].[OutreachMessage].[Status] = @Unknown) THEN CAST(1 AS BIT) ELSE CAST(0 AS BIT) END";
+
+            return await ScalarAsync<bool>(query,
+                new SqlParameter("@BusinessId", businessId),
+                new SqlParameter("@ProspectId", prospectId),
+                new SqlParameter("@Unknown", (byte)OutreachMessageStatus.Unknown));
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    /// <summary>Accepted real messages whose ProspectActivity has not been written yet (retry of R12.3).</summary>
+    public async Task<List<OutreachMessage>> GetAcceptedWithoutActivityAsync(int businessId)
+    {
+        try
+        {
+            var query = $@"
+                SELECT {SelectColumns}
+                FROM [outreach].[OutreachMessage]
+                WHERE [outreach].[OutreachMessage].[BusinessId] = @BusinessId
+                  AND [outreach].[OutreachMessage].[Status] = @Accepted
+                  AND [outreach].[OutreachMessage].[IsDryRun] = 0
+                  AND [outreach].[OutreachMessage].[ProspectActivityId] IS NULL
+                ORDER BY [outreach].[OutreachMessage].[Id]";
+
+            return await QueryListAsync(query,
+                new SqlParameter("@BusinessId", businessId),
+                new SqlParameter("@Accepted", (byte)OutreachMessageStatus.Accepted));
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    // ------------------------------------------------------------------ insert
+
+    /// <summary>
+    /// Inserts a Draft message and returns its id. A second real message for the same Dispatch_Key
+    /// raises <see cref="DuplicateDispatchKeyException"/> (R13.6).
+    /// </summary>
+    public async Task<int> InsertAsync(OutreachMessage entity)
+    {
+        try
+        {
+            const string query = @"
+                INSERT INTO [outreach].[OutreachMessage]
+                    ([BusinessId], [ProspectCampaignId], [ProspectId], [MessageSequence], [SenderAccountId], [OutreachProfileId],
+                     [IsDryRun], [RecipientAddress], [Subject], [Body], [IsManuallyEdited], [Status], [OptOutToken],
+                     [FollowUpReviewState], [FollowUpDueDate])
+                VALUES
+                    (@BusinessId, @CampaignId, @ProspectId, @Sequence, @SenderAccountId, @OutreachProfileId,
+                     @IsDryRun, @RecipientAddress, @Subject, @Body, @IsManuallyEdited, @Draft, @OptOutToken,
+                     @FollowUpReviewState, @FollowUpDueDate);
+                SELECT CAST(SCOPE_IDENTITY() AS INT);";
+
+            try
+            {
+                return await ScalarAsync<int>(query,
+                    new SqlParameter("@BusinessId", entity.BusinessId),
+                    new SqlParameter("@CampaignId", entity.ProspectCampaignId),
+                    new SqlParameter("@ProspectId", entity.ProspectId),
+                    new SqlParameter("@Sequence", entity.MessageSequence),
+                    new SqlParameter("@SenderAccountId", Db(entity.SenderAccountId)),
+                    new SqlParameter("@OutreachProfileId", Db(entity.OutreachProfileId)),
+                    new SqlParameter("@IsDryRun", entity.IsDryRun),
+                    new SqlParameter("@RecipientAddress", entity.RecipientAddress),
+                    new SqlParameter("@Subject", entity.Subject),
+                    new SqlParameter("@Body", entity.Body),
+                    new SqlParameter("@IsManuallyEdited", entity.IsManuallyEdited),
+                    new SqlParameter("@Draft", (byte)OutreachMessageStatus.Draft),
+                    new SqlParameter("@OptOutToken", entity.OptOutToken),
+                    new SqlParameter("@FollowUpReviewState", entity.FollowUpReviewState.HasValue ? (byte)entity.FollowUpReviewState.Value : DBNull.Value),
+                    DateParam("@FollowUpDueDate", entity.FollowUpDueDate));
+            }
+            catch (SqlException sqlEx) when ((sqlEx.Number == 2601 || sqlEx.Number == 2627)
+                                             && sqlEx.Message.Contains(DispatchKeyIndexName, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new DuplicateDispatchKeyException(entity.BusinessId, entity.ProspectCampaignId, entity.ProspectId,
+                    entity.MessageSequence, sqlEx);
+            }
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    // ------------------------------------------------------------------ content and approval
+
+    /// <summary>
+    /// Saves edited text (R10.3). Draft, Approved or Queued messages go to Draft with the approval
+    /// cleared and IsManuallyEdited set. Returns false when the row changed since it was loaded
+    /// (RowVersion, R30.3) or is no longer editable.
+    /// </summary>
+    public async Task<bool> UpdateContentAsync(int id, int businessId, string subject, string body, byte[] rowVersion)
+    {
+        try
+        {
+            var rows = await TransitionAsync(
+                "[Id] = @Id AND [RowVersion] = @RowVersion",
+                new[] { new SqlParameter("@Id", id), RowVersionParam("@RowVersion", rowVersion),
+                        new SqlParameter("@Subject", subject), new SqlParameter("@Body", body) },
+                businessId,
+                new[] { OutreachMessageStatus.Draft, OutreachMessageStatus.Approved, OutreachMessageStatus.Queued },
+                OutreachMessageStatus.Draft,
+                MessageTransitionKind.Normal,
+                $"[Subject] = @Subject, [Body] = @Body, [IsManuallyEdited] = 1, [StatusReason] = NULL, {ClearApprovalSet}");
+            return rows == 1;
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Draft -> Approved with the Content_Hash of the approved text (R11). A non-null
+    /// <paramref name="rowVersion"/> (manual approval) also requires the row to be unchanged.
+    /// </summary>
+    public async Task<bool> ApproveAsync(int id, int businessId, string contentHash, string? approvedByUserId,
+        ApprovalKind kind, int? policyVersion, byte[]? rowVersion)
+    {
+        try
+        {
+            var parameters = new List<SqlParameter>
+            {
+                new("@Id", id),
+                new("@Hash", contentHash),
+                new("@UserId", Db(approvedByUserId)),
+                new("@Kind", (byte)kind),
+                new("@PolicyVersion", Db(policyVersion))
+            };
+            var where = "[Id] = @Id";
+            if (rowVersion != null)
+            {
+                where += " AND [RowVersion] = @RowVersion";
+                parameters.Add(RowVersionParam("@RowVersion", rowVersion));
+            }
+
+            var rows = await TransitionAsync(where, parameters.ToArray(), businessId,
+                new[] { OutreachMessageStatus.Draft }, OutreachMessageStatus.Approved, MessageTransitionKind.Normal,
+                @"[ApprovedContentHash] = @Hash, [ApprovedByUserId] = @UserId, [ApprovedAtUtc] = GETUTCDATE(),
+                  [ApprovalKind] = @Kind, [ApprovedPolicyVersion] = @PolicyVersion, [FailedConditions] = NULL, [StatusReason] = NULL");
+            return rows == 1;
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    /// <summary>Records why a Draft was not auto-approved (no status change).</summary>
+    public async Task RecordFailedConditionsAsync(int id, int businessId, string failedConditions)
+    {
+        try
+        {
+            const string query = @"
+                UPDATE [outreach].[OutreachMessage]
+                SET [FailedConditions] = @FailedConditions, [UpdatedAtUtc] = GETUTCDATE()
+                WHERE [Id] = @Id AND [BusinessId] = @BusinessId AND [Status] = @Draft";
+
+            await ExecuteAsync(query,
+                new SqlParameter("@Id", id),
+                new SqlParameter("@BusinessId", businessId),
+                new SqlParameter("@FailedConditions", Truncate(failedConditions, 1000)),
+                new SqlParameter("@Draft", (byte)OutreachMessageStatus.Draft));
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    /// <summary>Approved or Queued -> Draft with the approval cleared (revoke, hash mismatch, R11, R15.9).</summary>
+    public async Task<bool> RevokeApprovalAsync(int id, int businessId, string reason)
+    {
+        try
+        {
+            var rows = await RevokeByScopeAsync(businessId, "[Id] = @Id", reason, new SqlParameter("@Id", id));
+            return rows == 1;
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    /// <summary>Revokes the approvals of unsent messages of a sender account (Signature edit, R2.18).</summary>
+    public Task<int> RevokeApprovalsForSenderAsync(int businessId, int senderAccountId, string reason)
+        => RevokeByScopeAsync(businessId, "[SenderAccountId] = @SenderAccountId", reason,
+            new SqlParameter("@SenderAccountId", senderAccountId));
+
+    /// <summary>Revokes the approvals of unsent messages using an Outreach_Profile (profile edit, R4.10).</summary>
+    public Task<int> RevokeApprovalsForProfileAsync(int businessId, int outreachProfileId, string reason)
+        => RevokeByScopeAsync(businessId, "[OutreachProfileId] = @OutreachProfileId", reason,
+            new SqlParameter("@OutreachProfileId", outreachProfileId));
+
+    /// <summary>Revokes the approvals of unsent messages of a campaign (for example a dry-run switch).</summary>
+    public Task<int> RevokeApprovalsForCampaignAsync(int businessId, int campaignId, string reason)
+        => RevokeByScopeAsync(businessId, "[ProspectCampaignId] = @CampaignId", reason,
+            new SqlParameter("@CampaignId", campaignId));
+
+    private async Task<int> RevokeByScopeAsync(int businessId, string scopeWhere, string reason, params SqlParameter[] scopeParameters)
+    {
+        try
+        {
+            var parameters = scopeParameters.Append(new SqlParameter("@Reason", Truncate(reason, 1000))).ToArray();
+            return await TransitionAsync(scopeWhere, parameters, businessId, ApprovedOrQueued,
+                OutreachMessageStatus.Draft, MessageTransitionKind.Normal,
+                $"[StatusReason] = @Reason, {ClearApprovalSet}");
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Points the campaign's Draft messages at a new sender and profile (no status change). Call
+    /// <see cref="RevokeApprovalsForCampaignAsync"/> first so Approved and Queued messages are Drafts.
+    /// </summary>
+    public async Task<int> ReassignDraftsForCampaignAsync(int businessId, int campaignId, int? senderAccountId, int? outreachProfileId)
+    {
+        try
+        {
+            const string query = @"
+                UPDATE [outreach].[OutreachMessage]
+                SET [SenderAccountId] = @SenderAccountId, [OutreachProfileId] = @OutreachProfileId, [UpdatedAtUtc] = GETUTCDATE()
+                WHERE [BusinessId] = @BusinessId AND [ProspectCampaignId] = @CampaignId AND [Status] = @Draft
+                  AND (ISNULL([SenderAccountId], 0) <> ISNULL(@SenderAccountId, 0)
+                       OR ISNULL([OutreachProfileId], 0) <> ISNULL(@OutreachProfileId, 0))";
+
+            return await ExecuteAsync(query,
+                new SqlParameter("@BusinessId", businessId),
+                new SqlParameter("@CampaignId", campaignId),
+                new SqlParameter("@SenderAccountId", Db(senderAccountId)),
+                new SqlParameter("@OutreachProfileId", Db(outreachProfileId)),
+                new SqlParameter("@Draft", (byte)OutreachMessageStatus.Draft));
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    /// <summary>Points the prospect's Draft messages at a corrected, normalised address (R33.15).</summary>
+    public async Task<int> UpdateDraftRecipientsForProspectAsync(int businessId, int prospectId, string normalizedAddress)
+    {
+        try
+        {
+            const string query = @"
+                UPDATE [outreach].[OutreachMessage]
+                SET [RecipientAddress] = @Address, [UpdatedAtUtc] = GETUTCDATE()
+                WHERE [BusinessId] = @BusinessId AND [ProspectId] = @ProspectId AND [Status] = @Draft
+                  AND [RecipientAddress] <> @Address";
+
+            return await ExecuteAsync(query,
+                new SqlParameter("@BusinessId", businessId),
+                new SqlParameter("@ProspectId", prospectId),
+                new SqlParameter("@Address", normalizedAddress),
+                new SqlParameter("@Draft", (byte)OutreachMessageStatus.Draft));
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    /// <summary>Messages of the business approved manually (sequence 1, not dry-run): the Auto_Approve unlock count (R5.21).</summary>
+    public async Task<int> CountManualApprovalsAsync(int businessId)
+    {
+        try
+        {
+            const string query = @"
+                SELECT COUNT(*)
+                FROM [outreach].[OutreachMessage]
+                WHERE [outreach].[OutreachMessage].[BusinessId] = @BusinessId
+                  AND [outreach].[OutreachMessage].[MessageSequence] = 1
+                  AND [outreach].[OutreachMessage].[IsDryRun] = 0
+                  AND [outreach].[OutreachMessage].[ApprovalKind] = @Manual
+                  AND [outreach].[OutreachMessage].[ApprovedAtUtc] IS NOT NULL";
+
+            return await ScalarAsync<int>(query,
+                new SqlParameter("@BusinessId", businessId),
+                new SqlParameter("@Manual", (byte)ApprovalKind.Manual));
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Hard bounces among the first <paramref name="firstSends"/> real messages of a campaign that
+    /// were submitted (Accepted or Failed, in submission order) for the R25.11 stop trigger. A
+    /// message counts when it failed on a rule marked as a hard bounce, or when a hard bounce
+    /// outcome was recorded for it (and not rejected on review).
+    /// </summary>
+    public async Task<int> CountHardBouncesInFirstSendsAsync(int businessId, int campaignId, int firstSends)
+    {
+        try
+        {
+            const string query = @"
+                WITH FirstSends AS (
+                    SELECT TOP (@FirstSends) [outreach].[OutreachMessage].[Id], [outreach].[OutreachMessage].[Status],
+                           [outreach].[OutreachMessage].[LastDeliveryFailureRuleId]
+                    FROM [outreach].[OutreachMessage]
+                    WHERE [outreach].[OutreachMessage].[BusinessId] = @BusinessId
+                      AND [outreach].[OutreachMessage].[ProspectCampaignId] = @CampaignId
+                      AND [outreach].[OutreachMessage].[IsDryRun] = 0
+                      AND [outreach].[OutreachMessage].[Status] IN (@Accepted, @Failed)
+                      AND [outreach].[OutreachMessage].[SendingStartedAtUtc] IS NOT NULL
+                    ORDER BY [outreach].[OutreachMessage].[SendingStartedAtUtc], [outreach].[OutreachMessage].[Id]
+                )
+                SELECT COUNT(*)
+                FROM FirstSends
+                LEFT JOIN [outreach].[DeliveryFailureRule]
+                    ON [outreach].[DeliveryFailureRule].[Id] = FirstSends.[LastDeliveryFailureRuleId]
+                WHERE (FirstSends.[Status] = @Failed AND [outreach].[DeliveryFailureRule].[IsHardBounce] = 1)
+                   OR EXISTS (
+                        SELECT 1 FROM [outreach].[OutcomeRecord]
+                        WHERE [outreach].[OutcomeRecord].[OutreachMessageId] = FirstSends.[Id]
+                          AND [outreach].[OutcomeRecord].[BusinessId] = @BusinessId
+                          AND [outreach].[OutcomeRecord].[OutcomeType] = @HardBounce
+                          AND [outreach].[OutcomeRecord].[ReviewStatus] <> @Rejected)";
+
+            return await ScalarAsync<int>(query,
+                new SqlParameter("@BusinessId", businessId),
+                new SqlParameter("@CampaignId", campaignId),
+                new SqlParameter("@FirstSends", firstSends),
+                new SqlParameter("@Accepted", (byte)OutreachMessageStatus.Accepted),
+                new SqlParameter("@Failed", (byte)OutreachMessageStatus.Failed),
+                new SqlParameter("@HardBounce", (byte)OutcomeType.HardBounce),
+                new SqlParameter("@Rejected", (byte)OutcomeReviewStatus.Rejected));
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// The latest message for a Dispatch_Key in the given mode (real or dry-run), for the import
+    /// re-import rules (R7.11 to R7.13). Dry-run rows are not unique, so the newest one is returned.
+    /// </summary>
+    public async Task<OutreachMessage?> GetLatestByDispatchKeyAsync(int businessId, int campaignId, int prospectId, byte sequence, bool isDryRun)
+    {
+        try
+        {
+            var query = $@"
+                SELECT TOP (1) {SelectColumns}
+                FROM [outreach].[OutreachMessage]
+                WHERE [outreach].[OutreachMessage].[BusinessId] = @BusinessId
+                  AND [outreach].[OutreachMessage].[ProspectCampaignId] = @CampaignId
+                  AND [outreach].[OutreachMessage].[ProspectId] = @ProspectId
+                  AND [outreach].[OutreachMessage].[MessageSequence] = @Sequence
+                  AND [outreach].[OutreachMessage].[IsDryRun] = @IsDryRun
+                ORDER BY [outreach].[OutreachMessage].[Id] DESC";
+
+            return await QuerySingleAsync(query,
+                new SqlParameter("@BusinessId", businessId),
+                new SqlParameter("@CampaignId", campaignId),
+                new SqlParameter("@ProspectId", prospectId),
+                new SqlParameter("@Sequence", sequence),
+                new SqlParameter("@IsDryRun", isDryRun));
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Replaces the text of a Draft from a re-import (R7.12). Unlike an Operator edit it does not
+    /// set IsManuallyEdited; the approval fields are cleared. Returns false when it is no longer Draft.
+    /// </summary>
+    public async Task<bool> ReplaceDraftContentFromImportAsync(int id, int businessId, string subject, string body)
+    {
+        try
+        {
+            var rows = await TransitionAsync("[Id] = @Id",
+                new[] { new SqlParameter("@Id", id), new SqlParameter("@Subject", subject), new SqlParameter("@Body", body) },
+                businessId, new[] { OutreachMessageStatus.Draft }, OutreachMessageStatus.Draft, MessageTransitionKind.Normal,
+                $"[Subject] = @Subject, [Body] = @Body, [StatusReason] = NULL, [FailedConditions] = NULL, {ClearApprovalSet}");
+            return rows == 1;
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    /// <summary>The real (non-dry-run) message for a Dispatch_Key, if any.</summary>
+    public async Task<OutreachMessage?> GetRealByDispatchKeyAsync(int businessId, int campaignId, int prospectId, byte sequence)
+    {
+        try
+        {
+            var query = $@"
+                SELECT {SelectColumns}
+                FROM [outreach].[OutreachMessage]
+                WHERE [outreach].[OutreachMessage].[BusinessId] = @BusinessId
+                  AND [outreach].[OutreachMessage].[ProspectCampaignId] = @CampaignId
+                  AND [outreach].[OutreachMessage].[ProspectId] = @ProspectId
+                  AND [outreach].[OutreachMessage].[MessageSequence] = @Sequence
+                  AND [outreach].[OutreachMessage].[IsDryRun] = 0";
+
+            return await QuerySingleAsync(query,
+                new SqlParameter("@BusinessId", businessId),
+                new SqlParameter("@CampaignId", campaignId),
+                new SqlParameter("@ProspectId", prospectId),
+                new SqlParameter("@Sequence", sequence));
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    // ------------------------------------------------------------------ dispatch
+
+    /// <summary>Approved -> Queued, done only by the dispatcher cycle after the R6 conditions hold.</summary>
+    public async Task<bool> PromoteToQueuedAsync(int id, int businessId, DateTime nowUtc)
+    {
+        try
+        {
+            var rows = await TransitionAsync("[Id] = @Id AND [ApprovedContentHash] IS NOT NULL",
+                new[] { new SqlParameter("@Id", id), DateTimeParam("@Now", nowUtc) },
+                businessId, new[] { OutreachMessageStatus.Approved }, OutreachMessageStatus.Queued,
+                MessageTransitionKind.Normal,
+                "[QueuedAtUtc] = @Now, [NextAttemptAtUtc] = @Now, [StatusReason] = NULL");
+            return rows == 1;
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    /// <summary>Records the failed check names of a temporary hold; the message stays Queued (R15.3).</summary>
+    public async Task RecordHoldReasonAsync(int id, int businessId, string reason)
+    {
+        try
+        {
+            const string query = @"
+                UPDATE [outreach].[OutreachMessage]
+                SET [StatusReason] = @Reason, [UpdatedAtUtc] = GETUTCDATE()
+                WHERE [Id] = @Id AND [BusinessId] = @BusinessId AND [Status] = @Queued";
+
+            await ExecuteAsync(query,
+                new SqlParameter("@Id", id),
+                new SqlParameter("@BusinessId", businessId),
+                new SqlParameter("@Reason", Truncate(reason, 1000)),
+                new SqlParameter("@Queued", (byte)OutreachMessageStatus.Queued));
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Atomic claim Queued -> Sending (claim step 4). Returns false when another worker or a kill
+    /// switch changed the message first; the caller rolls back and skips without error.
+    /// <paramref name="hasQuotaReserved"/> is false for dry-run messages, which use no quota.
+    /// </summary>
+    public async Task<bool> ClaimAsync(int id, int businessId, DateTime nowUtc, DateOnly? localSendDate, bool hasQuotaReserved)
+    {
+        try
+        {
+            var rows = await TransitionAsync("[Id] = @Id",
+                new[] { new SqlParameter("@Id", id), DateTimeParam("@Now", nowUtc),
+                        DateParam("@LocalSendDate", localSendDate), new SqlParameter("@HasQuota", hasQuotaReserved) },
+                businessId, new[] { OutreachMessageStatus.Queued }, OutreachMessageStatus.Sending,
+                MessageTransitionKind.Normal,
+                @"[SendingStartedAtUtc] = @Now, [HasQuotaReserved] = @HasQuota, [LocalSendDate] = @LocalSendDate,
+                  [AttemptCount] = [AttemptCount] + 1, [StatusReason] = NULL");
+            return rows == 1;
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    /// <summary>Sending -> Accepted, storing the Message-ID and the redacted server response (R16.1).</summary>
+    public async Task<bool> MarkAcceptedAsync(int id, int businessId, DateTime acceptedAtUtc, string messageIdHeader, string? smtpResponseText)
+    {
+        try
+        {
+            var rows = await TransitionAsync("[Id] = @Id",
+                new[] { new SqlParameter("@Id", id), DateTimeParam("@AcceptedAt", acceptedAtUtc),
+                        new SqlParameter("@MessageIdHeader", messageIdHeader),
+                        new SqlParameter("@Response", Db(TruncateOrNull(smtpResponseText, 500))) },
+                businessId, new[] { OutreachMessageStatus.Sending }, OutreachMessageStatus.Accepted,
+                MessageTransitionKind.Normal,
+                @"[AcceptedAtUtc] = @AcceptedAt, [MessageIdHeader] = @MessageIdHeader, [SmtpResponseText] = @Response,
+                  [NextAttemptAtUtc] = NULL, [StatusReason] = NULL");
+            return rows == 1;
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Sending -> Queued for a demonstrably unaccepted attempt: a scheduled retry (R33.9), a
+    /// decryption failure (R3.10) or a transient pre-send problem. The quota reservation is kept.
+    /// </summary>
+    public async Task<bool> ReturnToQueuedAsync(int id, int businessId, DateTime nextAttemptAtUtc, string reason,
+        string? smtpResponseText = null, int? deliveryFailureRuleId = null)
+    {
+        try
+        {
+            var rows = await TransitionAsync("[Id] = @Id",
+                new[] { new SqlParameter("@Id", id), DateTimeParam("@NextAttemptAt", nextAttemptAtUtc),
+                        new SqlParameter("@Reason", Truncate(reason, 1000)),
+                        new SqlParameter("@Response", Db(TruncateOrNull(smtpResponseText, 500))),
+                        new SqlParameter("@RuleId", Db(deliveryFailureRuleId)) },
+                businessId, new[] { OutreachMessageStatus.Sending }, OutreachMessageStatus.Queued,
+                MessageTransitionKind.Normal,
+                @"[NextAttemptAtUtc] = @NextAttemptAt, [StatusReason] = @Reason,
+                  [SmtpResponseText] = COALESCE(@Response, [SmtpResponseText]),
+                  [LastDeliveryFailureRuleId] = COALESCE(@RuleId, [LastDeliveryFailureRuleId])");
+            return rows == 1;
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    /// <summary>Sending -> Failed (definite rejection, retries exhausted, render error). Releases the quota unit (R14.4).</summary>
+    public async Task<bool> MarkFailedAsync(int id, int businessId, string reason, string? smtpResponseText, int? deliveryFailureRuleId)
+    {
+        try
+        {
+            var rows = await TransitionAsync("[Id] = @Id",
+                new[] { new SqlParameter("@Id", id), new SqlParameter("@Reason", Truncate(reason, 1000)),
+                        new SqlParameter("@Response", Db(TruncateOrNull(smtpResponseText, 500))),
+                        new SqlParameter("@RuleId", Db(deliveryFailureRuleId)) },
+                businessId, new[] { OutreachMessageStatus.Sending }, OutreachMessageStatus.Failed,
+                MessageTransitionKind.Normal,
+                @"[StatusReason] = @Reason, [SmtpResponseText] = COALESCE(@Response, [SmtpResponseText]),
+                  [LastDeliveryFailureRuleId] = @RuleId, [NextAttemptAtUtc] = NULL");
+            return rows == 1;
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    /// <summary>Sending -> Unknown for an ambiguous result; never retried, quota consumed (R16.7, R14.3).</summary>
+    public async Task<bool> MarkUnknownAsync(int id, int businessId, string reason, string? smtpResponseText = null)
+    {
+        try
+        {
+            var rows = await TransitionAsync("[Id] = @Id",
+                new[] { new SqlParameter("@Id", id), new SqlParameter("@Reason", Truncate(reason, 1000)),
+                        new SqlParameter("@Response", Db(TruncateOrNull(smtpResponseText, 500))) },
+                businessId, new[] { OutreachMessageStatus.Sending }, OutreachMessageStatus.Unknown,
+                MessageTransitionKind.Normal,
+                "[StatusReason] = @Reason, [SmtpResponseText] = COALESCE(@Response, [SmtpResponseText]), [NextAttemptAtUtc] = NULL");
+            return rows == 1;
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Restart recovery (R13.10): every message still in Sending that was claimed before this
+    /// process started becomes Unknown with reason "restart". Runs across all businesses before the
+    /// first dispatcher cycle.
+    /// </summary>
+    public async Task<List<InterruptedOutreachMessage>> RecoverInterruptedSendingAsync(DateTime processStartedUtc)
+    {
+        try
+        {
+            MessageStateGuard.EnsureAllowed(new[] { OutreachMessageStatus.Sending }, OutreachMessageStatus.Unknown);
+
+            const string query = @"
+                UPDATE [outreach].[OutreachMessage]
+                SET [Status] = @Unknown, [StatusReason] = N'restart', [NextAttemptAtUtc] = NULL, [UpdatedAtUtc] = GETUTCDATE()
+                OUTPUT inserted.[Id], inserted.[BusinessId], inserted.[ProspectCampaignId], inserted.[ProspectId]
+                WHERE [Status] = @Sending AND [SendingStartedAtUtc] < @ProcessStarted";
+
+            return await ReadAsync(query,
+                reader => new InterruptedOutreachMessage(reader.GetInt32(0), reader.GetInt32(1), reader.GetInt32(2), reader.GetInt32(3)),
+                new SqlParameter("@Unknown", (byte)OutreachMessageStatus.Unknown),
+                new SqlParameter("@Sending", (byte)OutreachMessageStatus.Sending),
+                DateTimeParam("@ProcessStarted", processStartedUtc));
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    /// <summary>Links the ProspectActivity written after Accepted, only once (R12.2, R12.6).</summary>
+    public async Task<bool> TrySetProspectActivityIdAsync(int id, int businessId, int prospectActivityId)
+    {
+        try
+        {
+            const string query = @"
+                UPDATE [outreach].[OutreachMessage]
+                SET [ProspectActivityId] = @ActivityId, [UpdatedAtUtc] = GETUTCDATE()
+                WHERE [Id] = @Id AND [BusinessId] = @BusinessId AND [ProspectActivityId] IS NULL";
+
+            var rows = await ExecuteAsync(query,
+                new SqlParameter("@Id", id),
+                new SqlParameter("@BusinessId", businessId),
+                new SqlParameter("@ActivityId", prospectActivityId));
+            return rows == 1;
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    // ------------------------------------------------------------------ cancellation (kill switches, cascades)
+
+    /// <summary>Cancels one unsent message.</summary>
+    public async Task<bool> CancelAsync(int id, int businessId, string reason)
+        => await CancelUnsentByScopeAsync(businessId, "[Id] = @Id", reason, new SqlParameter("@Id", id)) == 1;
+
+    /// <summary>Assistant disabled, grant disabled or plan gate lost (R1.13, R28.7).</summary>
+    public Task<int> CancelUnsentForBusinessAsync(int businessId, string reason)
+        => CancelUnsentByScopeAsync(businessId, "1 = 1", reason);
+
+    /// <summary>Campaign ended, paused for good or deleted (R6.4, R25).</summary>
+    public Task<int> CancelUnsentForCampaignAsync(int businessId, int campaignId, string reason)
+        => CancelUnsentByScopeAsync(businessId, "[ProspectCampaignId] = @CampaignId", reason,
+            new SqlParameter("@CampaignId", campaignId));
+
+    /// <summary>Sender account paused, disabled or auto-paused (R2.15, R17, R33.8).</summary>
+    public Task<int> CancelUnsentForSenderAsync(int businessId, int senderAccountId, string reason)
+        => CancelUnsentByScopeAsync(businessId, "[SenderAccountId] = @SenderAccountId", reason,
+            new SqlParameter("@SenderAccountId", senderAccountId));
+
+    /// <summary>Address suppression (opt-out, hard bounce, objection, R21, R33.7). <paramref name="normalizedAddress"/> is already normalised.</summary>
+    public Task<int> CancelUnsentForAddressAsync(int businessId, string normalizedAddress, string reason)
+        => CancelUnsentByScopeAsync(businessId, "[RecipientAddress] = @Address", reason,
+            new SqlParameter("@Address", normalizedAddress));
+
+    /// <summary>Domain suppression: exactly that domain, not its subdomains (R21.3).</summary>
+    public Task<int> CancelUnsentForDomainAsync(int businessId, string normalizedDomain, string reason)
+        => CancelUnsentByScopeAsync(businessId,
+            "SUBSTRING([RecipientAddress], CHARINDEX(N'@', [RecipientAddress]) + 1, 320) = @Domain", reason,
+            new SqlParameter("@Domain", normalizedDomain));
+
+    /// <summary>Prospect converted, disqualified or erased (R12.10).</summary>
+    public Task<int> CancelUnsentForProspectAsync(int businessId, int prospectId, string reason)
+        => CancelUnsentByScopeAsync(businessId, "[ProspectId] = @ProspectId", reason,
+            new SqlParameter("@ProspectId", prospectId));
+
+    private async Task<int> CancelUnsentByScopeAsync(int businessId, string scopeWhere, string reason, params SqlParameter[] scopeParameters)
+    {
+        try
+        {
+            var parameters = scopeParameters.Append(new SqlParameter("@Reason", Truncate(reason, 1000))).ToArray();
+            return await TransitionAsync(scopeWhere, parameters, businessId, Unsent,
+                OutreachMessageStatus.Cancelled, MessageTransitionKind.Normal,
+                "[StatusReason] = @Reason, [NextAttemptAtUtc] = NULL");
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    // ------------------------------------------------------------------ explicit Operator actions
+
+    /// <summary>
+    /// Reconciles an Unknown message (R16.9): confirmed sent -> Accepted, confirmed not sent -> Failed.
+    /// </summary>
+    public async Task<bool> ResolveUnknownAsync(int id, int businessId, UnknownResolution resolution, string resolvedByUserId, DateTime nowUtc)
+    {
+        try
+        {
+            var target = resolution == UnknownResolution.ConfirmedSent
+                ? OutreachMessageStatus.Accepted
+                : OutreachMessageStatus.Failed;
+            var acceptedSet = resolution == UnknownResolution.ConfirmedSent
+                ? "[AcceptedAtUtc] = COALESCE([AcceptedAtUtc], @Now),"
+                : string.Empty;
+
+            var rows = await TransitionAsync("[Id] = @Id",
+                new[] { new SqlParameter("@Id", id), new SqlParameter("@Resolution", (byte)resolution),
+                        new SqlParameter("@UserId", resolvedByUserId), DateTimeParam("@Now", nowUtc) },
+                businessId, new[] { OutreachMessageStatus.Unknown }, target, MessageTransitionKind.Reconcile,
+                $@"{acceptedSet} [UnknownResolution] = @Resolution, [ResolvedByUserId] = @UserId, [ResolvedAtUtc] = @Now");
+            return rows == 1;
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Retry (R33.13): Failed -> Queued with the same Dispatch_Key, approval kept and the attempt
+    /// count continuing. The service checks the rule class, approval validity, eligibility,
+    /// suppression and the policy before calling this.
+    /// </summary>
+    public async Task<bool> RetryAsync(int id, int businessId, DateTime nowUtc)
+    {
+        try
+        {
+            var rows = await TransitionAsync("[Id] = @Id AND [ApprovedContentHash] IS NOT NULL",
+                new[] { new SqlParameter("@Id", id), DateTimeParam("@Now", nowUtc) },
+                businessId, new[] { OutreachMessageStatus.Failed }, OutreachMessageStatus.Queued, MessageTransitionKind.Retry,
+                "[QueuedAtUtc] = @Now, [NextAttemptAtUtc] = @Now, [StatusReason] = NULL, [HasQuotaReserved] = 0, [LocalSendDate] = NULL");
+            return rows == 1;
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Re-send: Failed -> Draft on the same row, keeping the Dispatch_Key and AttemptCount and
+    /// clearing the approval, so a fresh approval is needed (design, state diagram notes).
+    /// </summary>
+    public async Task<bool> ResendAsync(int id, int businessId)
+    {
+        try
+        {
+            var rows = await TransitionAsync("[Id] = @Id",
+                new[] { new SqlParameter("@Id", id) },
+                businessId, new[] { OutreachMessageStatus.Failed }, OutreachMessageStatus.Draft, MessageTransitionKind.Resend,
+                $"[StatusReason] = NULL, [HasQuotaReserved] = 0, [LocalSendDate] = NULL, {ClearApprovalSet}");
+            return rows == 1;
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    // ------------------------------------------------------------------ core transition
+
+    /// <summary>
+    /// Moves every message of the business matching <paramref name="scopeWhere"/> whose status is
+    /// in <paramref name="from"/> to <paramref name="to"/>, applying <paramref name="setClause"/>.
+    /// For targets Draft, Failed and Cancelled the reserved quota unit of each moved message is
+    /// given back in the same transaction. Returns the number of messages moved.
+    /// </summary>
+    private async Task<int> TransitionAsync(string scopeWhere, SqlParameter[] parameters, int businessId,
+        OutreachMessageStatus[] from, OutreachMessageStatus to, MessageTransitionKind kind, string setClause)
+    {
+        // Same-status edits (Draft content save) are not transitions; only guard real moves.
+        MessageStateGuard.EnsureAllowed(from.Where(status => status != to), to, kind);
+
+        var releasesQuota = to is OutreachMessageStatus.Draft or OutreachMessageStatus.Failed or OutreachMessageStatus.Cancelled;
+        var quotaSet = releasesQuota ? ", [HasQuotaReserved] = 0" : string.Empty;
+
+        var query = $@"
+            DECLARE @Moved TABLE ([SenderAccountId] INT NULL, [ProspectCampaignId] INT NOT NULL,
+                                  [LocalSendDate] DATE NULL, [HadQuota] BIT NOT NULL);
+
+            UPDATE [outreach].[OutreachMessage]
+            SET [Status] = @ToStatus, {setClause}{quotaSet}, [UpdatedAtUtc] = GETUTCDATE()
+            OUTPUT deleted.[SenderAccountId], deleted.[ProspectCampaignId], deleted.[LocalSendDate], deleted.[HasQuotaReserved]
+            INTO @Moved
+            WHERE [BusinessId] = @BusinessId
+              AND [Status] IN ({StatusList(from)})
+              AND ({scopeWhere});
+            {(releasesQuota ? QuotaReleaseSql : string.Empty)}
+            SELECT COUNT(*) FROM @Moved;";
+
+        var allParameters = parameters
+            .Append(new SqlParameter("@BusinessId", businessId))
+            .Append(new SqlParameter("@ToStatus", (byte)to))
+            .ToArray();
+
+        return await InTransactionAsync(async () => await ScalarAsync<int>(query, allParameters));
+    }
+
+    /// <summary>Gives back one unit per moved message that held a reservation, on both counters.</summary>
+    private const string QuotaReleaseSql = @"
+            UPDATE [outreach].[SenderDailyQuota]
+            SET [UsedCount] = CASE WHEN [outreach].[SenderDailyQuota].[UsedCount] > ReservedPerSender.[Units]
+                                   THEN [outreach].[SenderDailyQuota].[UsedCount] - ReservedPerSender.[Units] ELSE 0 END,
+                [UpdatedAtUtc] = GETUTCDATE()
+            FROM [outreach].[SenderDailyQuota]
+            INNER JOIN (SELECT [SenderAccountId], [LocalSendDate], COUNT(*) AS [Units]
+                        FROM @Moved
+                        WHERE [HadQuota] = 1 AND [SenderAccountId] IS NOT NULL AND [LocalSendDate] IS NOT NULL
+                        GROUP BY [SenderAccountId], [LocalSendDate]) AS ReservedPerSender
+                ON [outreach].[SenderDailyQuota].[SenderAccountId] = ReservedPerSender.[SenderAccountId]
+               AND [outreach].[SenderDailyQuota].[LocalDate] = ReservedPerSender.[LocalSendDate];
+
+            UPDATE [outreach].[CampaignDailyQuota]
+            SET [UsedCount] = CASE WHEN [outreach].[CampaignDailyQuota].[UsedCount] > ReservedPerCampaign.[Units]
+                                   THEN [outreach].[CampaignDailyQuota].[UsedCount] - ReservedPerCampaign.[Units] ELSE 0 END,
+                [UpdatedAtUtc] = GETUTCDATE()
+            FROM [outreach].[CampaignDailyQuota]
+            INNER JOIN (SELECT [ProspectCampaignId], [LocalSendDate], COUNT(*) AS [Units]
+                        FROM @Moved
+                        WHERE [HadQuota] = 1 AND [LocalSendDate] IS NOT NULL
+                        GROUP BY [ProspectCampaignId], [LocalSendDate]) AS ReservedPerCampaign
+                ON [outreach].[CampaignDailyQuota].[ProspectCampaignId] = ReservedPerCampaign.[ProspectCampaignId]
+               AND [outreach].[CampaignDailyQuota].[LocalDate] = ReservedPerCampaign.[LocalSendDate];";
+
+    private static string StatusList(IEnumerable<OutreachMessageStatus> statuses) =>
+        string.Join(", ", statuses.Select(status => ((byte)status).ToString()));
+
+    private static string Truncate(string value, int maxLength) =>
+        value.Length > maxLength ? value[..maxLength] : value;
+
+    private static string? TruncateOrNull(string? value, int maxLength) =>
+        value == null ? null : Truncate(value, maxLength);
+}

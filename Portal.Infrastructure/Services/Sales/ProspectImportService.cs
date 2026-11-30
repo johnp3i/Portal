@@ -8,6 +8,7 @@ using Portal.Infrastructure.Models.Sales;
 using Portal.Infrastructure.Repositories;
 using Portal.Infrastructure.Repositories.Sales;
 using Portal.Infrastructure.Services.Import.Parsing;
+using Portal.Infrastructure.Services.Outreach;
 
 namespace Portal.Infrastructure.Services.Sales;
 
@@ -23,6 +24,7 @@ public class ProspectImportService : IProspectImportService
     private readonly AuditLogRepository _auditLogRepository;
     private readonly ICurrentTenantService _tenantService;
     private readonly PortalDbContext _context;
+    private readonly OutreachImportExtension _outreachImport;
 
     // The workbook sheet holding the prospects. Other sheets are ignored.
     private const string ProspectsSheetName = "30 Prospects";
@@ -57,8 +59,10 @@ public class ProspectImportService : IProspectImportService
         ProspectCampaignRepository campaignRepository,
         AuditLogRepository auditLogRepository,
         ICurrentTenantService tenantService,
-        PortalDbContext context)
+        PortalDbContext context,
+        OutreachImportExtension outreachImport)
     {
+        _outreachImport = outreachImport;
         _prospectRepository = prospectRepository;
         _campaignRepository = campaignRepository;
         _auditLogRepository = auditLogRepository;
@@ -144,11 +148,17 @@ public class ProspectImportService : IProspectImportService
             }
 
             preview.Rows = rows;
+
+            // Email outreach checks (R7). Adds flags and notes only; for a call campaign or a file
+            // without email addresses nothing changes in what is imported.
+            preview.HasOutreachColumns = OutreachImportExtension.HeaderAliases.Keys.Any(columnMap.ContainsKey);
+            await _outreachImport.AnalyzeAsync(businessId, campaign, preview);
+
             preview.TotalRows = rows.Count;
-            preview.ValidRows = rows.Count(r => r.IsValid);
+            preview.ValidRows = rows.Count(r => r.IsValid && !r.IsSkippedAsRecipientDuplicate);
             preview.InvalidRows = rows.Count(r => !r.IsValid);
             preview.DuplicateRows = rows.Count(r => r.IsValid && r.IsDuplicate);
-            preview.NewRows = rows.Count(r => r.IsValid && !r.IsDuplicate);
+            preview.NewRows = rows.Count(r => r.IsValid && !r.IsDuplicate && !r.IsSkippedAsRecipientDuplicate);
 
             return ServiceResult<ProspectImportPreview>.Ok(preview);
         }
@@ -172,13 +182,15 @@ public class ProspectImportService : IProspectImportService
             if (campaign == null)
                 return ServiceResult<ProspectImportResult>.Fail("Campaign not found.");
 
-            var importable = preview.Rows.Where(r => r.IsValid).ToList();
+            // One prospect per recipient in an email campaign (R7.8): those rows are left out.
+            var importable = preview.Rows.Where(r => r.IsValid && !r.IsSkippedAsRecipientDuplicate).ToList();
             if (importable.Count == 0)
                 return ServiceResult<ProspectImportResult>.Fail("There are no valid rows to import.");
 
             var result = new ProspectImportResult
             {
-                SkippedInvalidCount = preview.Rows.Count(r => !r.IsValid)
+                SkippedInvalidCount = preview.Rows.Count(r => !r.IsValid),
+                SkippedRecipientDuplicateCount = preview.Rows.Count(r => r.IsValid && r.IsSkippedAsRecipientDuplicate)
             };
 
             using var transaction = await _context.Database.BeginTransactionAsync();
@@ -274,13 +286,14 @@ public class ProspectImportService : IProspectImportService
     private static Dictionary<string, int> BuildColumnMap(string[] headerRow)
     {
         var map = new Dictionary<string, int>();
+        var allAliases = HeaderAliases.Concat(OutreachImportExtension.HeaderAliases).ToList();
         for (int i = 0; i < headerRow.Length; i++)
         {
             var header = headerRow[i]?.Trim();
             if (string.IsNullOrEmpty(header))
                 continue;
 
-            foreach (var (field, aliases) in HeaderAliases)
+            foreach (var (field, aliases) in allAliases)
             {
                 if (map.ContainsKey(field))
                     continue;
@@ -319,7 +332,15 @@ public class ProspectImportService : IProspectImportService
             PublicEvidence = Get("PublicEvidence"),
             WhyFit = Get("WhyFit"),
             RecommendedFirstContact = Truncate(Get("RecommendedFirstContact"), 300),
-            ResearchSourceUrl = Truncate(Get("ResearchSourceUrl"), 500)
+            ResearchSourceUrl = Truncate(Get("ResearchSourceUrl"), 500),
+            // Outreach columns: lengths are validated by the outreach checks, not truncated, so an
+            // over-long subject is reported instead of silently cut.
+            CorporateLegalStatus = Truncate(Get("CorporateLegalStatus"), 100),
+            EligibilityEvidenceUrl = Get("EligibilityEvidenceUrl"),
+            OutreachSubject = Get("OutreachSubject"),
+            OutreachBody = Get("OutreachBody"),
+            FollowUpSubject = Get("FollowUpSubject"),
+            FollowUpBody = Get("FollowUpBody")
         };
 
         if (string.IsNullOrWhiteSpace(row.Name))
@@ -374,7 +395,10 @@ public class ProspectImportService : IProspectImportService
         "ID", "Prospect", "Segment", "Location", "Business Type", "Public Contact / Role",
         "Phone", "Email", "Official Website", "Public Evidence", "Why It May Fit",
         "ICP Fit /5", "Pain Probability /5", "Accessibility /5", "Learning Value /5",
-        "Total /20", "Priority", "Recommended First Contact", "Research Source"
+        "Total /20", "Priority", "Recommended First Contact", "Research Source",
+        // Email outreach columns. Optional for call campaigns; read by the outreach import (task 8.6).
+        "Corporate Legal Status", "Eligibility Evidence URL",
+        "Outreach Subject", "Outreach Body", "Follow-up Subject", "Follow-up Body"
     };
 
     // Realistic example rows (generic, product-neutral) so a first-time user sees the shape.
@@ -386,7 +410,12 @@ public class ProspectImportService : IProspectImportService
             "Operations Manager", "", "", "https://example-acme-events.com",
             "Runs multi-day conferences with external speakers and sponsors.",
             "Coordinating speakers, sponsors and files across teams is manual today.",
-            5, 4, 5, 4, 18, "A", "Call operations manager", "https://example-acme-events.com/about"
+            5, 4, 5, 4, 18, "A", "Call operations manager", "https://example-acme-events.com/about",
+            "limited company", "https://example-registry.com/acme-events-co",
+            "Speaker and sponsor coordination at Acme Events",
+            "Hello team at Acme Events,\n\nI saw that you run multi-day conferences with external speakers and sponsors. We built a tool that keeps speakers, sponsors and files in one place for teams like yours.\n\nWould a short walkthrough be useful?",
+            "Speaker and sponsor coordination at Acme Events",
+            "Hello again,\n\nA quick follow-up in case my note last week got buried. Happy to send a two-minute overview if it helps."
         },
         new object?[]
         {
@@ -394,7 +423,11 @@ public class ProspectImportService : IProspectImportService
             "Events Coordinator", "", "", "https://example-harbourview.com",
             "Hosts corporate events; publishes an events calendar.",
             "Likely juggles client requirements over email and spreadsheets.",
-            4, 3, 4, 3, 14, "B", "Email events coordinator", "https://example-harbourview.com/events"
+            4, 3, 4, 3, 14, "B", "Email events coordinator", "https://example-harbourview.com/events",
+            "limited company", "https://example-registry.com/harbour-view-venue",
+            "Corporate event planning at Harbour View",
+            "Hello Harbour View team,\n\nI noticed you host corporate events and publish an events calendar. We help venue teams keep client requirements and schedules in one shared place.\n\nWould it be worth a short look?",
+            "", ""
         },
         new object?[]
         {
@@ -402,7 +435,8 @@ public class ProspectImportService : IProspectImportService
             "Account Director", "", "", "https://example-bright.com",
             "Manages campaigns with multiple client stakeholders.",
             "Approval and asset collaboration is a plausible pain point.",
-            3, 3, 3, 3, 12, "B", "Intro email", "https://example-bright.com/work"
+            3, 3, 3, 3, 12, "B", "Intro email", "https://example-bright.com/work",
+            "", "", "", "", "", ""
         }
     };
 

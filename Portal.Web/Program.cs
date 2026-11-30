@@ -407,6 +407,63 @@ builder.Services.Configure<Portal.Infrastructure.Services.Notifications.Notifica
 builder.Services.AddSingleton(sp =>
     sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<Portal.Infrastructure.Services.Notifications.NotificationOptions>>().Value);
 
+// --- Cold Email Outreach ---
+builder.Services.Configure<Portal.Infrastructure.Services.Outreach.OutreachOptions>(
+    builder.Configuration.GetSection(Portal.Infrastructure.Services.Outreach.OutreachOptions.SectionName));
+builder.Services.AddSingleton(sp =>
+    sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<Portal.Infrastructure.Services.Outreach.OutreachOptions>>().Value);
+
+// Outreach repositories (raw SQL, explicit businessId, no tenant filter; one PortalDbContext per scope).
+builder.Services.AddScoped(sp => new Portal.Infrastructure.Repositories.Outreach.BusinessEnhancedModuleRepository(sp.GetRequiredService<PortalDbContext>()));
+builder.Services.AddScoped(sp => new Portal.Infrastructure.Repositories.Outreach.CompliancePolicyRepository(sp.GetRequiredService<PortalDbContext>()));
+builder.Services.AddScoped(sp => new Portal.Infrastructure.Repositories.Outreach.OutreachProfileRepository(sp.GetRequiredService<PortalDbContext>()));
+builder.Services.AddScoped(sp => new Portal.Infrastructure.Repositories.Outreach.AuditEntryRepository(sp.GetRequiredService<PortalDbContext>()));
+builder.Services.AddScoped(sp => new Portal.Infrastructure.Repositories.Outreach.SenderAccountRepository(sp.GetRequiredService<PortalDbContext>()));
+builder.Services.AddScoped(sp => new Portal.Infrastructure.Repositories.Outreach.ReadinessItemRepository(sp.GetRequiredService<PortalDbContext>()));
+builder.Services.AddScoped(sp => new Portal.Infrastructure.Repositories.Outreach.CampaignLimitRepository(sp.GetRequiredService<PortalDbContext>()));
+builder.Services.AddScoped(sp => new Portal.Infrastructure.Repositories.Outreach.CampaignTestMailboxRepository(sp.GetRequiredService<PortalDbContext>()));
+builder.Services.AddScoped(sp => new Portal.Infrastructure.Repositories.Outreach.OutreachQuotaRepository(sp.GetRequiredService<PortalDbContext>()));
+builder.Services.AddScoped(sp => new Portal.Infrastructure.Repositories.Outreach.OutreachMessageRepository(sp.GetRequiredService<PortalDbContext>()));
+builder.Services.AddScoped(sp => new Portal.Infrastructure.Repositories.Outreach.SuppressionRepository(sp.GetRequiredService<PortalDbContext>()));
+builder.Services.AddScoped(sp => new Portal.Infrastructure.Repositories.Outreach.ProspectEligibilityRepository(sp.GetRequiredService<PortalDbContext>()));
+builder.Services.AddScoped(sp => new Portal.Infrastructure.Repositories.Outreach.OutcomeRepository(sp.GetRequiredService<PortalDbContext>()));
+builder.Services.AddScoped(sp => new Portal.Infrastructure.Repositories.Outreach.SendAttemptRepository(sp.GetRequiredService<PortalDbContext>()));
+builder.Services.AddScoped(sp => new Portal.Infrastructure.Repositories.Outreach.DeliveryFailureRuleRepository(sp.GetRequiredService<PortalDbContext>()));
+
+// Outreach services. The platform's own transactional mail identity is passed in so a sender
+// account can never reuse it (R2.8, R2.9); only the host and usernames, never passwords.
+builder.Services.AddSingleton(sp =>
+{
+    var website = sp.GetRequiredService<Portal.Web.Models.WebsiteSettings>();
+    var accounts = sp.GetRequiredService<List<Portal.Web.Services.Email.EmailAccount>>();
+    return new Portal.Infrastructure.Services.Outreach.PlatformMailIdentity
+    {
+        SmtpHost = website.EmailServer?.SmtpAddress,
+        AccountUsernames = accounts
+            .SelectMany(a => new[] { a.Username, a.SenderEmail })
+            .Where(u => !string.IsNullOrWhiteSpace(u))
+            .Select(u => u!.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList()
+    };
+});
+builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.OutreachTransaction>();
+builder.Services.AddSingleton<Portal.Infrastructure.Services.Outreach.ISenderPasswordProtector, Portal.Infrastructure.Services.Outreach.SenderPasswordProtector>();
+builder.Services.AddSingleton<Portal.Infrastructure.Services.Outreach.ISmtpConnectionTester, Portal.Web.Services.Outreach.MailKitSmtpConnectionTester>();
+builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.IOutreachAdminAlert, Portal.Web.Services.Outreach.OutreachAdminAlertService>();
+builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.IOutreachGateService, Portal.Infrastructure.Services.Outreach.OutreachGateService>();
+builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.SenderAccountService>();
+builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.OutreachProfileService>();
+builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.CompliancePolicyService>();
+builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.ReadinessService>();
+builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.SuppressionService>();
+builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.CampaignOutreachService>();
+builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.EligibilityService>();
+builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.ApprovalCheckService>();
+builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.OutreachMessageService>();
+builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.DeliveryFailureActionService>();
+builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.OutreachImportExtension>();
+
 builder.Services.AddScoped<Portal.Infrastructure.Repositories.Notification.NotificationOutboxRepository>(sp =>
     new Portal.Infrastructure.Repositories.Notification.NotificationOutboxRepository(sp.GetRequiredService<PortalDbContext>()));
 builder.Services.AddScoped<Portal.Infrastructure.Repositories.Notification.BusinessAssistantSettingRepository>(sp =>

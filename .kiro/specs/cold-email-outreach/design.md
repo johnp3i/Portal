@@ -6,12 +6,12 @@ This design adds a controlled, low-volume B2B cold email channel to the Prospect
 
 The design is deliberately small:
 
-- New `[outreach]` schema with its own tables, repositories, services, one hosted dispatcher and one MailKit sender. Nothing in the existing notification stack (`EmailSender`, `NotificationDispatcherBackgroundService`, `NotificationOutbox`) is reused for sending.
+- New `[outreach]` schema with its own tables, repositories, services, one hosted dispatcher and one MailKit sender. Nothing in the existing notification stack (`EmailSender`, `NotificationDispatcherBackgroundService`, `NotificationOutbox`) is reused for sending outreach mail. Internal mail to staff (admin alerts, review digests) may use the existing `IEmailSender`, because it never goes to a prospect.
 - Existing infrastructure is reused where it fits: `ProspectCampaign`, `Prospect`, `ProspectActivity`, `ProspectImportService` and `ExcelParser.ParseProspects`, the Digital Assistants area (`AssistantType`, `BusinessAssistantSetting`, activity log), `IPlanCheckService`, `NotificationAdminAlertService` pattern, `PortalModules`, `[ModuleAccess]`, ASP.NET Core Data Protection (key ring stays on disk, unchanged).
-- No inbound mail, no tracking, no AI calls, no automated tests. Acceptance is by Dry_Run and the manual scenarios in "Verification approach".
+- No tracking, no AI calls. Automated tests cover the crucial operations only (see "Testing strategy"). Phases A to C read no mailbox; phase D adds a read-only reply and bounce reader (flow 12). Acceptance is by Dry_Run and the manual scenarios in "Verification approach".
 - The research agent (an external AI tool) writes the final subject and body per prospect in the import file. There are no templates or merge fields. The Portal appends the product link, the Sender_Account Signature and a deterministic legal footer, so mandatory disclosures never depend on the AI.
 - 3 Inventors Limited is the sender and data controller; Chaplin Pro is the product promoted. Real sending to a Market needs an Approved Compliance_Policy (requirement 32). Until the legal gates are resolved only Dry_Run to internal addresses is possible.
-- Approval is manual by default (Review_Queue). Auto_Approve is an opt-in per campaign, unlocked only after the first 30 messages were approved manually.
+- Approval is manual by default (Review_Queue). Auto_Approve is an opt-in per campaign, unlocked only after 30 messages have been approved manually in the business.
 
 ### Delivery phases
 
@@ -20,6 +20,9 @@ The founder agreed to split the work into what is needed to send safely and what
 | Phase | Content | Requirements |
 |-------|---------|--------------|
 | A. Safe sending path | Gating, sender accounts, profile, campaign email config, import columns, eligibility, drafts and approval, dispatcher, quotas, SMTP handling, message format and headers, opt-out page, suppression, dry-run, go-live checklist, kill switches, assistant card and limits, UI standards, Ask AI prompt | 1-21, 22 (manual outcome recording), 23-25, 28-33, 9 |
+| (A1) First dry-run email | Ask AI prompt first, then everything needed to send one approved email as a dry run to the founder's own mailboxes | subset of A |
+| (A2) Ready for the first real batch | Go-live and policy pages, review queue, manual outcomes, kill switches and limits, delivery problems and suppression pages | rest of A |
+| (A3) After 30 manual approvals | Auto_Approve, Retry all eligible, failure rules admin screen | 5.20 to 5.22, 11.11 to 11.15, 33.10, 33.14 |
 | B. Learning loop | Follow-up review and dispatch, reporting, attribution, regional Evaluation_Groups (manual outcome recording itself is in phase A, because hard bounce and opt-out by reply are needed from the first send) | 22 (follow-up parts), 27 |
 | C. Data protection tooling | Retention job, subject access tool (find, export, erase, object) | 26 |
 | D. Inbox reader | Reply mailbox per sender (none, same as the sender, separate), IMAP reader, reply detection, auto-recorded outcomes for obvious error cases, review list, reviewers, notifications and escalation | 34 |
@@ -36,6 +39,7 @@ flowchart LR
         C3[OptOutController<br/>public /o/token]
         BG1[OutreachDispatcherBackgroundService]
         BG2[OutreachRetentionBackgroundService<br/>phase C]
+        BG3[OutreachInboxReaderBackgroundService<br/>phase D]
         S1[OutreachMailSender<br/>MimeKit + MailKit]
     end
     subgraph Infra["Portal.Infrastructure"]
@@ -44,6 +48,7 @@ flowchart LR
     end
     DB[(Portal DB<br/>[outreach] + [sales] + [notification])]
     SMTP[(MailEnable SMTP<br/>founder mailbox)]
+    IMAP[(MailEnable IMAP<br/>reply mailbox, phase D)]
 
     C1 --> SV
     C2 --> SV
@@ -53,6 +58,8 @@ flowchart LR
     BG2 --> SV
     SV --> RP --> DB
     S1 --> SMTP
+    BG3 --> SV
+    BG3 --> IMAP
 ```
 
 Layering follows the project rule: Controller to Service to Repository. All SQL lives in repositories, uses `SqlParameter` with `?? (object)DBNull.Value`, full table names without aliases, `catch (Exception ex)` with `throw;`. Ajax actions are named `AxGet...` and `AxPost...`.
@@ -99,7 +106,9 @@ New schema suggestion applied: `[outreach]` (new business module).
 
 `[sales].[Prospect]`: one new column `NormalizedEmail NVARCHAR(320) NULL` with a non-unique index `(BusinessId, NormalizedEmail)`, back-filled once from `Email` (trimmed, lower-cased). All other outreach prospect data lives in `[outreach].[ProspectEligibility]` so the shared table stays almost untouched.
 
-### New tables (migration 235)
+### New tables
+
+All tables below are created by migration 235, except: `ProspectAttribution`, `CampaignNote`, `EvaluationGroup` and `EvaluationGroupCampaign` (238, phase B), and `ReplyMailbox`, `InboundMessage` and `OutcomeReviewer` (239, phase D). The review columns of `OutcomeRecord` exist from 235; its foreign key to `InboundMessage` is added by 239.
 
 | Table | Purpose and key columns |
 |-------|-------------------------|
@@ -116,7 +125,7 @@ New schema suggestion applied: `[outreach]` (new business module).
 | `OutreachMessage` | See below. |
 | `SenderDailyQuota` | `SenderAccountId, LocalDate, UsedCount`. Unique `(SenderAccountId, LocalDate)`. |
 | `CampaignDailyQuota` | `ProspectCampaignId, LocalDate, UsedCount`. Unique `(ProspectCampaignId, LocalDate)`. |
-| `Suppression` | `BusinessId, KeyType (1 Address, 2 Domain), KeyValue, Reason, Source (OptOutPage, Reply, HardBounce, Objection, Manual), CreatedByUserId, CreatedAtUtc`. Unique `(BusinessId, KeyType, KeyValue)`. |
+| `Suppression` | `BusinessId, KeyType (1 Address, 2 Domain), KeyValue, Reason, Source (OptOutPage, Reply, HardBounce, Objection, Manual), OutcomeRecordId NULL (set when an outcome created the entry, so rejecting an automatic outcome removes only its own entry and never one that existed before), CreatedByUserId, CreatedAtUtc`. Unique `(BusinessId, KeyType, KeyValue)`. |
 | `OutcomeRecord` | `BusinessId, ProspectId, ProspectCampaignId, OutreachMessageId, OutcomeType, DeliveryFailureRuleId NULL (the selected reason for a hard bounce, R33.16), Note, RecordedByUserId NULL (NULL for the Inbox_Reader), RecordedAtUtc, IsAutoRecorded, ReviewStatus (0 NotRequired, 1 Pending, 2 Confirmed, 3 Rejected), ReviewedByUserId, ReviewedAtUtc, ReviewReason, InboundMessageId NULL, LastReminderAtUtc`. |
 | `ReplyMailbox` | Phase D, one per Sender_Account. `SenderAccountId (unique), Mode (0 None, 1 SameAsSender, 2 Separate), ImapHost, ImapPort, SecurityMode, Username NULL (Separate only), PasswordCipher NULL (Separate only), ReplyAddress NULL, IsBounceAddress, FolderName (default INBOX), Status (1 PendingApproval, 2 Approved, 3 Failing), ApprovedByUserId, ApprovedAtUtc, LastReadAtUtc, LastTestResult, LastTestAtUtc, ConsecutiveFailureCount, LastError`. For Same as the sender, the username and password come from the sender account, so there is a single stored secret. |
 | `InboundMessage` | Phase D processed log, no bodies. `ReplyMailboxId, FolderName, UidValidity, Uid, InboundMessageIdHeader, ReceivedAtUtc, FromAddress, Classification (1 Reply, 2 FailedDsn, 3 DelayedDsn, 4 AutoReply, 5 Unmatched), MatchKind (0 None, 1 MessageId, 2 AddressOrDomain), OutreachMessageId NULL, OutcomeRecordId NULL, Evidence (status code, header name, max 200)`. Unique `(ReplyMailboxId, FolderName, UidValidity, Uid)` and unique `(ReplyMailboxId, InboundMessageIdHeader)`. |
@@ -137,6 +146,8 @@ Key columns:
 - Lifecycle: `Status` (1 Draft, 2 Approved, 3 Queued, 4 Sending, 5 Accepted, 6 Failed, 7 Unknown, 8 Cancelled), `StatusReason` (failed condition names, cancel reason), `QueuedAtUtc`, `NextAttemptAtUtc`, `AttemptCount`, `SendingStartedAtUtc`, `AcceptedAtUtc`.
 - Delivery record: `MessageIdHeader`, `SmtpResponseText` (max 500, redacted; the last response, the full history is in `SendAttempt`), `LastDeliveryFailureRuleId`, `LocalSendDate`, `HasQuotaReserved`.
 - Opt-out: `OptOutToken` (unique, random).
+- Activity link: `ProspectActivityId NULL`. The `ProspectActivity` of type 3 (Email) written after Accepted is inserted only while this column is NULL and the column is set in the same transaction, which makes the write idempotent without changing `[sales].[ProspectActivity]` (R12.2, R12.6).
+- Phase D (added by migration 239): `IsReplyReceived`, `ReplyReceivedAtUtc`, `HasDeliveryEvidence` (R34.15, R34.25).
 - Follow-up (sequence 2 only): `FollowUpReviewState` (1 NotDue, 2 DueForReview, 3 ReviewApproved), `FollowUpDueDate`, `FollowUpReviewedByUserId`, `FollowUpReviewedAtUtc`, `FollowUpApprovalExpiresAtUtc`.
 - Reconciliation: `UnknownResolution` (1 ConfirmedSent, 2 ConfirmedNotSent), `ResolvedByUserId`, `ResolvedAtUtc`.
 - Concurrency: `RowVersion ROWVERSION` for the "edited between load and save" check (R30.3).
@@ -200,33 +211,37 @@ Bound from the `OutreachOptions` section, validated at startup. A missing requir
 |---------|----------------|
 | `OutreachGateService` | Plan_Gate plus grant check; grant CRUD for Super_Admin (R1). |
 | `SenderAccountService` | Validation (R2), approval, edit-resets-approval, pause and resume with reason, daily cap changes with audit. Uses `ISenderPasswordProtector`. |
-| `SenderPasswordProtector` | Wraps `IDataProtectionProvider.CreateProtector("Outreach.SenderPassword.v1")`. Write-only: no method returns plaintext to a controller or view. Decrypt is called only by `OutreachMailSender`. |
+| `SenderPasswordProtector` | Wraps `IDataProtectionProvider.CreateProtector("Outreach.SenderPassword.v1")`. Write-only: no method returns plaintext to a controller or view. Decrypt is called only by `OutreachMailSender`, the connection test, and in phase D the IMAP client when the reply mailbox mode is Same as the sender. |
 | `OutreachProfileService` | Validation, invalidation of Approved messages on edit (R4.9, R4.10), reads the registration number from `BusinessProfile` (R4.5, R4.11). |
-| `CampaignOutreachService` | Email campaign config, activation rules (Compliance_Policy of the Market, profile completeness, sender), Auto_Approve switch rules, pause and resume, dry-run switch, test mailboxes, go-live checklist (R5, R23, R24, R25). |
+| `CampaignOutreachService` | Email campaign config, activation rules (Compliance_Policy of the Market, profile completeness, sender), Auto_Approve switch rules, dry-run switch with the approval carry-over, test mailboxes; reads the go-live status from `ReadinessService` (R5, R23, R24). The campaign pause and resume are kill switches (R25). |
 | `OutreachImportExtension` | Called by `ProspectImportService` to map the six new columns, compute `NormalizedEmail`, duplicate flags (recipient and company), suppression check, create Draft messages. Never queues anything (R7.14). |
 | `EligibilityService` | Evaluates the six conditions of R8.1 and returns met and missing lists. Single source of truth used by prospect page, approval and dispatcher. |
+| `SmtpOutcomeClassifier`, `MessageStateGuard` | Pure helpers: the first maps the step reached and the exception or reply to Accepted, unaccepted, rejected or ambiguous (anything after the data step is ambiguous); the second holds the allowed Message_Status transitions and the explicit Operator actions, and is checked by the repository before every status update. |
 | `ApprovalCheckService` | The shared checks for manual approval, Review_Queue and auto-approval; computes `Content_Hash`; detects links and addresses in the text (R18.8). No merge fields. |
+| `OutreachMessageComposer` | Pure assembly of the plain text body and the minimal HTML body in the order of R18.4 (stored subject and body, product link line, Signature, footer with the opt-out link). Used by the preview on the prospect page and in the Review_Queue and by `OutreachMessageBuilder`, so the preview is exactly what is sent. |
 | `AutoApprovalService` | Runs for campaigns with Auto_Approve on (R11.11 to R11.15). |
 | `CompliancePolicyService` | Super_Admin create, approve, suspend and supersede policies per Market; status lookups used by activation, approval and the dispatcher (R32). |
 | `ReadinessService` | Computes the 4 go-live items per campaign (policy computed, sender items, campaign dry-run item), records and clears items with reason and audit, auto-clears items on sender or profile changes (R24). |
-| `OutreachMessageService` | Draft edit with concurrency check, approve, revoke, queue promotion, unknown reconciliation (R10, R11, R12, R16.8). |
+| `OutreachMessageService` | Draft edit with concurrency check, approve, revoke, queue promotion, Unknown reconciliation, Retry and Retry all eligible, correct address and re-send (R10, R11, R12, R16.8, R16.9, R33.13 to R33.15). |
 | `OutreachDispatchService` | The send pipeline for one Sender_Account (below). Called by the hosted service. |
 | `SuppressionService` | Match (address or exact domain), create, remove (Super_Admin with reason and audit) (R21). |
 | `OptOutService` | Token lookup, confirm, cascade (R20). |
-| `OutcomeService` | Phase B. Record outcomes, cascades to messages, suppression, follow-up due logic and review (R22). |
+| `OutcomeService` | Phase A: manual outcome recording with its cascades and suppression (R22.1 to R22.8, R22.16 to R22.19). Phase B adds the follow-up due logic and the Follow_Up_Review (R22.9 to R22.15). Phase D uses it for auto-recorded outcomes. |
 | `OutreachReportService` | Phase B. Campaign report, Evaluation_Group report, attribution entry (R27). |
 | `OutreachRetentionService`, `SubjectAccessService` | Phase C (R26). |
-| `DeliveryFailureService` | R33. `Classify(reply, enhancedCode, text)` returns the matched rule (enhanced code, then reply code, then text, highest priority first; rules cached per cycle), applies the action (suppress address, pause sender), writes the `SendAttempt`, validates rule saves (no retries on permanent classes, ceiling), and runs Retry and Retry all eligible. Pure SMTP-reply logic, no I/O, so it can later be fed by a bounce reader. |
+| `DeliveryFailureService` | R33. `Classify(replyCode, enhancedCode, text)` returns the matched rule (enhanced code, then reply code, then text, highest priority first; rules loaded once per cycle) or an unclassified result that fails safe; parses the enhanced code from the reply text; validates rule saves (no retries on permanent classes, platform ceiling). Pure, no I/O, so the phase D reader feeds it the same way. |
+| `DeliveryFailureActionService` | Applies a matched rule: suppress the address and cancel its other unsent messages, pause the sender, and evaluate the "2 hard bounces in the first 20 sends" campaign trigger (R25.11, R33.7, R33.8). One place, used by the dispatcher, manual hard bounce outcomes and the phase D reader. |
 | `ReplyMailboxService` | Phase D. Mode validation, secret handling through the same protector (own purpose `Outreach.ReplyMailbox.v1`), approval, IMAP connection test (R34.1 to R34.7, R34.27). |
 | `InboundClassifier` | Phase D. Pure logic that turns a parsed message into a classification: delivery status report (final status class 5 or 4), automatic reply headers, ordinary reply, or unmatched; match by Message-ID headers first, address or domain second. No I/O. |
 | `InboxReaderService` | Phase D. Reads new UIDs of one mailbox, calls `InboundClassifier`, records the `InboundMessage`, and for certain matches applies the effect through `DeliveryFailureService` and `OutcomeService` (R34.9 to R34.18, R34.25). |
 | `OutcomeReviewService` | Phase D. Review list, Confirm and Reject (reject removes the automatic suppression and cancels nothing back), reviewer permissions, digest, reminders and escalation (R34.19 to R34.24). |
-| `OutreachAdminAlertService` | Thin wrapper over the existing `INotificationAdminAlertService` pattern for outreach alerts (auto-pause, hash mismatch, decrypt failure, bad options). |
+| `IOutreachAdminAlert` | Interface in Infrastructure for outreach alerts (auto-pause, hash mismatch, decrypt failure, bad options, policy suspended, reader failures, outcome escalation) and the phase D review digest. Implemented in Portal.Web by `OutreachAdminAlertService`. |
 
 ### Web components (Portal.Web)
 
 - `OutreachMailSender`: builds the MIME message and talks SMTP. The only class that decrypts a password.
-- `OutreachMessageBuilder`: plain text part plus optional minimal HTML part, headers, footer.
+- `OutreachMessageBuilder`: wraps the bodies from `OutreachMessageComposer` into a MimeKit message and adds the headers.
+- `OutreachAdminAlertService`: implements `IOutreachAdminAlert` with the same pattern as `NotificationAdminAlertService` (which only covers outbox failures and has no general method): recipients from the PlatformConfig key `AdminNotificationRecipients`, a high-severity log entry for the SystemLogs viewer, internal email through `IEmailSender` (Notifications department), and a throttle timestamp per alert key in PlatformConfig.
 - `OutreachDispatcherBackgroundService`: hosted loop modelled on `NotificationDispatcherBackgroundService` (`BackgroundService`, `IServiceScopeFactory` scope per cycle, per-account try/catch), but with the atomic claim, lease and quota logic below.
 - `OutreachController`: operator pages (sender accounts, profiles, campaign email settings, message queue, Delivery problems (Failed and Unknown with reason, codes and Retry or Correct address), delivery failure rules (Super_Admin), suppression list, go-live checklist, reports, evaluation groups) and `Ax*` endpoints. Prospect page gets a partial `_EmailOutreach.cshtml`.
 - `OutreachAssistantController`: the Cold Outreach card endpoints and the per-campaign limits screen.
@@ -263,7 +278,7 @@ The subject and body in the import file are the final text. There are no templat
 
 **Manual approval** (`AxPostApproveMessage`), one transaction: load the message by `(Id, BusinessId)` (not-found style response otherwise), run the checks, store `ApprovedContentHash`, approver, time, `ApprovalKind = 1`, `ApprovedPolicyVersion`, set `Status = Approved`, write an `AuditEntry` with the hash.
 
-**Review_Queue** (`/Outreach/Review?campaignId=`): lists the campaign's Draft messages in a stable order (import row order), shows one message at a time with its position, the exact preview from `OutreachMessageBuilder`, and Approve, Edit and Skip. Approve runs the checks and moves on, or stays and shows each unmet condition. Skip leaves the Draft in the queue. The queue is the main way to do the "first batch of 30" approvals. The prospect page uses the same preview component.
+**Review_Queue** (`/Outreach/Review?campaignId=`): lists the campaign's Draft messages in a stable order (import row order), shows one message at a time with its position, the exact preview from `OutreachMessageComposer`, and Approve, Edit and Skip. Approve runs the checks and moves on, or stays and shows each unmet condition. Skip leaves the Draft in the queue. The queue and manual approval cover initial messages only: a follow-up (sequence 2) is approved only through the Follow_Up_Review of phase B (R10.15), so in phase A follow-ups stay Draft and are never sent. The queue is the main way to do the "first batch of 30" approvals. The prospect page uses the same preview component.
 
 **Auto_Approve** (R5.20 to R5.22, R11.11 to R11.15): a per-campaign switch, off by default. It can be switched on only after 30 messages have been approved manually in the business (counted from manual approval audit entries for sequence-1, non-dry-run messages across all campaigns; the campaign page shows the count). When on, `AutoApprovalService` runs at the end of each import commit and at the start of each dispatcher cycle for that campaign's Draft sequence-1 messages that are not `IsManuallyEdited`, not previously revoked by an Operator, and not dry-run. A message that passes all approval checks is approved with `ApprovalKind = 2` and an audit entry "auto-approved" carrying the id of the user who switched the setting on. A message that fails stays Draft with `FailedConditions` filled and appears in the Review_Queue with the reasons. Follow-ups are never auto-approved. Switching Auto_Approve off revokes the Approvals of its auto-approved messages that are not yet Sending. The daily cap still bounds how many emails can leave per day.
 
@@ -292,7 +307,7 @@ Promotion `Approved -> Queued` is done by the dispatcher cycle, never by the app
 
 One short `READ COMMITTED` transaction per message:
 
-1. Re-check, against current stored state: no suppression for address or domain; prospect not Converted or Disqualified (R12.10); campaign Active, within dates, not paused, `IsDryRun` consistent with the message; the Compliance_Policy of the campaign Market is Approved (a Draft or Suspended policy is a temporary hold: the message stays Queued); the checklist gates; the Signature, footer elements and research source are still present (otherwise the approval is revoked and the message returns to Draft, R15.9); business still entitled; assistant enabled; sender Active; approval present and `ApprovedContentHash` equals the hash recomputed from current data; for sequence 2 a follow-up approval that has not expired; no Unknown message for the same prospect.
+1. Re-check, against current stored state: no suppression for address or domain; prospect not Converted or Disqualified (R12.10) and still meeting the eligibility conditions evaluated for approval (R15.1 b); campaign Active, within dates, not paused, `IsDryRun` consistent with the message; the Compliance_Policy of the campaign Market is Approved (a Draft or Suspended policy is a temporary hold: the message stays Queued); the four go-live items; the Signature, footer elements and research source are still present (otherwise the approval is revoked and the message returns to Draft, R15.9); business still entitled; assistant enabled; sender Active; approval present and `ApprovedContentHash` equals the hash recomputed from current data; for sequence 2 a follow-up approval that has not expired; no Unknown message for the same prospect.
 2. Permanent failures (suppression, ineligible status, hash mismatch, revoked approval, ended campaign, lost entitlement) set `Cancelled` with all failed check names. A hash mismatch also revokes the approval, sets `Draft` and raises an admin alert (R11.10). Temporary failures (cap reached, outside window, assistant disabled, campaign paused) leave `Queued` and record the check names (R15.3, R6.6). Any permanent failure wins (R15.4).
 3. Reserve quota atomically, account and campaign counters in the same transaction. A message that returns to `Queued` after a transient failure or a decryption failure keeps `HasQuotaReserved = 1` and its `LocalSendDate`; the next claim skips the reservation while `LocalSendDate` is still the current local day, and otherwise releases the old unit and reserves a new one. Dry-run messages skip this step, the go-live items and the policy check, and are limited to the suppression, status, sender and test-mailbox checks:
 
@@ -330,18 +345,18 @@ Classification:
 | Outcome | Result |
 |---------|--------|
 | Connect, TLS or timeout before data | Unaccepted, transient: back to `Queued` with exponential backoff (30 s, doubling, cap 15 min) up to `MaxSmtpAttempts`, then `Failed`. Quota stays reserved during retries and is released on `Failed` (R14.4). |
-| Authentication failure | `Failed`, no retry, account marked as needing attention, admin alert (R16.5). |
+| Authentication failure | `Failed`, no retry; the seed rule pauses the sender and alerts administrators (R16.5, R33.8). |
 | `SmtpCommandException` for sender or recipient (4xx) | Transient: retry as above. |
 | `SmtpCommandException` for sender or recipient (5xx), or message rejected by the server | `Failed`, no retry, response stored (R16.6). A rejection after data is definitive, but it is also not retried automatically, which is the conservative reading of R16.4. |
 | Timeout, I/O or connection loss during or after data transmission, any non-SMTP exception in `SendAsync` | `Unknown`, never retried, quota consumed, reason recorded (R16.7, R14.3). |
 
 **Rule-driven classification (R33).** The table above is the default shape. Every definite failure goes through `DeliveryFailureService.Classify`, which reads the SMTP reply code (for example 550), the enhanced status code from the reply text (RFC 3463, for example 5.1.1; parsed with a small pattern on the response because MailKit exposes the reply as `StatusCode` and text), and the text, and picks the rule. The rule decides: retry count and backoff, whether the address is suppressed (and counted as a hard bounce for the "2 in the first 20" trigger), and whether the sender is paused. Rules are data, so a new wording from MailEnable becomes a new row, not a code change. Three safeguards are built in: (1) permanent classes cannot be given retries (check constraint plus validation); (2) an ambiguous outcome never reaches the table and stays Unknown; (3) a failure with no matching rule fails safe: Failed, zero retries, flagged unclassified and shown first in the Delivery problems list. A retry waits `InitialBackoffSeconds`, doubled on each further attempt, is stored as `NextAttemptAtUtc`, and still needs the send window, the quota and every claim-transaction check. Every attempt, accepted or not, writes a `SendAttempt` row.
 
-**Where bounces really show up.** MailEnable normally accepts the message for relay and the recipient server's verdict ("address does not exist") returns later as a bounce email, not as the SMTP reply. The seed rules therefore catch what is rejected at submission (bad domain, policy block, authentication, temporary refusals). For delivered-then-bounced mail the Operator picks the reason from the same rule list when recording a hard bounce (R33.16), which applies the same action. The backlog item at the end of this document replaces that manual step with an IMAP reader.
+**Where bounces really show up.** MailEnable normally accepts the message for relay and the recipient server's verdict ("address does not exist") returns later as a bounce email, not as the SMTP reply. The seed rules therefore catch what is rejected at submission (bad domain, policy block, authentication, temporary refusals). For delivered-then-bounced mail the Operator picks the reason from the same rule list when recording a hard bounce (R33.16), which applies the same action. Phase D (flow 12) replaces that manual step with the inbox reader.
 
 Failure counter: `Failed` increments the account counter except for a Permanent recipient failure (a bad prospect address is not a sender fault and must never pause a healthy mailbox, R17.1, R33.18), unclassified failures do count, `Accepted` resets it, `Unknown` leaves it. Quota: a definite `Failed` releases the reserved unit, a scheduled retry keeps it, `Unknown` consumes it (R14.3, R14.4). At `FailureThreshold` the account is set to Paused with reason "consecutive failures", its `Approved` and `Queued` messages are cancelled, an alert is raised within the cycle, and a resume requires a 1 to 500 character reason (R17).
 
-After `Accepted` for sequence 1 or 2: one `ProspectActivity` of type Email keyed by message id (idempotent insert guarded by a unique filtered index on the message id stored in the activity row or a `NOT EXISTS` check), the prospect moves `Ready -> Contacting` in the same transaction for sequence 1 only, and an assistant activity-log entry without body or secrets (R12, R28.11). If the activity write fails the message stays `Accepted`, the failure is logged, and the write is retried up to 3 times; the email is never re-sent (R12.3). Dry-run messages create no activity, no prospect status change, and no quota use (R23.7).
+After `Accepted` for sequence 1 or 2: one `ProspectActivity` of type 3 (Email), written only while `OutreachMessage.ProspectActivityId` is NULL and stored there in the same transaction, so it is idempotent; the prospect moves `Ready -> Contacting` in the same transaction for sequence 1 only, and an assistant activity-log entry without body or secrets (R12, R28.11). If the activity write fails the message stays `Accepted`, the failure is logged, and the write is retried up to 3 times; the email is never re-sent (R12.3). Dry-run messages create no activity, no prospect status change, and no quota use (R23.7).
 
 Unknown reconciliation (`AxPostResolveUnknown`): the Operator records "confirmed sent" (message becomes `Accepted`, activity written) or "confirmed not sent" (message becomes `Failed`). Until resolved, follow-ups for that prospect are blocked (R16.8).
 
@@ -349,8 +364,8 @@ Unknown reconciliation (`AxPostResolveUnknown`): the Operator records "confirmed
 
 `OutreachMessageBuilder` uses MimeKit:
 
-- `multipart/alternative` with one `text/plain` part and at most one very simple `text/html` part (paragraphs, line breaks, anchors only). Both carry the same product link, opt-out link and footer. No images, attachments, tracking pixels or shorteners.
-- From, display name and Reply-To from the Sender_Account. Subject from the rendered template. Follow-up (sequence 2): same subject as sequence 1, `In-Reply-To` and `References` set to the initial message's stored Message-ID; if the initial has none, neither header is set (R19.3, R19.4).
+- `multipart/alternative` with one `text/plain` part and at most one very simple `text/html` part (paragraphs, line breaks, anchors only). Both carry the same product link, Signature, opt-out link and footer. No images, attachments, tracking pixels or shorteners.
+- From, display name and Reply-To from the Sender_Account (Reply-To is the reply address when the phase D mode is Add new). Subject as stored. Follow-up (sequence 2): same subject as sequence 1, `In-Reply-To` and `References` set to the initial message's stored Message-ID; if the initial has none, neither header is set (R19.3, R19.4).
 - `Message-ID` is generated with `MimeUtils.GenerateMessageId(senderDomain)`, where the domain is taken from the account's from address, never from the machine name. The generated value is stored on the row before and after sending and is identical to the header.
 - `List-Unsubscribe: <https://.../o/{token}>, <mailto:contact?subject=unsubscribe>` and `List-Unsubscribe-Post: List-Unsubscribe=One-Click`. The footer link remains the primary mechanism because the mail server's DKIM signature may not cover these headers (R19.7); `DKIM_Header_Verification` (checklist key 101) is recorded separately and does not gate sending (R19.8 to R19.10, R24.9).
 - Assembly order (R18.4): stored subject and body, one product link line built from `ProductUrl`, the Sender_Account Signature, then the footer. Nothing except subject and body comes from the import or the AI.
@@ -362,7 +377,7 @@ Unknown reconciliation (`AxPostResolveUnknown`): the Operator records "confirmed
 `OptOutToken` is a 32-byte random value (URL-safe Base64) stored in a unique column. Decision: the token is an unguessable random lookup key, not a signed value, so opt-out links keep working even if the Data Protection key ring is lost or rotated. Forging a valid token is infeasible and nothing derived from the key ring is needed to resolve it. R20.2 requires exactly this: a non-guessable per-message token with no personal data in the URL, no expiry, and resolvable without any key that could be lost.
 
 - `GET /o/{token}`: looks up the message; shows the Outreach_Profile legal identity, privacy link, wording, optional "do not contact anyone at my company" checkbox, optional reason, and one Confirm button. It records nothing (protects against link scanners). The page sets no cookies and loads no analytics (the opt-out layout is standalone). An invalid token shows the same neutral page with the contact email for every invalid value (R20.11).
-- `POST /o/{token}`: single transaction: insert address Suppression (skip if present), optional domain Suppression, cancel all unsent messages to that address (and domain if chosen), add a `ProspectActivity` note on each affected prospect, then show the confirmation. A repeated POST returns the same confirmation. If the transaction fails it rolls back and shows an error page without the confirmation (R20.12). Dry-run tokens show the normal confirmation and write nothing (R23.8). A message in `Sending` at that moment still gets the suppression, which blocks any later sequence (R20.10).
+- `POST /o/{token}`: single transaction: insert address Suppression (skip if present), optional domain Suppression, cancel all unsent messages to that address (and domain if chosen), add a `ProspectActivity` of type 6 (Note) on each affected prospect, then show the confirmation. A repeated POST returns the same confirmation. If the transaction fails it rolls back and shows an error page without the confirmation (R20.12). Dry-run tokens show the normal confirmation and write nothing (R23.8). A message in `Sending` at that moment still gets the suppression, which blocks any later sequence (R20.10).
 - CSRF without cookies: the form carries a hidden nonce produced by a time-limited data protector (purpose `Outreach.OptOutConfirm.v1`, 30 minute lifetime). A missing or invalid nonce is rejected and nothing is recorded (R20.15). If the key ring were lost, only forms already open would fail; the link itself still works.
 - Rate limiting: ASP.NET Core `AddRateLimiter` fixed-window policy `outreach-optout` per client IP using `OptOutRateLimitPerMinute`, applied to both actions; a rejected request shows "try again later" and records nothing (R20.13). Verification item: confirm forwarded headers are configured so the client IP is the real one behind the reverse proxy.
 - The opt-out base URL comes from `OutreachOptions` with an optional per-profile override (R20.14, R25.9).
@@ -408,7 +423,7 @@ Four gating items, each recorded at the level where it applies. `ReadinessServic
 - `IsDryRun` can be switched off only when all four items are complete. Dry-run messages stay flagged, are excluded from sent counts, Dispatch_Key uniqueness, follow-up eligibility and all reports. The real messages are created from them; their manual Approvals carry over when the Content_Hash, recipient, sender and campaign are unchanged, the Operator sees the carry-over count in a SweetAlert2 confirmation before switching, and the carry-over is audited (R23.10, R23.11). A visible "Dry run" banner is shown on the campaign and prospect pages and log entries are marked dry-run.
 - Dry-run sends go only to the campaign's test mailboxes (1 to 5, validated, never equal to a prospect address in the business). They bypass items 1 to 4 and the quota, and still go through the claim transaction's status, sender and suppression checks (R23.7).
 - A warning (not a block) shows when the business's `CompanyRegistrationNumber` is empty (R4.12).
-### 9. Follow-ups and outcomes (Phase B, R22)
+### 9. Outcomes (Phase A) and follow-ups (Phase B, R22)
 
 - The follow-up row (sequence 2) is created at import in `NotDue`. When the follow-up delay in Business_Days (Monday to Friday, no holiday calendar) has elapsed since the initial message was `Accepted`, a daily check sets `DueForReview` unless a blocking Outcome exists (R22.9, R14.16).
 - Follow-up review screen: shows the draft, the prospect's outcomes and the warning that automatic stop-on-reply does not exist. The Operator must tick two confirmations (mailbox synchronised, replies/bounces/opt-outs recorded) before approving. Approval stores reviewer, time and content hash and sets `FollowUpApprovalExpiresAtUtc` to 23:59:59 of the recipient-local day; an expired approval returns the follow-up to `DueForReview` (R22.10 to R22.15).
@@ -455,7 +470,7 @@ Every change puts the reply mailbox back to Pending approval, and the reader onl
 
 - An Outcome review list (15 per page) shows each pending automatic outcome with its evidence and Confirm and Reject. The assistant card shows the pending count.
 - Who can act: the Super_Admin, the founder user from `OutreachOptions`, and any Operator the founder designates as an outcome reviewer in the assistant settings (`OutcomeReviewer`). Reject needs a reason, removes only the suppression that the outcome created, and does not bring back cancelled messages (R34.21, R34.22).
-- Who is told: a digest, at most once an hour, to the assistant's recipient list (the existing recipient override, with or without the owner) and to the designated reviewers (R34.23).
+- Who is told (internal mail through `IOutreachAdminAlert`): a digest, at most once an hour, to the assistant's recipient list (the existing recipient override, with or without the owner) and to the designated reviewers (R34.23).
 - Escalation: an outcome still pending after `OutcomeEscalationHours` triggers a reminder to the reviewers and an admin alert through the existing alert service, so review never depends on one person (R34.24). A reader that cannot connect repeatedly alerts too, and sending is unaffected (R34.26).
 
 ### 13. Delivery phases and what is built first
@@ -486,9 +501,29 @@ Phases A to C do not read any mailbox. The `ReplyMailbox` table and the sender s
 
 Secrets are never logged: passwords and ciphertext, Data Protection material, SMTP response text is redacted before it is stored.
 
-## Verification approach (no automated tests)
+## Testing strategy
 
-The founder decided against unit tests. Acceptance is shown through Dry_Run and the manual scenarios below, each recorded in the campaign's go-live notes.
+The founder asked for automated tests of the crucial operations only: the places where a mistake would send an email that should not go, send it twice, or hide a legal disclosure. Everything else is verified by the manual scenarios below.
+
+| Area | What is proved | Kind |
+|------|----------------|------|
+| Composer, Content_Hash, text checks | Every footer element, exactly one product link and one opt-out link, in order; the hash ignores line-ending style and changes with any character; links and addresses in the text are always caught | FsCheck properties and unit tests |
+| Failure classification | Permanent classes never retry; an unmatched reply fails safe; match priority is enhanced code, reply code, text | FsCheck properties and unit tests with the seed rules |
+| SMTP outcome mapping | Anything after the data step is Unknown and never retried | FsCheck properties |
+| Message state guard | No way back from Accepted, Failed, Unknown or Cancelled except the named Operator actions | FsCheck properties |
+| Time, window, limits, backoff | Local day across daylight saving, window edges, effective limit is the minimum, backoff cap | Unit and property tests |
+| Eligibility and approval checks | Each condition reported; webmail, legal status, suppression (not subdomains), disclosures and links block approval; follow-ups cannot be approved manually | Unit tests with Moq |
+| Message builder | Message-ID domain, threading headers, List-Unsubscribe, dry-run recipients | Unit tests |
+| Dispatcher guarantees | One claim per message under concurrency, quota never exceeded, unique Dispatch_Key, restart to Unknown, activity written once, suppression after queueing cancels, ambiguous outcome never retried | Integration tests against SQL Server, skippable when no server is available, own test database with migrations 235 to 237, fake SMTP sender |
+| Opt-out | GET never writes, POST idempotent, dry-run writes nothing, uniform invalid-token result, rollback on failure | Unit tests with Moq |
+| Go-live and policy, outcomes, stop trigger, Auto_Approve | The rules of R24, R32, R22, R25.11 and R11.11 to R11.15 | Unit tests with Moq |
+| Phases B to D | Follow-up timing and expiry, report figures, retention keeps suppression, inbound classifier never infers a reply meaning, review reject removes only its own suppression | Unit, property and skippable integration tests |
+
+Tests live in `Portal.Tests` under `Unit/Outreach`, `PropertyBased/Outreach` and `Integration/Outreach`, using the existing xUnit, FsCheck, Moq and `Xunit.SkippableFact` packages and the `PORTAL_TEST_SQL_CONNECTION` pattern of `MigrationScriptIdempotencyTests`. They run with `dotnet test Portal.Tests --filter FullyQualifiedName~Outreach`.
+
+## Verification approach (manual scenarios)
+
+Acceptance for what the tests do not cover is shown through Dry_Run and the manual scenarios below, each recorded in the campaign's go-live notes.
 
 1. Gate: a business without a grant sees no module and the endpoints reject; the pilot business passes.
 2. Sender account: wrong password, wrong security mode, certificate mismatch and a platform username are rejected with clear messages; the password never appears in a page source.
@@ -496,7 +531,7 @@ The founder decided against unit tests. Acceptance is shown through Dry_Run and 
 4. Opt-out: link scanner style GET records nothing; POST records suppression and cancels queued mail; repeat POST is idempotent; invalid token page is neutral; dry-run token writes nothing.
 5. Dispatcher safety: kill switch while queued; restart while a message is Sending leaves it Unknown; two quick restarts do not double-send; Daily_Cap of 2 sends exactly 2 and the rest wait for the next local day.
 6. Approval: edit after approval returns to Draft; changing the profile revokes approvals; hash tamper in the database is refused at send time.
-7. Phase B: outcome cascades, follow-up review expiry, group report with two campaigns (a prospect in both counts once).
+7. Outcomes and phase B: outcome cascades (phase A); follow-up review expiry and group report with two campaigns, where a prospect in both counts once (phase B).
 8. Go-live scopes: a new campaign on a verified sender needs only a dry run; changing the sender host or from address clears mail authentication; approving a message while the UK policy is Draft works but nothing is sent until the policy is Approved.
 9. Auto_Approve: it stays locked until 30 manual approvals exist; a message with a link in the text or a free webmail recipient stays in the review queue with the reason; switching it off returns auto-approved unsent messages to Draft.
 10. Delivery failures: a recipient the server rejects with 5.1.1 is Failed with no retry, suppressed and counted as a hard bounce; a 4.2.2 mailbox-full failure is retried once after 24 hours and then stays Failed; an authentication failure pauses the sender and sends no retry; a reply that matches no rule fails safe and appears as unclassified; a timeout during data stays Unknown whatever the rules say; Retry on a permanent failure is not offered.
@@ -519,10 +554,10 @@ The founder decided against unit tests. Acceptance is shown through Dry_Run and 
 | 16, 17 SMTP results and health | Send and result handling |
 | 32 Jurisdiction compliance policy | `CompliancePolicy`, `CompliancePolicyService`, checks in approval and the claim transaction |
 | 34 Reply mailbox, inbox reader, reviewed automatic outcomes | Flow 12, `ReplyMailbox`, `InboundMessage`, `OutcomeReviewer`, `InboxReaderService`, `OutcomeReviewService` |
-| 33 Delivery failure log and retry policy | `SendAttempt`, `DeliveryFailureRule`, `DeliveryFailureService`, Delivery problems screen, backlog bounce reader |
+| 33 Delivery failure log and retry policy | `SendAttempt`, `DeliveryFailureRule`, `DeliveryFailureService`, `DeliveryFailureActionService`, Delivery problems screen; phase D reader feeds the same rules |
 | 18, 19 Format and headers | Flow 4 |
 | 20, 21 Opt-out and suppression | Flow 5 |
-| 22 Outcomes and follow-up | Flow 9 (Phase B) |
+| 22 Outcomes and follow-up | Flow 9 (outcomes in phase A, follow-ups in phase B) |
 | 23, 24, 25 Dry-run, checklist, kill switches | Flows 7 and 8 |
 | 26 Data protection tooling | Phase C: `OutreachRetentionService`, `SubjectAccessService` |
 | 27 Reporting and groups | Flow 10 (Phase B) |
@@ -539,7 +574,7 @@ The founder decided against unit tests. Acceptance is shown through Dry_Run and 
 4a. **Approval is manual by default; Auto_Approve is opt-in.** It needs 30 messages approved manually in the business first, never applies to follow-ups, edited or revoked messages, and still passes every automatic check. The riskiest part of AI-written mail is a wrong or invented statement, which no automatic check can detect; this is why the first batch is always read by a person.
 4b. **Compliance by Market policy, not by campaign.** A versioned Compliance_Policy per Market gates activation, approval and every send. One approved UK policy covers all UK campaigns. Until the Cyprus legal question and the other external documents are resolved, no policy can be approved and only Dry_Run to internal mailboxes works.
 4c. **Reply and link opt-out together.** The footer offers both. A reply-based opt-out has no inbound integration, so the Operator records it as an Outcome the same day.
-5. **Existing `ProspectActivity` types.** The design reuses the Email activity type for sent messages and needs a way to add an opt-out note. The implementation task must check the existing activity types and add one only if none fits.
+5. **Activity types (checked).** `[sales].[ActivityType]` already has 3 Email and 6 Note. Sent messages write type 3; opt-out, suppression and reply notes write type 6. No new type is needed, and the link back to the message is stored on `OutreachMessage.ProspectActivityId`, not on the shared table.
 6. **Single instance assumption.** Restart recovery marks every `Sending` message claimed before process start as Unknown. The account lease protects against double sending if a second instance appears, but the restart rule is only exact with one instance.
 7. **Certificate match.** Cert validation is strict by design; the account host must match the MailEnable certificate or Test connection fails.
 8. **Client IP behind the proxy.** Rate limiting is only meaningful if forwarded headers are configured; verify in the first task of the opt-out work.
@@ -551,34 +586,17 @@ The founder decided against unit tests. Acceptance is shown through Dry_Run and 
 14. **Review before policy.** Messages can be approved while the legal review is open; nothing is sent until the Compliance_Policy of the Market is Approved. This lets the first 30 emails be read now.
 15. **Automatic outcomes act first and are reviewed after.** Only three obvious cases are automatic (failed report, delayed report, automatic reply). Their safe effects (suppress a bad address, cancel a follow-up) apply at once, so an absent founder cannot cause a repeat mailing; review by the founder, designated reviewers and escalation catches mistakes. Reject undoes the suppression, not the cancellations.
 16. **The reply mailbox is a setting per sender with three modes.** "Same as the sender" gives the reader the founder's whole inbox, so it only ever reads headers, never changes flags and stores no bodies. "Add new" isolates replies and bounces and can set Reply-To and the bounce address.
-17. **Dry-run approvals carry over** to the real messages when nothing changed, with the count confirmed at the switch, so the same email is not reviewed twice (R23.11).
+17. **Preview equals send.** `OutreachMessageComposer` builds the bodies for both the preview and the sender, so what the Operator approves is byte for byte what is sent.
+18. **One action service for failure rules.** The dispatcher, a manual hard bounce and the phase D reader all apply a rule through `DeliveryFailureActionService`, so suppression, sender pause and the stop trigger behave the same on every path.
+19. **Crucial operations are tested.** Pure decision logic sits in small classes without I/O (`OutreachMessageComposer`, `DeliveryFailureService.Classify`, `SmtpOutcomeClassifier`, `MessageStateGuard`, the time helpers) so it can be tested directly, and the dispatcher guarantees are tested against a real SQL Server because they depend on locking that an in-memory database cannot reproduce.
+20. **Dry-run approvals carry over** to the real messages when nothing changed, with the count confirmed at the switch, so the same email is not reviewed twice (R23.11).
 
-## Background: bounce and reply reading (now specified as phase D)
+## Background: what was verified about the mail server
 
-The two sections below were written as backlog notes. They are now specified in flow 12 and Requirement 34; they stay here as background. Two points changed: the reply mailbox is configurable per sender (none, same as the sender, or separate), and credentials follow the sender account pattern but the separate mailbox has its own stored secret.
+These facts shaped flow 12 and the phase D decisions.
 
-### Automatic bounce mailbox reader
-
-Today the Operator records bounces by hand (R22, R33.16). A later phase can read them automatically. What was verified about MailEnable: the Standard edition lists SMTP, POP and IMAP (with IDLE) as included, and its mailbox actions page describes a delivery event that runs a local program on the mail server for each delivered message. That is a program on the mail server, not a webhook, and the mail server is not on the Portal host, so it would need its own small tool and an authenticated call back to the Portal. Polling over IMAP from the Portal needs nothing on the mail server and uses the same host and certificate rules as sending.
-
-Proposed shape when built:
-
-- `BounceReaderBackgroundService` polls the bounce mailbox over IMAP with MailKit using strict TLS (`SslOnConnect` or `StartTls`, never `Auto`, no plain text fallback), per Sender_Account setting `BounceMailbox` (host, username, encrypted password through the same protector). IDLE can be added later to avoid polling.
-- Prefer a dedicated bounce mailbox by setting a separate envelope sender (Return-Path) in `SendAsync(message, sender, recipients)`. Before relying on it, test that MailEnable keeps the envelope sender unchanged and that its bounces reach that mailbox.
-- Parse RFC 3464 delivery status parts (`MessageDeliveryStatus` in MimeKit) for the final recipient, action and status (for example 5.1.1). Fall back to a text scan when a server sends a non-standard bounce.
-- Match each bounce to the original `OutreachMessage` by the stored Message-ID (found in the returned original headers), not only by recipient address, so one bounce cannot be applied to the wrong message.
-- Hand the status, reply code and text to `DeliveryFailureService.Classify`, which applies the same rules and actions as for submission failures (suppress, count toward the hard bounce trigger, pause sender).
-- Do not delete processed messages. Mark them seen and move them to a processed folder so nothing is lost and a bounce is never applied twice (store the bounce message id).
-- Failure handling: if the mailbox cannot be read the reader logs and alerts after repeated failures, and sending is not blocked, because manual recording still works.
-
-### Reply detection (same reader, later)
-
-For the pilot the Operator checks the real inbox and records replies by hand. After that experience the founder will define which behaviour to automate. The only thing wanted is to know that a prospect has replied. The reader would:
-
-- Match a message to our sent message by `In-Reply-To` or `References` against the stored `MessageIdHeader`. When the headers are missing, fall back to the sender address or domain and mark the match as less certain for the Operator to confirm.
-- Ignore bounces (delivery status reports) and automatic replies (`Auto-Submitted`, `X-Auto-Response-Suppress` and similar headers).
-- Set a "Reply received" flag on the prospect and message, cancel any pending follow-up (the same effect as recording a reply Outcome), and raise the prospect to the top of the Operator's list. It would not choose the Outcome; positive, question, negative or opt-out stays an Operator decision.
-- Act only on matching messages and leave everything else in the mailbox unread and untouched. This matters if replies arrive in the founder's own inbox, which also holds personal mail. The alternative is a dedicated reply address used as Reply-To, at the cost of a less personal feel.
-- Keep its credentials on the Sender_Account (encrypted, write-only, with a connection test), never in the assistant settings. The assistant card shows only status.
-
-The bounce and reply paths share one reader so the mailbox is polled once and every message is handled once.
+- The MailEnable Standard edition lists SMTP, POP and IMAP (with IDLE) as included, so reading a mailbox over IMAP from the Portal works on the edition in use.
+- MailEnable can also run a program on the mail server for each delivered message (a mailbox delivery event). That is a local program, not a webhook, and the mail server is not on the Portal host, so it is not used. Polling over IMAP needs nothing on the mail server and follows the same host and certificate rules as sending.
+- Not verified and not relied on: reading mailbox files directly from disk and the MTA pickup event. Neither can work from another server.
+- To be tested in a dry run before relying on it: that MailEnable keeps a different envelope sender (the optional bounce address of the separate reply mailbox) and delivers bounces to it.
+- Bounces mostly arrive later as an email, not as the SMTP reply, which is why phase D exists and why, until then, the Operator records them by hand with a reason picked from the failure rules (R33.16).

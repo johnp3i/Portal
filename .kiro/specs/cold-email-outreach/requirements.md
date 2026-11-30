@@ -33,7 +33,7 @@ Out of scope for this feature:
 - Cross-tenant outreach for tenants other than 3 Inventors Limited.
 - Advanced attribution.
 - Automatic UK holiday handling (the operator pauses manually).
-- Automated tests of any kind. Acceptance is verified by dry-run and manual scenarios only.
+- Automated tests beyond the crucial operations. Automated tests cover the rules that decide what is sent and the dispatcher guarantees, as listed in the testing strategy of the design; everything else is verified by dry-run and manual scenarios.
 
 Legal pages, the Business Prospecting Privacy Notice, the legitimate-interests assessment, processor agreements, the UK PECR and GDPR review and the legal opinion on Cyprus electronic communications law (Law 112(I)/2004, section 106) for cross-border unsolicited corporate email are external launch gates. This document references them only as gates, through the Compliance_Policy of a Market.
 
@@ -306,7 +306,7 @@ Legal pages, the Business Prospecting Privacy Notice, the legitimate-interests a
 3. WHEN an Operator saves an edited draft, THE Portal SHALL persist the subject and body, recompute the Content_Hash, clear any existing Approval of that message, and mark the message as manually edited so that Auto_Approve does not approve it again.
 4. IF an edited draft has a subject longer than 200 characters or is empty, or has a body longer than 10,000 characters or is empty, THEN THE Portal SHALL reject the save, retain the previously saved draft, and show an error indicating which limit was violated.
 5. WHEN an Operator requests a preview of a draft, THE Portal SHALL show the subject, body, product link, Signature, footer and opt-out link exactly as production sending would build them under Requirement 18.
-6. THE Portal SHALL provide a Review_Queue for each Outreach_Campaign that lists the Draft messages awaiting approval in a stable order, shows one message at a time as the recipient will see it with its position (for example "3 of 18"), and offers the actions Approve, Edit and Skip.
+6. THE Portal SHALL provide a Review_Queue for each Outreach_Campaign that lists the Draft initial messages (Message_Sequence 1) awaiting approval in a stable order, shows one message at a time as the recipient will see it with its position (for example "3 of 18"), and offers the actions Approve, Edit and Skip.
 7. WHEN an Operator selects Approve in the Review_Queue, THE Portal SHALL apply the checks of Requirement 11, and IF they pass THEN THE Portal SHALL approve the message and show the next message, and IF they fail THEN THE Portal SHALL keep the message in view and show each unmet condition.
 8. WHEN an Operator selects Skip in the Review_Queue, THE Portal SHALL leave the message in Draft status and show the next message, and the skipped message SHALL remain in the Review_Queue.
 9. WHEN an Operator selects Edit in the Review_Queue, THE Portal SHALL let the Operator change the subject and body under criteria 3 and 4 and return to the same message in the queue.
@@ -315,6 +315,7 @@ Legal pages, the Business Prospecting Privacy Notice, the legitimate-interests a
 12. THE Portal SHALL store the initial message and the follow-up as separate Outreach_Messages, with Message_Sequence 1 and 2 respectively.
 13. WHEN an Operator requests to read or modify a prospect or Outreach_Message, THE Portal SHALL authorise the request by business id.
 14. IF a requested prospect or Outreach_Message belongs to a different business than the requesting user's business, THEN THE Portal SHALL reject the request, make no change to any data, and return a response indistinguishable from a not-found response.
+15. THE Portal SHALL approve a follow-up (Message_Sequence 2) only through the Follow_Up_Review of Requirement 22, and SHALL NOT list it in the Review_Queue or approve it through criterion 7 or Requirement 11 criterion 1.
 
 ### Requirement 11: Approval
 

@@ -87,6 +87,12 @@ public class Prospect
 
     public DateTime CreatedAtUtc { get; set; }
 
+    /// <summary>
+    /// Trimmed, lower-cased <see cref="Email"/> used for suppression and duplicate checks
+    /// (migration 236). Written by the repository from Email on insert and update.
+    /// </summary>
+    public string? NormalizedEmail { get; set; }
+
     // Navigation properties
     public Business Business { get; set; } = null!;
 

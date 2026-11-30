@@ -1,0 +1,7 @@
+C:\Users\user\Documents\GitHub\Portal\Portal.Infrastructure\Services\Outreach\OutreachTransaction.cs(26,85): error CS1503: Argument 1: cannot convert from 'System.Data.IsolationLevel' to 'System.Threading.CancellationToken' [C:\Users\user\Documents\GitHub\Portal\Portal.Infrastructure\Portal.Infrastructure.csproj]
+
+Build FAILED.
+    0 Warning(s)
+    1 Error(s)
+
+Time Elapsed 00:00:01.55

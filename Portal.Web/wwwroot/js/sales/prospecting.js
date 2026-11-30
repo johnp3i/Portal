@@ -638,49 +638,169 @@
     window.openAiModal = function () {
         var modal = document.getElementById('aiModal');
         if (!modal) return;
-        generateAiPrompt();
+        onAiChannelChanged();
         modal.style.display = 'flex';
     };
+
+    // Research fields that an Email campaign always needs (R9.2). They are locked on for email.
+    var AI_EMAIL_MANDATORY = ['email', 'website', 'evidence', 'source', 'legal'];
+    var AI_MARKET_NAMES = { UK: 'United Kingdom', US: 'United States', FR: 'France', OTHER: '' };
+
+    function aiFieldBoxes() {
+        return Array.prototype.slice.call(document.querySelectorAll('#aiFields input[data-ai-field]'));
+    }
+
+    function aiFieldOn(name) {
+        var box = document.querySelector('#aiFields input[data-ai-field="' + name + '"]');
+        return !!(box && box.checked);
+    }
+
+    window.onAiChannelChanged = function () {
+        var isEmail = val('aiChannel') !== 'call';
+        aiFieldBoxes().forEach(function (box) {
+            var mandatory = isEmail && AI_EMAIL_MANDATORY.indexOf(box.getAttribute('data-ai-field')) >= 0;
+            if (mandatory) box.checked = true;
+            box.disabled = mandatory;
+        });
+        var hint = document.getElementById('aiFieldsHint');
+        if (hint) {
+            hint.textContent = isEmail
+                ? 'For email outreach, business email, website, evidence, source and legal status are required. Contact / role and phone are optional.'
+                : 'Choose which research fields the AI should fill in.';
+        }
+        generateAiPrompt();
+    };
+
+    // Returns null when a prompt can be generated, otherwise the reason it cannot (R9.10).
+    function aiPromptBlocker() {
+        var market = val('aiMarket');
+        if (!market) return 'Please select a market before generating the prompt.';
+        if (market === 'OTHER' && val('aiChannel') !== 'call')
+            return 'Email outreach is only available for the United Kingdom, United States and France. Choose one of those markets or switch to cold calls.';
+        return null;
+    }
     window.closeAiModal = function () {
         var modal = document.getElementById('aiModal');
         if (modal) modal.style.display = 'none';
     };
 
+    // Builds the research prompt. The Portal never calls an AI service; it only produces text for
+    // the Operator to copy (R9.8). Column names match the import template headers exactly.
     window.generateAiPrompt = function () {
+        var out = document.getElementById('aiPromptOut');
+        var blocker = aiPromptBlocker();
+        if (blocker) {
+            if (out) out.textContent = blocker;
+            return;
+        }
+
+        var isEmail = val('aiChannel') !== 'call';
+        var market = val('aiMarket');
+        var marketName = AI_MARKET_NAMES[market] || '';
         var industry = (val('aiIndustry') || '[your product]').trim();
-        var region = (val('aiRegion') || '[your region]').trim();
+        var region = (val('aiRegion') || '').trim();
         var desc = (val('aiDesc') || '[who you want to reach]').trim();
         var count = val('aiCount') || '30';
+        var where = marketName
+            ? (region ? region + ', ' + marketName : marketName)
+            : (region || '[your region]');
 
-        var p =
-            'You are a market research assistant. Find ' + count + ' real prospective customers for the following product and return them as a table I can paste into a spreadsheet.\n\n' +
-            'PRODUCT / INDUSTRY: ' + industry + '\n' +
-            'TARGET MARKET / REGION: ' + region + '\n' +
-            'WHO I WANT: ' + desc + '\n\n' +
-            'Return a Markdown table with EXACTLY these columns, in this order:\n' +
-            'ID | Prospect | Segment | Location | Business Type | Public Contact / Role | Phone | Email | Official Website | Public Evidence | Why It May Fit | ICP Fit /5 | Pain Probability /5 | Accessibility /5 | Learning Value /5 | Recommended First Contact | Research Source\n\n' +
-            'RULES:\n' +
-            '- ID: a short row id like A01, A02, ...\n' +
-            '- Prospect is required (the business or person name).\n' +
-            '- Use only real, publicly verifiable organisations; put the source URL in "Research Source".\n' +
-            '- Do NOT invent phone/email — leave blank if not public.\n' +
-            '- Score each of the four dimensions from 0 to 5 (whole numbers) using these definitions:\n' +
-            '    * ICP Fit /5 — how closely they match my ideal customer for the product above.\n' +
-            '    * Pain Probability /5 — how likely they actively feel the problem the product solves.\n' +
-            '    * Accessibility /5 — how reachable the decision-maker is (public contact, small org, warm route).\n' +
-            '    * Learning Value /5 — how much I would learn about the market by talking to them.\n' +
-            '- Do NOT compute a total or priority — I calculate those automatically.\n' +
-            '- Prefer prospects that are realistically reachable over famous but unreachable ones.\n\n' +
-            'Return only the table.';
+        var columns = ['ID', 'Prospect', 'Segment', 'Location', 'Business Type', 'Public Contact / Role', 'Phone', 'Email',
+            'Official Website', 'Public Evidence', 'Why It May Fit', 'ICP Fit /5', 'Pain Probability /5', 'Accessibility /5',
+            'Learning Value /5', 'Recommended First Contact', 'Research Source', 'Corporate Legal Status', 'Eligibility Evidence URL'];
+        if (isEmail) columns = columns.concat(['Outreach Subject', 'Outreach Body', 'Follow-up Subject', 'Follow-up Body']);
 
-        var out = document.getElementById('aiPromptOut');
-        if (out) out.textContent = p;
+        var lines = [];
+        lines.push('You are a careful B2B market research assistant. Find ' + count + ' real prospective business customers for the product below.');
+        lines.push('');
+        lines.push('PRODUCT / INDUSTRY: ' + industry);
+        lines.push('MARKET: ' + where);
+        lines.push('WHO I WANT: ' + desc);
+        lines.push('');
+        lines.push('OUTPUT FORMAT');
+        lines.push('- If you can create files, return an .xlsx workbook with one sheet named "30 Prospects" and exactly these column headers in row 1. Otherwise return a Markdown table with exactly these columns, in this order:');
+        lines.push(columns.join(' | '));
+        lines.push('- Do NOT add a total or priority column. I calculate those automatically.');
+        if (isEmail) lines.push('- Inside a table cell, separate paragraphs with <br>. Do not use any other formatting.');
+        lines.push('');
+        lines.push('RESEARCH RULES');
+        lines.push('- ID: a short row id like A01, A02, ...');
+        lines.push('- Return only real, publicly verifiable businesses. For every required field, the "Research Source" must be a URL where that information is published.');
+        lines.push('- Never guess or construct email addresses or personal names. If a value is not published, leave it blank.');
+        lines.push('- In "Public Evidence" write only verified facts, each starting with "Fact:". In "Why It May Fit" write your reasoning, starting with "Hypothesis:".');
+        lines.push('- Do not invent internal problems of the business. Only refer to what is public.');
+
+        var required = [];
+        if (aiFieldOn('email')) required.push('Email');
+        if (aiFieldOn('website')) required.push('Official Website');
+        if (aiFieldOn('evidence')) required.push('Public Evidence');
+        if (aiFieldOn('source')) required.push('Research Source');
+        if (aiFieldOn('legal')) required.push('Corporate Legal Status');
+        var optional = [];
+        if (aiFieldOn('contact')) optional.push('Public Contact / Role');
+        if (aiFieldOn('phone')) optional.push('Phone');
+        var skipped = [];
+        if (!aiFieldOn('contact')) skipped.push('Public Contact / Role');
+        if (!aiFieldOn('phone')) skipped.push('Phone');
+        if (!isEmail) {
+            if (!aiFieldOn('email')) skipped.push('Email');
+            if (!aiFieldOn('website')) skipped.push('Official Website');
+            if (!aiFieldOn('evidence')) skipped.push('Public Evidence');
+            if (!aiFieldOn('legal')) skipped.push('Corporate Legal Status', 'Eligibility Evidence URL');
+        }
+
+        if (required.length) {
+            lines.push('- Required for every record: Prospect, ' + required.join(', ') + '. Omit any business where a required field cannot be filled from a public source.');
+        } else {
+            lines.push('- Prospect is required for every record.');
+        }
+        if (optional.length) lines.push('- Optional (fill only when published): ' + optional.join(', ') + '.');
+        if (skipped.length) lines.push('- Leave these columns empty: ' + skipped.join(', ') + '.');
+
+        lines.push('- Score ICP Fit, Pain Probability, Accessibility and Learning Value from 0 to 5 (whole numbers), calibrated against each other: do not give the maximum by default, and end "Why It May Fit" with one short sentence that justifies the scores.');
+        lines.push('    * ICP Fit /5: how closely they match my ideal customer for the product above.');
+        lines.push('    * Pain Probability /5: how likely they actively feel the problem the product solves.');
+        lines.push('    * Accessibility /5: how reachable the decision-maker is through a published contact.');
+        lines.push('    * Learning Value /5: how much I would learn about the market by talking to them.');
+        lines.push('- Prefer businesses that are realistically reachable over famous but unreachable ones.');
+
+        if (aiFieldOn('legal')) {
+            lines.push('- "Corporate Legal Status": one of: limited company, LLP, PLC, sole trader, ordinary partnership, uncertain. Put the public registry or website page that proves it in "Eligibility Evidence URL".');
+        }
+        if (market === 'UK') {
+            lines.push('- United Kingdom: give evidence of corporate status for each record (for example the Companies House page) in "Eligibility Evidence URL". Exclude sole traders, ordinary partnerships and any record whose corporate status is uncertain.');
+        }
+
+        if (isEmail) {
+            lines.push('');
+            lines.push('EMAIL ADDRESS RULES');
+            lines.push('- Prefer role-based business addresses that the company publishes, such as info@, sales@ or hello@ on its own domain.');
+            lines.push('- Exclude personal webmail addresses (gmail.com, outlook.com, hotmail.com, yahoo.com and similar).');
+            lines.push('- If you use a named person\'s business address, "Research Source" must be the exact page where that address is published.');
+            lines.push('- "Research Source" is shown to the recipient as the place where we found their contact details, so it must be that page.');
+            lines.push('');
+            lines.push('EMAIL TEXT RULES (one personal email per business)');
+            lines.push('- "Outreach Subject": plain text, at most 200 characters, specific to the business, not misleading.');
+            lines.push('- "Outreach Body": plain text, about 80 to 140 words, at most 10,000 characters. Personalise it only from facts in "Public Evidence" and "Research Source". Make clear it is a short introduction to the product.');
+            lines.push('- Do NOT include in the subject or body: a signature or sign-off name, a company footer, unsubscribe wording, contact details, links, web addresses or email addresses. I add the product link, my signature and the legal footer automatically, and any link in your text will be rejected.');
+            lines.push('- "Follow-up Subject" and "Follow-up Body" are optional: one short, polite follow-up with the same rules. Leave them empty if unsure.');
+        }
+
+        lines.push('');
+        lines.push('Return only the workbook or the table.');
+
+        if (out) out.textContent = lines.join('\n');
     };
 
     window.copyAiPrompt = function () {
         var out = document.getElementById('aiPromptOut');
         var btn = document.getElementById('aiCopyBtn');
         if (!out) return;
+        var blocker = aiPromptBlocker();
+        if (blocker) {
+            Swal.fire({ icon: 'warning', title: 'Check the market', text: blocker, confirmButtonColor: '#0D5EA6' });
+            return;
+        }
         var text = out.textContent;
         var done = function () {
             if (!btn) return;
@@ -760,11 +880,25 @@
             confirmBtn.disabled = (data.validRows === 0);
         }
 
+        // Email outreach column and counters, only when the file or the campaign is about email.
+        var showEmail = !!(data.isEmailCampaign || data.hasOutreachColumns);
+        document.getElementById('previewEmailHeader').style.display = showEmail ? '' : 'none';
+        document.getElementById('sumDraftsCard').style.display = data.isEmailCampaign ? 'block' : 'none';
+        document.getElementById('sumDrafts').textContent = data.draftsToCreate || 0;
+        document.getElementById('sumRecipientDupCard').style.display = (data.recipientDuplicateRows > 0) ? 'block' : 'none';
+        document.getElementById('sumRecipientDup').textContent = data.recipientDuplicateRows || 0;
+        var notice = document.getElementById('outreachNotice');
+        notice.style.display = data.outreachNotice ? 'block' : 'none';
+        notice.textContent = data.outreachNotice || '';
+
         var body = document.getElementById('previewBody');
         var html = '';
         (data.rows || []).forEach(function (r) {
+            var o = r.outreach;
+            var skipped = !!(o && o.isSkipped);
             var state = !r.isValid
                 ? '<span class="pill pill-sm pill-red">Invalid</span>'
+                : skipped ? '<span class="pill pill-sm pill-amber">Skipped</span>'
                 : (r.isDuplicate ? '<span class="pill pill-sm pill-blue">Update</span>' : '<span class="pill pill-sm pill-green">New</span>');
             var errNote = (!r.isValid && r.errors && r.errors.length)
                 ? '<div style="font-size:11px;color:#C24A4A;">' + r.errors.map(esc).join('; ') + '</div>' : '';
@@ -775,9 +909,29 @@
                 '<td style="font-weight:700;">' + r.total + '</td>' +
                 '<td><span class="pill pill-sm ' + priorityPill(r.priority) + '">' + esc(r.priority) + '</span></td>' +
                 '<td>' + state + '</td>' +
+                (showEmail ? '<td>' + renderOutreachCell(o) + '</td>' : '') +
                 '</tr>';
         });
         body.innerHTML = html;
+    }
+
+    // Pills summarise the email outcome of a row; the notes explain each one.
+    function renderOutreachCell(o) {
+        if (!o) return '<span style="color:#5e7385;">—</span>';
+        var pills = [];
+        if (o.willCreateDraft) pills.push('<span class="pill pill-sm pill-green">Draft</span>');
+        if (o.willCreateFollowUpDraft) pills.push('<span class="pill pill-sm pill-green">Follow-up</span>');
+        if (o.isRecipientDuplicate) pills.push('<span class="pill pill-sm pill-amber">Same recipient</span>');
+        if (o.isCompanyDuplicate) pills.push('<span class="pill pill-sm pill-amber">Same company</span>');
+        if (o.isSuppressed) pills.push('<span class="pill pill-sm pill-red">Suppressed</span>');
+        if (o.isFreeWebmail) pills.push('<span class="pill pill-sm pill-red">Webmail</span>');
+        if (o.isEmailInvalid) pills.push('<span class="pill pill-sm pill-red">Invalid email</span>');
+        if (o.hasForbiddenText) pills.push('<span class="pill pill-sm pill-red">Link in text</span>');
+        if (o.hasContentConflict) pills.push('<span class="pill pill-sm pill-blue">Text kept</span>');
+        if (o.addressKind) pills.push('<span class="pill pill-sm pill-grey">' + esc(o.addressKind) + '</span>');
+        var notes = (o.notes && o.notes.length)
+            ? '<div style="font-size:11px;color:#5e7385;margin-top:4px;">' + o.notes.map(esc).join('<br>') + '</div>' : '';
+        return '<div style="display:flex;gap:4px;flex-wrap:wrap;">' + (pills.join('') || '<span style="color:#5e7385;">—</span>') + '</div>' + notes;
     }
 
     window.resetImport = function () {
@@ -807,7 +961,9 @@
                 var d = result.data || {};
                 Swal.fire({
                     icon: 'success', title: 'Import complete',
-                    text: (d.createdCount || 0) + ' created, ' + (d.updatedCount || 0) + ' updated, ' + (d.skippedInvalidCount || 0) + ' skipped.',
+                    text: (d.createdCount || 0) + ' created, ' + (d.updatedCount || 0) + ' updated, ' + (d.skippedInvalidCount || 0) + ' skipped' +
+                        (d.skippedRecipientDuplicateCount ? ', ' + d.skippedRecipientDuplicateCount + ' already existing recipient(s) left out' : '') +
+                        ((d.draftsCreated || d.draftsUpdated) ? '. Email drafts: ' + (d.draftsCreated || 0) + ' created, ' + (d.draftsUpdated || 0) + ' updated' : '') + '.',
                     confirmButtonColor: '#0D5EA6'
                 }).then(function () { window.location.href = '/Prospecting/Prospects?campaignId=' + campaignId; });
             } else { err(result.message); }

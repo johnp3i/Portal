@@ -37,6 +37,12 @@ public static class PortalModules
     public const string Payroll = "payroll";
     public const string DigitalAssistants = "digital_assistants";
 
+    /// <summary>
+    /// Cold email outreach (Prospecting). Access also needs Sales access and an enabled
+    /// [outreach].[BusinessEnhancedModule] grant; the plan feature alone is not enough.
+    /// </summary>
+    public const string ColdOutreach = "cold_outreach";
+
     public static readonly string[] All =
     {
         Customer, Quotation, Invoice, Revenue, Purchase, Vat, Credit, CreditAccountLevel, Audit, Products,
@@ -44,7 +50,7 @@ public static class PortalModules
         Cashflow, Pnl, ExpenseInsights, Attachments, ClientPortal,
         ActivityTimeline, AuditLog, Api, Webhooks, MultiCurrency, SchedulePayments,
         RecurringExpenseValidation, PurchaseImport, ZReportImport, ExternalPlatformImport,
-        Sales, StripeConnect, Compliance, Payroll, DigitalAssistants
+        Sales, StripeConnect, Compliance, Payroll, DigitalAssistants, ColdOutreach
     };
 
     public static bool IsValid(string module) => module is not null && All.Contains(module);

@@ -43,8 +43,11 @@ public class AssistantsController : Controller
         {
             var businessId = _tenantService.CurrentBusinessId;
 
+            // Cold Outreach has its own gated card and controller (outreach spec task 11.3); it never
+            // uses the generic card, which would default it to enabled for every business.
             var assistants = await _dbContext.AssistantTypes
                 .AsNoTracking()
+                .Where(a => a.Key != PortalModules.ColdOutreach)
                 .OrderBy(a => a.Id)
                 .ToListAsync();
 
@@ -117,7 +120,7 @@ public class AssistantsController : Controller
 
             var assistant = await _dbContext.AssistantTypes
                 .AsNoTracking()
-                .FirstOrDefaultAsync(a => a.Key == request.AssistantKey);
+                .FirstOrDefaultAsync(a => a.Key == request.AssistantKey && a.Key != PortalModules.ColdOutreach);
             if (assistant == null)
                 return Json(new { success = false, message = "Assistant not found." });
 
@@ -163,7 +166,7 @@ public class AssistantsController : Controller
 
             var assistant = await _dbContext.AssistantTypes
                 .AsNoTracking()
-                .FirstOrDefaultAsync(a => a.Key == request.AssistantKey);
+                .FirstOrDefaultAsync(a => a.Key == request.AssistantKey && a.Key != PortalModules.ColdOutreach);
             if (assistant == null)
                 return Json(new { success = false, message = "Assistant not found." });
 

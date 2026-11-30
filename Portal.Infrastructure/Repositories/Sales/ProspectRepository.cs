@@ -1,9 +1,10 @@
-using System.Data;
+﻿using System.Data;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Portal.Infrastructure.Entities.Sales;
 using Portal.Infrastructure.Models;
+using Portal.Infrastructure.Services.Outreach;
 
 namespace Portal.Infrastructure.Repositories.Sales;
 
@@ -14,13 +15,13 @@ namespace Portal.Infrastructure.Repositories.Sales;
 public class ProspectRepository : GenericStoredProcedureRepository<Prospect>
 {
     // Full entity column list — FromSqlRaw materializes every mapped property.
-    private const string Columns =
+    public const string SelectColumns =
         "[Id], [BusinessId], [ProspectCampaignId], [Name], [Segment], [Location], [BusinessType], " +
         "[PublicContactRole], [Phone], [Email], [Website], [PublicEvidence], [WhyFit], " +
         "[ResearchSourceUrl], [RecommendedFirstContact], [IcpFitScore], [PainProbabilityScore], " +
         "[AccessibilityScore], [LearningValueScore], [Status], [AssignedToUserId], [NextAction], " +
         "[NextActionDate], [NextActionTime], [NextActionContactName], [NextActionPhone], [NextActionEmail], " +
-        "[ConvertedLeadRequestId], [ConvertedAtUtc], [ImportRowId], [CreatedAtUtc]";
+        "[ConvertedLeadRequestId], [ConvertedAtUtc], [ImportRowId], [CreatedAtUtc], [NormalizedEmail]";
 
     public ProspectRepository(DbContext context) : base(context) { }
 
@@ -34,13 +35,13 @@ public class ProspectRepository : GenericStoredProcedureRepository<Prospect>
                      [PublicContactRole], [Phone], [Email], [Website], [PublicEvidence], [WhyFit],
                      [ResearchSourceUrl], [RecommendedFirstContact], [IcpFitScore], [PainProbabilityScore],
                      [AccessibilityScore], [LearningValueScore], [Status], [AssignedToUserId], [NextAction],
-                     [NextActionDate], [ImportRowId], [CreatedAtUtc])
+                     [NextActionDate], [ImportRowId], [CreatedAtUtc], [NormalizedEmail])
                 VALUES
                     (@BusinessId, @ProspectCampaignId, @Name, @Segment, @Location, @BusinessType,
                      @PublicContactRole, @Phone, @Email, @Website, @PublicEvidence, @WhyFit,
                      @ResearchSourceUrl, @RecommendedFirstContact, @IcpFitScore, @PainProbabilityScore,
                      @AccessibilityScore, @LearningValueScore, @Status, @AssignedToUserId, @NextAction,
-                     @NextActionDate, @ImportRowId, @CreatedAtUtc);
+                     @NextActionDate, @ImportRowId, @CreatedAtUtc, @NormalizedEmail);
                 SELECT CAST(SCOPE_IDENTITY() AS INT);";
 
             var connection = _context.Database.GetDbConnection();
@@ -98,6 +99,7 @@ public class ProspectRepository : GenericStoredProcedureRepository<Prospect>
         command.Parameters.Add(new SqlParameter("@NextAction", e.NextAction ?? (object)DBNull.Value));
         command.Parameters.Add(new SqlParameter("@NextActionDate", e.NextActionDate.HasValue ? e.NextActionDate.Value.ToDateTime(TimeOnly.MinValue) : (object)DBNull.Value));
         command.Parameters.Add(new SqlParameter("@ImportRowId", e.ImportRowId ?? (object)DBNull.Value));
+        command.Parameters.Add(new SqlParameter("@NormalizedEmail", EmailAddressHelper.Normalize(e.Email) ?? (object)DBNull.Value));
     }
 
     public async Task UpdateAsync(Prospect entity)
@@ -107,7 +109,8 @@ public class ProspectRepository : GenericStoredProcedureRepository<Prospect>
             const string query = @"
                 UPDATE [sales].[Prospect]
                 SET [Name] = @Name, [Segment] = @Segment, [Location] = @Location, [BusinessType] = @BusinessType,
-                    [PublicContactRole] = @PublicContactRole, [Phone] = @Phone, [Email] = @Email, [Website] = @Website,
+                    [PublicContactRole] = @PublicContactRole, [Phone] = @Phone, [Email] = @Email,
+                    [NormalizedEmail] = @NormalizedEmail, [Website] = @Website,
                     [PublicEvidence] = @PublicEvidence, [WhyFit] = @WhyFit, [ResearchSourceUrl] = @ResearchSourceUrl,
                     [RecommendedFirstContact] = @RecommendedFirstContact, [IcpFitScore] = @IcpFitScore,
                     [PainProbabilityScore] = @PainProbabilityScore, [AccessibilityScore] = @AccessibilityScore,
@@ -127,6 +130,7 @@ public class ProspectRepository : GenericStoredProcedureRepository<Prospect>
                 new SqlParameter("@PublicContactRole", entity.PublicContactRole ?? (object)DBNull.Value),
                 new SqlParameter("@Phone", entity.Phone ?? (object)DBNull.Value),
                 new SqlParameter("@Email", entity.Email ?? (object)DBNull.Value),
+                new SqlParameter("@NormalizedEmail", EmailAddressHelper.Normalize(entity.Email) ?? (object)DBNull.Value),
                 new SqlParameter("@Website", entity.Website ?? (object)DBNull.Value),
                 new SqlParameter("@PublicEvidence", entity.PublicEvidence ?? (object)DBNull.Value),
                 new SqlParameter("@WhyFit", entity.WhyFit ?? (object)DBNull.Value),
@@ -208,7 +212,7 @@ public class ProspectRepository : GenericStoredProcedureRepository<Prospect>
             var windowEnd = today.AddDays(Math.Max(0, lookAheadDays));
 
             var query = $@"
-                SELECT {Columns}
+                SELECT {SelectColumns}
                 FROM [sales].[Prospect]
                 WHERE [BusinessId] = @BusinessId
                   AND [NextActionDate] IS NOT NULL
@@ -229,12 +233,123 @@ public class ProspectRepository : GenericStoredProcedureRepository<Prospect>
         }
     }
 
+    /// <summary>
+    /// Tenant-less read for the outreach dispatcher and opt-out page, which run without a tenant:
+    /// bypasses the global query filter and filters on the explicit businessId instead. Not tracked.
+    /// </summary>
+    public async Task<Prospect?> GetByIdUnfilteredAsync(int id, int businessId)
+    {
+        try
+        {
+            var query = $@"
+                SELECT {SelectColumns}
+                FROM [sales].[Prospect]
+                WHERE [Id] = @Id AND [BusinessId] = @BusinessId";
+
+            var results = await _context.Set<Prospect>()
+                .FromSqlRaw(query, new SqlParameter("@Id", id), new SqlParameter("@BusinessId", businessId))
+                .IgnoreQueryFilters()
+                .AsNoTracking()
+                .ToListAsync();
+            return results.FirstOrDefault();
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Prospects of the business (any campaign) with the same normalised email, for the outreach
+    /// recipient duplicate check (R7.8). Returns (ProspectId, ProspectCampaignId) pairs.
+    /// </summary>
+    public async Task<List<(int ProspectId, int ProspectCampaignId)>> FindByNormalizedEmailAsync(
+        int businessId, string normalizedEmail, int? excludeProspectId = null)
+    {
+        try
+        {
+            const string query = @"
+                SELECT [sales].[Prospect].[Id], [sales].[Prospect].[ProspectCampaignId]
+                FROM [sales].[Prospect]
+                WHERE [sales].[Prospect].[BusinessId] = @BusinessId
+                  AND [sales].[Prospect].[NormalizedEmail] = @NormalizedEmail
+                  AND (@ExcludeId IS NULL OR [sales].[Prospect].[Id] <> @ExcludeId)";
+
+            return await ReadPairsAsync(query,
+                new SqlParameter("@BusinessId", businessId),
+                new SqlParameter("@NormalizedEmail", normalizedEmail),
+                new SqlParameter("@ExcludeId", (object?)excludeProspectId ?? DBNull.Value));
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Prospects of the business whose normalised email has exactly <paramref name="normalizedDomain"/>
+    /// as domain but a different address, for the company duplicate flag (R7.9).
+    /// </summary>
+    public async Task<List<(int ProspectId, int ProspectCampaignId)>> FindByEmailDomainAsync(
+        int businessId, string normalizedDomain, string excludeNormalizedEmail)
+    {
+        try
+        {
+            const string query = @"
+                SELECT [sales].[Prospect].[Id], [sales].[Prospect].[ProspectCampaignId]
+                FROM [sales].[Prospect]
+                WHERE [sales].[Prospect].[BusinessId] = @BusinessId
+                  AND [sales].[Prospect].[NormalizedEmail] IS NOT NULL
+                  AND [sales].[Prospect].[NormalizedEmail] <> @ExcludeEmail
+                  AND SUBSTRING([sales].[Prospect].[NormalizedEmail],
+                                CHARINDEX(N'@', [sales].[Prospect].[NormalizedEmail]) + 1, 320) = @Domain";
+
+            return await ReadPairsAsync(query,
+                new SqlParameter("@BusinessId", businessId),
+                new SqlParameter("@Domain", normalizedDomain),
+                new SqlParameter("@ExcludeEmail", excludeNormalizedEmail));
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    private async Task<List<(int, int)>> ReadPairsAsync(string query, params SqlParameter[] parameters)
+    {
+        var results = new List<(int, int)>();
+        var connection = _context.Database.GetDbConnection();
+        try
+        {
+            if (connection.State != ConnectionState.Open)
+                await connection.OpenAsync();
+
+            using var command = connection.CreateCommand();
+            command.CommandText = query;
+            var transaction = _context.Database.CurrentTransaction;
+            if (transaction != null)
+                command.Transaction = transaction.GetDbTransaction();
+            foreach (var parameter in parameters)
+                command.Parameters.Add(parameter);
+
+            using var reader = await command.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+                results.Add((reader.GetInt32(0), reader.GetInt32(1)));
+            return results;
+        }
+        finally
+        {
+            if (connection.State == ConnectionState.Open && _context.Database.CurrentTransaction == null)
+                await connection.CloseAsync();
+        }
+    }
+
     public async Task<Prospect?> GetByIdAsync(int id, int businessId)
     {
         try
         {
             var query = $@"
-                SELECT {Columns}
+                SELECT {SelectColumns}
                 FROM [sales].[Prospect]
                 WHERE [Id] = @Id AND [BusinessId] = @BusinessId";
 
@@ -363,7 +478,7 @@ public class ProspectRepository : GenericStoredProcedureRepository<Prospect>
 
             var countQuery = $"SELECT COUNT(*) FROM [sales].[Prospect] WHERE {where}";
             var dataQuery = $@"
-                SELECT {Columns}
+                SELECT {SelectColumns}
                 FROM [sales].[Prospect]
                 WHERE {where}
                 ORDER BY {totalExpr} DESC, [Name] ASC
@@ -466,7 +581,8 @@ public class ProspectRepository : GenericStoredProcedureRepository<Prospect>
             ConvertedLeadRequestId = I("ConvertedLeadRequestId"),
             ConvertedAtUtc = DT("ConvertedAtUtc"),
             ImportRowId = S("ImportRowId"),
-            CreatedAtUtc = r.GetDateTime(r.GetOrdinal("CreatedAtUtc"))
+            CreatedAtUtc = r.GetDateTime(r.GetOrdinal("CreatedAtUtc")),
+            NormalizedEmail = S("NormalizedEmail")
         };
     }
 }

@@ -1,0 +1,1 @@
+DEV server=163.123.183.156 db=Portal: campaignCols=0/3 normalizedEmail=0/1 outreachTables=0/16

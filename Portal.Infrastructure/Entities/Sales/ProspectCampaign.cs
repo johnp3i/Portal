@@ -35,6 +35,35 @@ public class ProspectCampaign
 
     public DateTime CreatedAtUtc { get; set; }
 
+    // --- Cold email outreach (migration 236). Existing campaigns are Call campaigns. ---
+
+    public Outreach.OutreachChannel OutreachChannel { get; set; } = Outreach.OutreachChannel.Call;
+
+    /// <summary>FK to [outreach].[SenderAccount]. Required for Email campaigns.</summary>
+    public int? SenderAccountId { get; set; }
+
+    /// <summary>FK to [outreach].[OutreachProfile].</summary>
+    public int? OutreachProfileId { get; set; }
+
+    /// <summary>UK, US or FR. Separate from the free-text <see cref="Market"/>, which is untouched.</summary>
+    public string? MarketCode { get; set; }
+
+    public string? RegionLabel { get; set; }
+
+    /// <summary>Fixed at 1 in code and validation.</summary>
+    public byte MaxFollowUps { get; set; } = 1;
+
+    public bool IsDryRun { get; set; }
+
+    /// <summary>Campaign kill switch; does not change <see cref="Status"/>.</summary>
+    public bool IsOutreachPaused { get; set; }
+
+    public bool IsAutoApprove { get; set; }
+
+    public string? ActivatedByUserId { get; set; }
+
+    public DateTime? ActivatedAtUtc { get; set; }
+
     // Navigation properties
     public Business Business { get; set; } = null!;
 

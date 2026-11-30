@@ -188,6 +188,25 @@ public class PortalDbContext : DbContext
     public DbSet<ActivitySelfEvaluation> ActivitySelfEvaluations { get; set; } = null!;
     public DbSet<UserPracticeFocus> UserPracticeFocuses { get; set; } = null!;
 
+    // Outreach schema (cold email outreach pilot). No tenant query filters: the dispatcher runs
+    // without a tenant, so every repository method filters on an explicit businessId.
+    public DbSet<Entities.Outreach.BusinessEnhancedModule> OutreachBusinessEnhancedModules { get; set; } = null!;
+    public DbSet<Entities.Outreach.SenderAccount> OutreachSenderAccounts { get; set; } = null!;
+    public DbSet<Entities.Outreach.OutreachProfile> OutreachProfiles { get; set; } = null!;
+    public DbSet<Entities.Outreach.CompliancePolicy> OutreachCompliancePolicies { get; set; } = null!;
+    public DbSet<Entities.Outreach.DeliveryFailureRule> OutreachDeliveryFailureRules { get; set; } = null!;
+    public DbSet<Entities.Outreach.CampaignLimit> OutreachCampaignLimits { get; set; } = null!;
+    public DbSet<Entities.Outreach.CampaignTestMailbox> OutreachCampaignTestMailboxes { get; set; } = null!;
+    public DbSet<Entities.Outreach.ReadinessItem> OutreachReadinessItems { get; set; } = null!;
+    public DbSet<Entities.Outreach.ProspectEligibility> OutreachProspectEligibilities { get; set; } = null!;
+    public DbSet<Entities.Outreach.OutreachMessage> OutreachMessages { get; set; } = null!;
+    public DbSet<Entities.Outreach.SendAttempt> OutreachSendAttempts { get; set; } = null!;
+    public DbSet<Entities.Outreach.SenderDailyQuota> OutreachSenderDailyQuotas { get; set; } = null!;
+    public DbSet<Entities.Outreach.CampaignDailyQuota> OutreachCampaignDailyQuotas { get; set; } = null!;
+    public DbSet<Entities.Outreach.OutcomeRecord> OutreachOutcomeRecords { get; set; } = null!;
+    public DbSet<Entities.Outreach.Suppression> OutreachSuppressions { get; set; } = null!;
+    public DbSet<Entities.Outreach.AuditEntry> OutreachAuditEntries { get; set; } = null!;
+
     // Insight schema
     public DbSet<FeatureInterest> FeatureInterests { get; set; } = null!;
 
@@ -338,6 +357,9 @@ public class PortalDbContext : DbContext
         ConfigureProspectActivity(modelBuilder);
         ConfigureActivitySelfEvaluation(modelBuilder);
         ConfigureUserPracticeFocus(modelBuilder);
+
+        // Outreach (cold email outreach pilot)
+        ConfigureOutreach(modelBuilder);
 
         // Insight
         ConfigureFeatureInterest(modelBuilder);
@@ -3863,6 +3885,16 @@ public class PortalDbContext : DbContext
             entity.Property(e => e.Status).IsRequired().HasDefaultValue((byte)1);
             entity.Property(e => e.CreatedAtUtc).IsRequired().HasDefaultValueSql("GETUTCDATE()");
 
+            // Cold email outreach (migration 236). FKs to [outreach] exist in the database only.
+            entity.Property(e => e.OutreachChannel).IsRequired().HasDefaultValue(Entities.Outreach.OutreachChannel.Call);
+            entity.Property(e => e.MarketCode).HasMaxLength(2).IsFixedLength().IsUnicode(false);
+            entity.Property(e => e.RegionLabel).HasMaxLength(100);
+            entity.Property(e => e.MaxFollowUps).IsRequired().HasDefaultValue((byte)1);
+            entity.Property(e => e.IsDryRun).IsRequired().HasDefaultValue(false);
+            entity.Property(e => e.IsOutreachPaused).IsRequired().HasDefaultValue(false);
+            entity.Property(e => e.IsAutoApprove).IsRequired().HasDefaultValue(false);
+            entity.Property(e => e.ActivatedByUserId).HasMaxLength(450);
+
             entity.HasOne(e => e.Business)
                 .WithMany()
                 .HasForeignKey(e => e.BusinessId)
@@ -3901,6 +3933,7 @@ public class PortalDbContext : DbContext
             entity.Property(e => e.NextActionPhone).HasMaxLength(30);
             entity.Property(e => e.NextActionEmail).HasMaxLength(320);
             entity.Property(e => e.ImportRowId).HasMaxLength(40);
+            entity.Property(e => e.NormalizedEmail).HasMaxLength(320);
             entity.Property(e => e.Status).IsRequired().HasDefaultValue((byte)1);
             entity.Property(e => e.CreatedAtUtc).IsRequired().HasDefaultValueSql("GETUTCDATE()");
 
@@ -3976,6 +4009,265 @@ public class PortalDbContext : DbContext
                 .OnDelete(DeleteBehavior.ClientSetNull);
 
             entity.HasIndex(e => new { e.ProspectId, e.OccurredAtUtc }).HasDatabaseName("IX_ProspectActivity_Prospect");
+        });
+    }
+
+    /// <summary>
+    /// [outreach] schema (migration 235). Mapped for raw-SQL materialisation through
+    /// GenericStoredProcedureRepository; no navigations (the foreign keys live in the database) and
+    /// no tenant query filters (workers run without a tenant). Enums are byte-based and map to TINYINT.
+    /// </summary>
+    private static void ConfigureOutreach(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<Entities.Outreach.BusinessEnhancedModule>(entity =>
+        {
+            entity.ToTable("BusinessEnhancedModule", "outreach");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.ModuleKey).IsRequired().HasMaxLength(50);
+            entity.Property(e => e.IsEnabled).IsRequired().HasDefaultValue(false);
+            entity.Property(e => e.IsPlatformSmtpAllowed).IsRequired().HasDefaultValue(false);
+            entity.Property(e => e.GrantedByUserId).HasMaxLength(450);
+            entity.Property(e => e.TermsAcceptedByUserId).HasMaxLength(450);
+            entity.Property(e => e.CreatedAtUtc).IsRequired().HasDefaultValueSql("GETUTCDATE()");
+            entity.HasIndex(e => new { e.BusinessId, e.ModuleKey }).IsUnique()
+                .HasDatabaseName("UQ_BusinessEnhancedModule_Business_Module");
+        });
+
+        modelBuilder.Entity<Entities.Outreach.SenderAccount>(entity =>
+        {
+            entity.ToTable("SenderAccount", "outreach");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Host).IsRequired().HasMaxLength(255);
+            entity.Property(e => e.Username).IsRequired().HasMaxLength(255);
+            entity.Property(e => e.FromAddress).IsRequired().HasMaxLength(254);
+            entity.Property(e => e.DisplayName).IsRequired().HasMaxLength(100);
+            entity.Property(e => e.ReplyToAddress).HasMaxLength(254);
+            entity.Property(e => e.SendWindowStartLocal).HasColumnType("time(0)");
+            entity.Property(e => e.SendWindowEndLocal).HasColumnType("time(0)");
+            entity.Property(e => e.TimeZoneId).IsRequired().HasMaxLength(64);
+            entity.Property(e => e.Status).IsRequired().HasDefaultValue(Entities.Outreach.SenderAccountStatus.PendingApproval);
+            entity.Property(e => e.PauseReason).HasMaxLength(500);
+            entity.Property(e => e.StatusDetail).HasMaxLength(500);
+            entity.Property(e => e.ConsecutiveFailureCount).IsRequired().HasDefaultValue(0);
+            entity.Property(e => e.LastTestResult).HasMaxLength(500);
+            entity.Property(e => e.ApprovedByUserId).HasMaxLength(450);
+            entity.Property(e => e.Signature).HasMaxLength(500);
+            entity.Property(e => e.LeaseOwner).HasMaxLength(100);
+            entity.Property(e => e.CreatedAtUtc).IsRequired().HasDefaultValueSql("GETUTCDATE()");
+            entity.HasIndex(e => new { e.BusinessId, e.Status }).HasDatabaseName("IX_SenderAccount_Business_Status");
+        });
+
+        modelBuilder.Entity<Entities.Outreach.OutreachProfile>(entity =>
+        {
+            entity.ToTable("OutreachProfile", "outreach");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.ProfileName).IsRequired().HasMaxLength(100);
+            entity.Property(e => e.PlatformName).IsRequired().HasMaxLength(100);
+            entity.Property(e => e.LegalEntityName).IsRequired().HasMaxLength(200);
+            entity.Property(e => e.RegistrationJurisdiction).HasMaxLength(100);
+            entity.Property(e => e.RegisteredOfficeAddress).HasMaxLength(500);
+            entity.Property(e => e.PrivacyNoticeUrl).HasMaxLength(2048);
+            entity.Property(e => e.ContactEmail).HasMaxLength(254);
+            entity.Property(e => e.ProductUrl).HasMaxLength(2048);
+            entity.Property(e => e.OptOutWording).IsRequired().HasMaxLength(2000);
+            entity.Property(e => e.OptOutBaseUrl).HasMaxLength(2048);
+            entity.Property(e => e.CreatedAtUtc).IsRequired().HasDefaultValueSql("GETUTCDATE()");
+            entity.HasIndex(e => new { e.BusinessId, e.ProfileName }).IsUnique()
+                .HasDatabaseName("UQ_OutreachProfile_Business_ProfileName");
+        });
+
+        modelBuilder.Entity<Entities.Outreach.CompliancePolicy>(entity =>
+        {
+            entity.ToTable("CompliancePolicy", "outreach");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.MarketCode).IsRequired().HasMaxLength(2).IsFixedLength().IsUnicode(false);
+            entity.Property(e => e.Status).IsRequired().HasDefaultValue(Entities.Outreach.CompliancePolicyStatus.Draft);
+            entity.Property(e => e.ApprovedByUserId).HasMaxLength(450);
+            entity.Property(e => e.DocumentRefs).HasMaxLength(1000);
+            entity.Property(e => e.Note).HasMaxLength(1000);
+            entity.Property(e => e.CreatedAtUtc).IsRequired().HasDefaultValueSql("GETUTCDATE()");
+            entity.HasIndex(e => new { e.BusinessId, e.MarketCode, e.VersionNumber }).IsUnique()
+                .HasDatabaseName("UQ_CompliancePolicy_Business_Market_Version");
+            entity.HasIndex(e => new { e.BusinessId, e.MarketCode }).IsUnique()
+                .HasFilter("[Status] = 2")
+                .HasDatabaseName("UX_CompliancePolicy_Business_Market_Approved");
+        });
+
+        modelBuilder.Entity<Entities.Outreach.DeliveryFailureRule>(entity =>
+        {
+            entity.ToTable("DeliveryFailureRule", "outreach");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.ReasonName).IsRequired().HasMaxLength(100);
+            entity.Property(e => e.EnhancedStatusCode).HasMaxLength(10).IsUnicode(false);
+            entity.Property(e => e.ResponseTextPattern).HasMaxLength(200);
+            entity.Property(e => e.RetryCount).IsRequired().HasDefaultValue(0);
+            entity.Property(e => e.InitialBackoffSeconds).IsRequired().HasDefaultValue(0);
+            entity.Property(e => e.Action).IsRequired().HasDefaultValue(Entities.Outreach.DeliveryFailureAction.None);
+            entity.Property(e => e.IsHardBounce).IsRequired().HasDefaultValue(false);
+            entity.Property(e => e.Priority).IsRequired().HasDefaultValue(0);
+            entity.Property(e => e.IsActive).IsRequired().HasDefaultValue(true);
+            entity.Property(e => e.UpdatedByUserId).HasMaxLength(450);
+            entity.Property(e => e.CreatedAtUtc).IsRequired().HasDefaultValueSql("GETUTCDATE()");
+        });
+
+        modelBuilder.Entity<Entities.Outreach.CampaignLimit>(entity =>
+        {
+            entity.ToTable("CampaignLimit", "outreach");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.UpdatedByUserId).HasMaxLength(450);
+            entity.Property(e => e.CreatedAtUtc).IsRequired().HasDefaultValueSql("GETUTCDATE()");
+            entity.HasIndex(e => e.ProspectCampaignId).IsUnique().HasDatabaseName("UQ_CampaignLimit_ProspectCampaign");
+        });
+
+        modelBuilder.Entity<Entities.Outreach.CampaignTestMailbox>(entity =>
+        {
+            entity.ToTable("CampaignTestMailbox", "outreach");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.EmailAddress).IsRequired().HasMaxLength(254);
+            entity.Property(e => e.CreatedByUserId).HasMaxLength(450);
+            entity.Property(e => e.CreatedAtUtc).IsRequired().HasDefaultValueSql("GETUTCDATE()");
+            entity.HasIndex(e => new { e.ProspectCampaignId, e.EmailAddress }).IsUnique()
+                .HasDatabaseName("UQ_CampaignTestMailbox_Campaign_Address");
+        });
+
+        modelBuilder.Entity<Entities.Outreach.ReadinessItem>(entity =>
+        {
+            entity.ToTable("ReadinessItem", "outreach");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.IsCompleted).IsRequired().HasDefaultValue(false);
+            entity.Property(e => e.CompletedByUserId).HasMaxLength(450);
+            entity.Property(e => e.Note).HasMaxLength(1000);
+            entity.Property(e => e.ClearedByUserId).HasMaxLength(450);
+            entity.Property(e => e.ClearReason).HasMaxLength(500);
+            entity.Property(e => e.CreatedAtUtc).IsRequired().HasDefaultValueSql("GETUTCDATE()");
+            entity.HasIndex(e => new { e.ScopeType, e.SenderAccountId, e.ProspectCampaignId, e.ItemKey }).IsUnique()
+                .HasDatabaseName("UX_ReadinessItem_Scope_Item");
+        });
+
+        modelBuilder.Entity<Entities.Outreach.ProspectEligibility>(entity =>
+        {
+            entity.ToTable("ProspectEligibility", "outreach");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.CorporateLegalStatus).HasMaxLength(100);
+            entity.Property(e => e.EligibilityEvidenceUrl).HasMaxLength(2048);
+            entity.Property(e => e.IsEmailVerified).IsRequired().HasDefaultValue(false);
+            entity.Property(e => e.VerifiedByUserId).HasMaxLength(450);
+            entity.Property(e => e.VerifiedPageUrl).HasMaxLength(2048);
+            entity.Property(e => e.IsRetentionHold).IsRequired().HasDefaultValue(false);
+            entity.Property(e => e.DomainOverrideReason).HasMaxLength(500);
+            entity.Property(e => e.DomainOverrideByUserId).HasMaxLength(450);
+            entity.Property(e => e.CreatedAtUtc).IsRequired().HasDefaultValueSql("GETUTCDATE()");
+            entity.HasIndex(e => e.ProspectId).IsUnique().HasDatabaseName("UQ_ProspectEligibility_Prospect");
+        });
+
+        modelBuilder.Entity<Entities.Outreach.OutreachMessage>(entity =>
+        {
+            entity.ToTable("OutreachMessage", "outreach");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.IsDryRun).IsRequired().HasDefaultValue(false);
+            entity.Property(e => e.RecipientAddress).IsRequired().HasMaxLength(320);
+            entity.Property(e => e.Subject).IsRequired().HasMaxLength(200);
+            entity.Property(e => e.Body).IsRequired();
+            entity.Property(e => e.IsManuallyEdited).IsRequired().HasDefaultValue(false);
+            entity.Property(e => e.ApprovedContentHash).HasMaxLength(64).IsUnicode(false);
+            entity.Property(e => e.ApprovedByUserId).HasMaxLength(450);
+            entity.Property(e => e.FailedConditions).HasMaxLength(1000);
+            entity.Property(e => e.Status).IsRequired().HasDefaultValue(Entities.Outreach.OutreachMessageStatus.Draft);
+            entity.Property(e => e.StatusReason).HasMaxLength(1000);
+            entity.Property(e => e.AttemptCount).IsRequired().HasDefaultValue(0);
+            entity.Property(e => e.MessageIdHeader).HasMaxLength(255);
+            entity.Property(e => e.SmtpResponseText).HasMaxLength(500);
+            entity.Property(e => e.HasQuotaReserved).IsRequired().HasDefaultValue(false);
+            entity.Property(e => e.OptOutToken).IsRequired().HasMaxLength(64).IsUnicode(false);
+            entity.Property(e => e.FollowUpReviewedByUserId).HasMaxLength(450);
+            entity.Property(e => e.ResolvedByUserId).HasMaxLength(450);
+            entity.Property(e => e.CreatedAtUtc).IsRequired().HasDefaultValueSql("GETUTCDATE()");
+            entity.Property(e => e.RowVersion).IsRowVersion();
+
+            entity.HasIndex(e => new { e.BusinessId, e.ProspectCampaignId, e.ProspectId, e.MessageSequence }).IsUnique()
+                .HasFilter("[IsDryRun] = 0")
+                .HasDatabaseName("UX_OutreachMessage_DispatchKey");
+            entity.HasIndex(e => e.OptOutToken).IsUnique().HasDatabaseName("UQ_OutreachMessage_OptOutToken");
+            entity.HasIndex(e => new { e.SenderAccountId, e.Status, e.NextAttemptAtUtc })
+                .HasDatabaseName("IX_OutreachMessage_Sender_Status_NextAttempt");
+            entity.HasIndex(e => new { e.BusinessId, e.RecipientAddress }).HasDatabaseName("IX_OutreachMessage_Business_Recipient");
+            entity.HasIndex(e => e.ProspectId).HasDatabaseName("IX_OutreachMessage_Prospect");
+            entity.HasIndex(e => new { e.ProspectCampaignId, e.Status, e.MessageSequence })
+                .HasDatabaseName("IX_OutreachMessage_Campaign_Status");
+        });
+
+        modelBuilder.Entity<Entities.Outreach.SendAttempt>(entity =>
+        {
+            entity.ToTable("SendAttempt", "outreach");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.EnhancedStatusCode).HasMaxLength(10).IsUnicode(false);
+            entity.Property(e => e.ResponseText).HasMaxLength(500);
+            entity.Property(e => e.IsUnclassified).IsRequired().HasDefaultValue(false);
+            entity.Property(e => e.CreatedAtUtc).IsRequired().HasDefaultValueSql("GETUTCDATE()");
+            entity.HasIndex(e => new { e.OutreachMessageId, e.AttemptNumber }).IsUnique()
+                .HasDatabaseName("UQ_SendAttempt_Message_Attempt");
+        });
+
+        modelBuilder.Entity<Entities.Outreach.SenderDailyQuota>(entity =>
+        {
+            entity.ToTable("SenderDailyQuota", "outreach");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.UsedCount).IsRequired().HasDefaultValue(0);
+            entity.Property(e => e.CreatedAtUtc).IsRequired().HasDefaultValueSql("GETUTCDATE()");
+            entity.HasIndex(e => new { e.SenderAccountId, e.LocalDate }).IsUnique()
+                .HasDatabaseName("UQ_SenderDailyQuota_Sender_Date");
+        });
+
+        modelBuilder.Entity<Entities.Outreach.CampaignDailyQuota>(entity =>
+        {
+            entity.ToTable("CampaignDailyQuota", "outreach");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.UsedCount).IsRequired().HasDefaultValue(0);
+            entity.Property(e => e.CreatedAtUtc).IsRequired().HasDefaultValueSql("GETUTCDATE()");
+            entity.HasIndex(e => new { e.ProspectCampaignId, e.LocalDate }).IsUnique()
+                .HasDatabaseName("UQ_CampaignDailyQuota_Campaign_Date");
+        });
+
+        modelBuilder.Entity<Entities.Outreach.OutcomeRecord>(entity =>
+        {
+            entity.ToTable("OutcomeRecord", "outreach");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Note).HasMaxLength(2000);
+            entity.Property(e => e.RecordedByUserId).HasMaxLength(450);
+            entity.Property(e => e.RecordedAtUtc).IsRequired().HasDefaultValueSql("GETUTCDATE()");
+            entity.Property(e => e.IsAutoRecorded).IsRequired().HasDefaultValue(false);
+            entity.Property(e => e.ReviewStatus).IsRequired().HasDefaultValue(Entities.Outreach.OutcomeReviewStatus.NotRequired);
+            entity.Property(e => e.ReviewedByUserId).HasMaxLength(450);
+            entity.Property(e => e.ReviewReason).HasMaxLength(500);
+            entity.Property(e => e.CreatedAtUtc).IsRequired().HasDefaultValueSql("GETUTCDATE()");
+            entity.HasIndex(e => new { e.BusinessId, e.ProspectCampaignId }).HasDatabaseName("IX_OutcomeRecord_Business_Campaign");
+            entity.HasIndex(e => e.ProspectId).HasDatabaseName("IX_OutcomeRecord_Prospect");
+            entity.HasIndex(e => new { e.BusinessId, e.ReviewStatus }).HasDatabaseName("IX_OutcomeRecord_Business_ReviewStatus");
+        });
+
+        modelBuilder.Entity<Entities.Outreach.Suppression>(entity =>
+        {
+            entity.ToTable("Suppression", "outreach");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.KeyValue).IsRequired().HasMaxLength(320);
+            entity.Property(e => e.Reason).HasMaxLength(500);
+            entity.Property(e => e.CreatedByUserId).HasMaxLength(450);
+            entity.Property(e => e.CreatedAtUtc).IsRequired().HasDefaultValueSql("GETUTCDATE()");
+            entity.HasIndex(e => new { e.BusinessId, e.KeyType, e.KeyValue }).IsUnique()
+                .HasDatabaseName("UQ_Suppression_Business_Key");
+        });
+
+        modelBuilder.Entity<Entities.Outreach.AuditEntry>(entity =>
+        {
+            entity.ToTable("AuditEntry", "outreach");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.EntityType).IsRequired().HasMaxLength(50);
+            entity.Property(e => e.ActionType).IsRequired().HasMaxLength(50);
+            entity.Property(e => e.ActedByUserId).HasMaxLength(450);
+            entity.Property(e => e.ContentHash).HasMaxLength(64).IsUnicode(false);
+            entity.Property(e => e.Detail).HasMaxLength(2000);
+            entity.Property(e => e.CreatedAtUtc).IsRequired().HasDefaultValueSql("GETUTCDATE()");
+            entity.HasIndex(e => new { e.BusinessId, e.EntityType, e.EntityId }).HasDatabaseName("IX_AuditEntry_Business_Entity");
         });
     }
 

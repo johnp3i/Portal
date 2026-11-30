@@ -1,4 +1,4 @@
-using System.Data;
+﻿using System.Data;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -13,9 +13,13 @@ public class ProspectCampaignRepository : GenericStoredProcedureRepository<Prosp
 {
     // Full entity column list — FromSqlRaw materializes every mapped property, so all SELECTs
     // that map to ProspectCampaign must project this exact set.
-    private const string Columns =
+    public const string SelectColumns =
         "[Id], [BusinessId], [Name], [SalesProductId], [Description], [Market], " +
-        "[StartDate], [EndDate], [WeeklyCallTarget], [OwnerUserId], [Status], [Notes], [CreatedAtUtc]";
+        "[StartDate], [EndDate], [WeeklyCallTarget], [OwnerUserId], [Status], [Notes], [CreatedAtUtc], " +
+        // Cold email outreach columns (migration 236). Insert and the generic update leave them to
+        // their defaults / current values; the outreach services write them through their own methods.
+        "[OutreachChannel], [SenderAccountId], [OutreachProfileId], [MarketCode], [RegionLabel], " +
+        "[MaxFollowUps], [IsDryRun], [IsOutreachPaused], [IsAutoApprove], [ActivatedByUserId], [ActivatedAtUtc]";
 
     public ProspectCampaignRepository(DbContext context) : base(context) { }
 
@@ -116,13 +120,154 @@ public class ProspectCampaignRepository : GenericStoredProcedureRepository<Prosp
         try
         {
             var query = $@"
-                SELECT {Columns}
+                SELECT {SelectColumns}
                 FROM [sales].[ProspectCampaign]
                 WHERE [Id] = @Id AND [BusinessId] = @BusinessId";
 
             return await ExecuteSingleRecordStoredProcedure(query,
                 new SqlParameter("@Id", id),
                 new SqlParameter("@BusinessId", businessId));
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Tenant-less read for the outreach dispatcher, which runs without a tenant: bypasses the
+    /// global query filter and filters on the explicit businessId instead. Not tracked.
+    /// </summary>
+    public async Task<ProspectCampaign?> GetByIdUnfilteredAsync(int id, int businessId)
+    {
+        try
+        {
+            var query = $@"
+                SELECT {SelectColumns}
+                FROM [sales].[ProspectCampaign]
+                WHERE [Id] = @Id AND [BusinessId] = @BusinessId";
+
+            var results = await _context.Set<ProspectCampaign>()
+                .FromSqlRaw(query, new SqlParameter("@Id", id), new SqlParameter("@BusinessId", businessId))
+                .IgnoreQueryFilters()
+                .AsNoTracking()
+                .ToListAsync();
+            return results.FirstOrDefault();
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    // ------------------------------------------------------------------ cold email outreach writes
+    // The generic InsertAsync/UpdateAsync never touch the outreach columns; these methods are the
+    // only writers, each scoped by the explicit businessId.
+
+    /// <summary>
+    /// Saves the email settings of a campaign. Activation is cleared whenever the channel, sender,
+    /// profile or market changes, so the campaign must be activated again under the new settings.
+    /// </summary>
+    public async Task<bool> UpdateOutreachSettingsAsync(int id, int businessId, byte outreachChannel, int? senderAccountId,
+        int? outreachProfileId, string? marketCode, string? regionLabel)
+    {
+        try
+        {
+            const string query = @"
+                UPDATE [sales].[ProspectCampaign]
+                SET [ActivatedByUserId] = CASE WHEN [OutreachChannel] <> @Channel
+                                                 OR ISNULL([SenderAccountId], 0) <> ISNULL(@SenderAccountId, 0)
+                                                 OR ISNULL([OutreachProfileId], 0) <> ISNULL(@OutreachProfileId, 0)
+                                                 OR ISNULL([MarketCode], '') <> ISNULL(@MarketCode, '')
+                                               THEN NULL ELSE [ActivatedByUserId] END,
+                    [ActivatedAtUtc] = CASE WHEN [OutreachChannel] <> @Channel
+                                              OR ISNULL([SenderAccountId], 0) <> ISNULL(@SenderAccountId, 0)
+                                              OR ISNULL([OutreachProfileId], 0) <> ISNULL(@OutreachProfileId, 0)
+                                              OR ISNULL([MarketCode], '') <> ISNULL(@MarketCode, '')
+                                            THEN NULL ELSE [ActivatedAtUtc] END,
+                    [OutreachChannel] = @Channel,
+                    [SenderAccountId] = @SenderAccountId,
+                    [OutreachProfileId] = @OutreachProfileId,
+                    [MarketCode] = @MarketCode,
+                    [RegionLabel] = @RegionLabel
+                WHERE [Id] = @Id AND [BusinessId] = @BusinessId";
+
+            var rows = await _context.Database.ExecuteSqlRawAsync(query,
+                new SqlParameter("@Id", id),
+                new SqlParameter("@BusinessId", businessId),
+                new SqlParameter("@Channel", outreachChannel),
+                new SqlParameter("@SenderAccountId", (object?)senderAccountId ?? DBNull.Value),
+                new SqlParameter("@OutreachProfileId", (object?)outreachProfileId ?? DBNull.Value),
+                new SqlParameter("@MarketCode", (object?)marketCode ?? DBNull.Value),
+                new SqlParameter("@RegionLabel", (object?)regionLabel ?? DBNull.Value));
+            return rows == 1;
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    /// <summary>Records email activation (R5.16) or clears it (null user).</summary>
+    public async Task<bool> SetActivationAsync(int id, int businessId, string? activatedByUserId)
+    {
+        try
+        {
+            const string query = @"
+                UPDATE [sales].[ProspectCampaign]
+                SET [ActivatedByUserId] = @UserId,
+                    [ActivatedAtUtc] = CASE WHEN @UserId IS NULL THEN NULL ELSE GETUTCDATE() END
+                WHERE [Id] = @Id AND [BusinessId] = @BusinessId";
+
+            var rows = await _context.Database.ExecuteSqlRawAsync(query,
+                new SqlParameter("@Id", id),
+                new SqlParameter("@BusinessId", businessId),
+                new SqlParameter("@UserId", (object?)activatedByUserId ?? DBNull.Value));
+            return rows == 1;
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    /// <summary>Sets the dry-run flag; returns false when it already had that value.</summary>
+    public async Task<bool> SetDryRunAsync(int id, int businessId, bool isDryRun)
+    {
+        try
+        {
+            const string query = @"
+                UPDATE [sales].[ProspectCampaign]
+                SET [IsDryRun] = @IsDryRun
+                WHERE [Id] = @Id AND [BusinessId] = @BusinessId AND [IsDryRun] <> @IsDryRun";
+
+            var rows = await _context.Database.ExecuteSqlRawAsync(query,
+                new SqlParameter("@Id", id),
+                new SqlParameter("@BusinessId", businessId),
+                new SqlParameter("@IsDryRun", isDryRun));
+            return rows == 1;
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    /// <summary>Sets the campaign kill switch; returns false when it already had that value.</summary>
+    public async Task<bool> SetOutreachPausedAsync(int id, int businessId, bool isPaused)
+    {
+        try
+        {
+            const string query = @"
+                UPDATE [sales].[ProspectCampaign]
+                SET [IsOutreachPaused] = @IsPaused
+                WHERE [Id] = @Id AND [BusinessId] = @BusinessId AND [IsOutreachPaused] <> @IsPaused";
+
+            var rows = await _context.Database.ExecuteSqlRawAsync(query,
+                new SqlParameter("@Id", id),
+                new SqlParameter("@BusinessId", businessId),
+                new SqlParameter("@IsPaused", isPaused));
+            return rows == 1;
         }
         catch (Exception ex)
         {
@@ -139,7 +284,7 @@ public class ProspectCampaignRepository : GenericStoredProcedureRepository<Prosp
             // inside a subquery/derived table (unless TOP/OFFSET is present). Order in LINQ on
             // the composed IQueryable instead, so the sort lands on the outer query.
             var query = $@"
-                SELECT {Columns}
+                SELECT {SelectColumns}
                 FROM [sales].[ProspectCampaign]
                 WHERE [BusinessId] = @BusinessId";
 

@@ -112,13 +112,21 @@
         <div style="flex:1;min-width:120px;text-align:center;background:rgba(194,74,74,.06);border-radius:12px;padding:14px;">
             <div style="font-family:Manrope,Inter,sans-serif;font-weight:800;font-size:24px;color:#C24A4A;" id="sumInvalid">0</div><div style="font-size:12px;color:#5e7385;">Invalid (skipped)</div>
         </div>
+        <div id="sumDraftsCard" style="display:none;flex:1;min-width:120px;text-align:center;background:rgba(87,184,232,.10);border-radius:12px;padding:14px;">
+            <div style="font-family:Manrope,Inter,sans-serif;font-weight:800;font-size:24px;color:#0D5EA6;" id="sumDrafts">0</div><div style="font-size:12px;color:#5e7385;">Email drafts</div>
+        </div>
+        <div id="sumRecipientDupCard" style="display:none;flex:1;min-width:120px;text-align:center;background:rgba(200,145,46,.10);border-radius:12px;padding:14px;">
+            <div style="font-family:Manrope,Inter,sans-serif;font-weight:800;font-size:24px;color:#9A6B15;" id="sumRecipientDup">0</div><div style="font-size:12px;color:#5e7385;">Same recipient (skipped)</div>
+        </div>
     </div>
+
+    <div id="outreachNotice" style="display:none;margin-bottom:16px;font-size:13px;color:#7a5a12;background:rgba(200,145,46,.08);border:1px solid rgba(200,145,46,.25);border-radius:10px;padding:12px 14px;"></div>
 
     <div id="fileErrors" style="display:none;margin-bottom:16px;font-size:13px;color:#C24A4A;background:rgba(194,74,74,.06);border:1px solid rgba(194,74,74,.18);border-radius:10px;padding:12px 14px;"></div>
 
     <table class="data-table">
         <thead>
-            <tr><th>Row</th><th>Prospect</th><th>Segment</th><th>Score</th><th>Priority</th><th>State</th></tr>
+            <tr><th>Row</th><th>Prospect</th><th>Segment</th><th>Score</th><th>Priority</th><th>State</th><th id="previewEmailHeader" style="display:none;">Email</th></tr>
         </thead>
         <tbody id="previewBody"></tbody>
     </table>
@@ -131,19 +139,54 @@
 
 <!-- Ask AI for prospects modal -->
 <div id="aiModal" class="modal-overlay" style="display:none;">
-    <div class="modal-content" style="max-width:640px;">
+    <div class="modal-content" style="max-width:760px;max-height:92vh;overflow:auto;">
         <h3 style="margin-bottom:6px;">✨ Ask AI for prospects</h3>
         <p style="font-size:13px;color:#5a6a7a;margin-bottom:18px;">
             Tell us about your target. We'll generate a ready-to-copy prompt that teaches an AI assistant
             (ChatGPT, Claude, etc.) the exact format. Paste its table into the downloaded template, then import.
         </p>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
-            <div class="field"><label>Your industry / product</label><input type="text" id="aiIndustry" oninput="generateAiPrompt()" placeholder="e.g. Event & conference management software" /></div>
-            <div class="field"><label>Target market / region</label><input type="text" id="aiRegion" oninput="generateAiPrompt()" placeholder="e.g. Cyprus" /></div>
+            <div class="field">
+                <label for="aiChannel">Campaign channel</label>
+                <select id="aiChannel" onchange="onAiChannelChanged()">
+                    <option value="email">Email outreach</option>
+                    <option value="call">Cold calls</option>
+                </select>
+            </div>
+            <div class="field">
+                <label for="aiMarket">Market (required)</label>
+                <select id="aiMarket" onchange="generateAiPrompt()">
+                    <option value="">Select a market</option>
+                    <option value="UK">United Kingdom</option>
+                    <option value="US">United States</option>
+                    <option value="FR">France</option>
+                    <option value="OTHER">Other (cold calls only)</option>
+                </select>
+            </div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+            <div class="field"><label for="aiIndustry">Your industry / product</label><input type="text" id="aiIndustry" oninput="generateAiPrompt()" placeholder="e.g. Event & conference management software" /></div>
+            <div class="field"><label for="aiRegion">Region within the market (optional)</label><input type="text" id="aiRegion" oninput="generateAiPrompt()" placeholder="e.g. South East England" /></div>
         </div>
         <div style="display:grid;grid-template-columns:2fr 1fr;gap:12px;">
             <div class="field"><label>Short description of who you want</label><input type="text" id="aiDesc" oninput="generateAiPrompt()" placeholder="e.g. venues and agencies that coordinate speakers and sponsors" /></div>
-            <div class="field"><label>How many</label><input type="number" id="aiCount" min="1" max="200" value="30" oninput="generateAiPrompt()" /></div>
+            <div class="field"><label for="aiCount">How many</label><input type="number" id="aiCount" min="1" max="200" value="30" oninput="generateAiPrompt()" /></div>
+        </div>
+        <div style="font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#73889a;margin:6px 0 8px;">Research fields</div>
+        <div id="aiFields" style="display:flex;flex-wrap:wrap;gap:8px 18px;font-size:13px;margin-bottom:6px;">
+            <label><input type="checkbox" data-ai-field="email" checked onchange="generateAiPrompt()" /> Public business email</label>
+            <label><input type="checkbox" data-ai-field="website" checked onchange="generateAiPrompt()" /> Official website</label>
+            <label><input type="checkbox" data-ai-field="contact" checked onchange="generateAiPrompt()" /> Public contact / role</label>
+            <label><input type="checkbox" data-ai-field="phone" checked onchange="generateAiPrompt()" /> Phone</label>
+            <label><input type="checkbox" data-ai-field="evidence" checked onchange="generateAiPrompt()" /> Public evidence</label>
+            <label><input type="checkbox" data-ai-field="source" checked onchange="generateAiPrompt()" /> Research source</label>
+            <label><input type="checkbox" data-ai-field="legal" checked onchange="generateAiPrompt()" /> Corporate legal status</label>
+        </div>
+        <div id="aiFieldsHint" style="font-size:12px;color:#73889a;margin-bottom:12px;"></div>
+        <div style="font-size:12px;color:#7a5410;background:rgba(200,145,46,.08);border:1px solid rgba(200,145,46,.25);border-radius:10px;padding:10px 12px;margin-bottom:12px;">
+            Do not paste prospects' personal data (names, email addresses) into external AI tools. The AI researches public
+            information and writes the final email text for each prospect. The Portal adds your signature, the product link
+            and the legal footer, so the AI must not write them.
         </div>
         <div style="font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#73889a;margin:6px 0 8px;">Generated prompt</div>
         <pre id="aiPromptOut" style="background:#0B1B28;color:#D7E3EE;border-radius:12px;padding:16px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;line-height:1.6;white-space:pre-wrap;max-height:280px;overflow:auto;margin:0;"></pre>
@@ -155,5 +198,5 @@
 </div>
 
 @section Scripts {
-    <script src="~/js/sales/prospecting.js?v=17"></script>
+    <script src="~/js/sales/prospecting.js?v=19"></script>
 }
