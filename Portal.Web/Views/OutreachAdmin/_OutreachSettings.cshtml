@@ -1,0 +1,102 @@
+@using Portal.Infrastructure.Services.Outreach
+@model OutreachSettingsPage
+@{
+    var names = ViewData["OutreachSettingsNames"] as Dictionary<string, string> ?? new Dictionary<string, string>();
+    string Name(string? userId) => string.IsNullOrEmpty(userId) ? "Unknown user" : names.TryGetValue(userId, out var name) ? name : "Unknown user";
+    string Utc(DateTime? value) => value.HasValue ? value.Value.ToString("d MMM yyyy HH:mm") + " UTC" : "—";
+    var pause = Model.Pause;
+    var numbers = Model.Rows.Where(row => row.Definition.Bound != OutreachSettingBound.List).ToList();
+    var lists = Model.Rows.Where(row => row.Definition.Bound == OutreachSettingBound.List).ToList();
+}
+
+<!-- Live settings and platform pause (R36, task 14.5) -->
+<section class="glass card-pad" style="margin-top:24px;" id="oxSettings">
+    <div class="ox-section-label">Platform settings <span class="ox-muted" style="text-transform:none;letter-spacing:0;font-weight:600;">(used from the next dispatcher cycle, no restart; every change is recorded with your name and the time)</span></div>
+
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px;">
+        <div>
+            @if (pause.IsPaused)
+            {
+                <span class="pill pill-sm pill-red">All outreach sending paused</span>
+                <div class="ox-small ox-muted" style="margin-top:6px;">By @Name(pause.PausedByUserId) on @Utc(pause.PausedAtUtc). Reason: @pause.PausedReason</div>
+            }
+            else
+            {
+                <span class="pill pill-sm pill-green">Sending allowed</span>
+                @if (pause.ResumedAtUtc.HasValue)
+                {
+                    <div class="ox-small ox-muted" style="margin-top:6px;">Last resumed by @Name(pause.ResumedByUserId) on @Utc(pause.ResumedAtUtc). Reason: @pause.ResumedReason</div>
+                }
+            }
+        </div>
+        @if (pause.IsPaused)
+        {
+            <button type="button" class="btn btn-primary btn-sm" style="white-space:nowrap;" onclick="oxAdmin.resumeSending()">Resume outreach sending</button>
+        }
+        else
+        {
+            <button type="button" class="btn btn-danger btn-sm" style="white-space:nowrap;" onclick="oxAdmin.pauseSending()">Pause all outreach sending</button>
+        }
+    </div>
+
+    @if (!Model.IsDispatcherEnabled)
+    {
+        <div class="ox-note warn" style="margin-top:0;margin-bottom:16px;">The dispatcher is switched off in the configuration file (OutreachOptions:EnableDispatcher), so nothing is sent, whatever is set here. Neither these settings nor resuming can start sending.</div>
+    }
+
+    @if (Model.Problems.Count > 0)
+    {
+        <div class="ox-note bad" style="margin-top:0;margin-bottom:16px;">
+            <b>Stored values ignored.</b> The configuration value is used for each of these, and an alert was raised. Saving the form stores valid values again.
+            <ul style="margin:6px 0 0 18px;padding:0;">
+                @foreach (var problem in Model.Problems)
+                {
+                    <li>@problem</li>
+                }
+            </ul>
+        </div>
+    }
+
+    <div class="ox-grid3 ox-form">
+        @foreach (var row in numbers)
+        {
+            var id = "oxSet_" + row.Definition.Property;
+            var min = row.Definition.Bound == OutreachSettingBound.LowerIsConfig ? row.ConfigValue : row.Definition.AbsoluteMin.ToString();
+            var max = row.Definition.Bound == OutreachSettingBound.UpperIsConfig ? row.ConfigValue : row.Definition.AbsoluteMax.ToString();
+            <div class="field">
+                <label for="@id">@row.Definition.Label</label>
+                <input type="number" id="@id" data-setting-key="@row.Definition.Key" value="@row.Value" min="@min" max="@max" step="1" inputmode="numeric" aria-describedby="@(id)_hint" />
+                <div class="ox-hint" id="@(id)_hint">@row.Bounds. @row.Definition.Help</div>
+            </div>
+        }
+    </div>
+
+    <div class="ox-grid3 ox-form" style="margin-top:22px;">
+        @foreach (var row in lists)
+        {
+            var id = "oxSet_" + row.Definition.Property;
+            <div class="field">
+                <label for="@id">@row.Definition.Label</label>
+                <textarea id="@id" data-setting-key="@row.Definition.Key" rows="7" spellcheck="false" aria-describedby="@(id)_hint">@row.Value</textarea>
+                <div class="ox-hint" id="@(id)_hint">@row.Definition.Help @(row.IsStored ? "" : "Built-in list in use.")</div>
+            </div>
+        }
+    </div>
+
+    <div class="ox-actions">
+        <button type="button" class="btn btn-primary" onclick="oxAdmin.saveSettings()">Save settings</button>
+    </div>
+
+    <div class="ox-section-label" style="margin-top:24px;">Kept in the configuration file <span class="ox-muted" style="text-transform:none;letter-spacing:0;font-weight:600;">(read-only here; a change needs a configuration change and a restart)</span></div>
+    <div class="ox-grid2" style="column-gap:32px;row-gap:0;">
+        @foreach (var setting in Model.ReadOnly)
+        {
+            <div class="ox-kv"><span>@setting.Name</span><b>@setting.Value</b></div>
+        }
+    </div>
+
+    <div class="ox-note">
+        Values here can only tighten or relax inside the limits of the configuration file: the daily cap, active senders, SMTP attempts, failure threshold, follow-up delay and retention periods cannot go above it, and the minimum spacing cannot go below it. One invalid field rejects the whole save and nothing changes.
+        Pausing stops every business from the next dispatcher cycle. Nothing is cancelled and an email already handed to the mail server is not recalled.
+    </div>
+</section>

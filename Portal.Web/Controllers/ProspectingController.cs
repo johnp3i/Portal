@@ -25,7 +25,23 @@ public class ProspectingController : Controller
     private readonly IActivityTypeLookupService _activityTypeLookup;
     private readonly IProspectImportService _importService;
     private readonly ISalesProductService _productService;
+    private readonly Portal.Infrastructure.Services.Outreach.IOutreachGateService _outreachGate;
     private readonly ILogger<ProspectingController> _logger;
+
+    /// <summary>True when the business may use cold email outreach; hides the outreach links otherwise (R1.6).</summary>
+    private async Task<bool> IsOutreachEntitledAsync()
+    {
+        try
+        {
+            var claim = User.FindFirstValue("BusinessId");
+            return int.TryParse(claim, out var businessId) && await _outreachGate.IsEntitledAsync(businessId);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Outreach entitlement could not be checked; outreach links are hidden.");
+            return false;
+        }
+    }
 
     public ProspectingController(
         IProspectCampaignService campaignService,
@@ -35,8 +51,10 @@ public class ProspectingController : Controller
         IActivityTypeLookupService activityTypeLookup,
         IProspectImportService importService,
         ISalesProductService productService,
+        Portal.Infrastructure.Services.Outreach.IOutreachGateService outreachGate,
         ILogger<ProspectingController> logger)
     {
+        _outreachGate = outreachGate;
         _campaignService = campaignService;
         _prospectService = prospectService;
         _activityLogService = activityLogService;
@@ -127,6 +145,7 @@ public class ProspectingController : Controller
     {
         var campaigns = await _campaignService.GetCampaignsAsync();
         ViewBag.Products = await _productService.GetActiveProductsAsync();
+        ViewBag.IsOutreachEntitled = await IsOutreachEntitledAsync();
         return View(campaigns);
     }
 

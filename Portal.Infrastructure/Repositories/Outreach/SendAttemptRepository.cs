@@ -12,10 +12,10 @@ public class SendAttemptRepository : OutreachRepositoryBase<SendAttempt>
 {
     public const string SelectColumnsQualified = @"
         [outreach].[SendAttempt].[Id], [outreach].[SendAttempt].[OutreachMessageId], [outreach].[SendAttempt].[AttemptNumber],
-        [outreach].[SendAttempt].[AttemptedAtUtc], [outreach].[SendAttempt].[Step], [outreach].[SendAttempt].[SmtpReplyCode],
+        [outreach].[SendAttempt].[AttemptedAtUtc], [outreach].[SendAttempt].[SendStepTypeId], [outreach].[SendAttempt].[SmtpReplyCode],
         [outreach].[SendAttempt].[EnhancedStatusCode], [outreach].[SendAttempt].[ResponseText],
         [outreach].[SendAttempt].[DeliveryFailureRuleId], [outreach].[SendAttempt].[IsUnclassified],
-        [outreach].[SendAttempt].[Decision], [outreach].[SendAttempt].[CreatedAtUtc]";
+        [outreach].[SendAttempt].[SendDecisionTypeId], [outreach].[SendAttempt].[CreatedAtUtc]";
 
     public SendAttemptRepository(DbContext context) : base(context) { }
 
@@ -25,8 +25,8 @@ public class SendAttemptRepository : OutreachRepositoryBase<SendAttempt>
         {
             const string query = @"
                 INSERT INTO [outreach].[SendAttempt]
-                    ([OutreachMessageId], [AttemptNumber], [AttemptedAtUtc], [Step], [SmtpReplyCode], [EnhancedStatusCode],
-                     [ResponseText], [DeliveryFailureRuleId], [IsUnclassified], [Decision])
+                    ([OutreachMessageId], [AttemptNumber], [AttemptedAtUtc], [SendStepTypeId], [SmtpReplyCode], [EnhancedStatusCode],
+                     [ResponseText], [DeliveryFailureRuleId], [IsUnclassified], [SendDecisionTypeId])
                 VALUES
                     (@MessageId, @AttemptNumber, @AttemptedAt, @Step, @ReplyCode, @EnhancedCode,
                      @ResponseText, @RuleId, @IsUnclassified, @Decision);

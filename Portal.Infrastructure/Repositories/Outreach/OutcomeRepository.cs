@@ -10,8 +10,8 @@ namespace Portal.Infrastructure.Repositories.Outreach;
 public class OutcomeRepository : OutreachRepositoryBase<OutcomeRecord>
 {
     public const string SelectColumns = @"
-        [Id], [BusinessId], [ProspectId], [ProspectCampaignId], [OutreachMessageId], [OutcomeType], [DeliveryFailureRuleId],
-        [Note], [RecordedByUserId], [RecordedAtUtc], [IsAutoRecorded], [ReviewStatus], [ReviewedByUserId], [ReviewedAtUtc],
+        [Id], [BusinessId], [ProspectId], [ProspectCampaignId], [OutreachMessageId], [OutcomeTypeId], [DeliveryFailureRuleId],
+        [Note], [RecordedByUserId], [RecordedAtUtc], [IsAutoRecorded], [OutcomeReviewStatusTypeId], [ReviewedByUserId], [ReviewedAtUtc],
         [ReviewReason], [InboundMessageId], [LastReminderAtUtc], [CreatedAtUtc]";
 
     public OutcomeRepository(DbContext context) : base(context) { }
@@ -22,8 +22,8 @@ public class OutcomeRepository : OutreachRepositoryBase<OutcomeRecord>
         {
             const string query = @"
                 INSERT INTO [outreach].[OutcomeRecord]
-                    ([BusinessId], [ProspectId], [ProspectCampaignId], [OutreachMessageId], [OutcomeType], [DeliveryFailureRuleId],
-                     [Note], [RecordedByUserId], [RecordedAtUtc], [IsAutoRecorded], [ReviewStatus], [InboundMessageId])
+                    ([BusinessId], [ProspectId], [ProspectCampaignId], [OutreachMessageId], [OutcomeTypeId], [DeliveryFailureRuleId],
+                     [Note], [RecordedByUserId], [RecordedAtUtc], [IsAutoRecorded], [OutcomeReviewStatusTypeId], [InboundMessageId])
                 VALUES
                     (@BusinessId, @ProspectId, @CampaignId, @MessageId, @OutcomeType, @RuleId,
                      @Note, @RecordedByUserId, GETUTCDATE(), @IsAutoRecorded, @ReviewStatus, @InboundMessageId);
@@ -117,9 +117,9 @@ public class OutcomeRepository : OutreachRepositoryBase<OutcomeRecord>
         {
             const string query = @"
                 UPDATE [outreach].[OutcomeRecord]
-                SET [ReviewStatus] = @ReviewStatus, [ReviewedByUserId] = @UserId, [ReviewedAtUtc] = GETUTCDATE(),
+                SET [OutcomeReviewStatusTypeId] = @ReviewStatus, [ReviewedByUserId] = @UserId, [ReviewedAtUtc] = GETUTCDATE(),
                     [ReviewReason] = @Reason
-                WHERE [Id] = @Id AND [BusinessId] = @BusinessId AND [ReviewStatus] = @Pending";
+                WHERE [Id] = @Id AND [BusinessId] = @BusinessId AND [OutcomeReviewStatusTypeId] = @Pending";
 
             var rows = await ExecuteAsync(query,
                 new SqlParameter("@Id", id),

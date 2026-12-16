@@ -174,6 +174,32 @@ public class ProspectRepository : GenericStoredProcedureRepository<Prospect>
         }
     }
 
+    /// <summary>
+    /// Moves the prospect from <paramref name="fromStatus"/> to <paramref name="toStatus"/> only when
+    /// it is still in <paramref name="fromStatus"/> (outreach: Ready to Contacting, R12.4, R12.5).
+    /// Returns true when the status changed.
+    /// </summary>
+    public async Task<bool> TryAdvanceStatusAsync(int id, int businessId, byte fromStatus, byte toStatus)
+    {
+        try
+        {
+            const string query = @"
+                UPDATE [sales].[Prospect] SET [Status] = @ToStatus
+                WHERE [Id] = @Id AND [BusinessId] = @BusinessId AND [Status] = @FromStatus";
+
+            var rows = await _context.Database.ExecuteSqlRawAsync(query,
+                new SqlParameter("@Id", id),
+                new SqlParameter("@BusinessId", businessId),
+                new SqlParameter("@FromStatus", fromStatus),
+                new SqlParameter("@ToStatus", toStatus));
+            return rows == 1;
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
     /// <summary>Marks a prospect converted (Status=5), records the created lead and the timestamp.</summary>
     public async Task SetConvertedAsync(int id, int businessId, int leadRequestId)
     {

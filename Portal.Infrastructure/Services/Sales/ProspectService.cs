@@ -19,6 +19,7 @@ public class ProspectService : IProspectService
     private readonly ILeadRequestService _leadRequestService;
     private readonly IActivityTypeLookupService _activityTypeLookup;
     private readonly ICurrentTenantService _tenantService;
+    private readonly Portal.Infrastructure.Repositories.Outreach.OutreachMessageRepository _outreachMessageRepository;
 
     // Cold Call lead source — already seeded, reused for all prospect conversions.
     private const int ColdCallLeadSourceTypeId = 4;
@@ -35,6 +36,7 @@ public class ProspectService : IProspectService
     };
 
     private const byte StatusConverted = 5;
+    private const byte StatusDisqualified = 6;
 
     public ProspectService(
         ProspectRepository prospectRepository,
@@ -43,8 +45,10 @@ public class ProspectService : IProspectService
         IContactService contactService,
         ILeadRequestService leadRequestService,
         IActivityTypeLookupService activityTypeLookup,
-        ICurrentTenantService tenantService)
+        ICurrentTenantService tenantService,
+        Portal.Infrastructure.Repositories.Outreach.OutreachMessageRepository outreachMessageRepository)
     {
+        _outreachMessageRepository = outreachMessageRepository;
         _prospectRepository = prospectRepository;
         _campaignRepository = campaignRepository;
         _activityRepository = activityRepository;
@@ -176,7 +180,12 @@ public class ProspectService : IProspectService
                 return ServiceResult.Fail("Use Convert to Lead to mark a prospect as converted.");
 
             await _prospectRepository.UpdateStatusAsync(prospectId, businessId, status);
-            return ServiceResult.Ok();
+            var cancelled = await CancelOutreachIfClosedAsync(prospectId, businessId, status);
+            var result = ServiceResult.Ok();
+            result.Message = cancelled > 0
+                ? $"Status updated. {cancelled} unsent email(s) of this prospect were cancelled."
+                : "Status updated.";
+            return result;
         }
         catch (Exception ex)
         {
@@ -400,6 +409,7 @@ public class ProspectService : IProspectService
                 && request.NewStatus.Value != prospect.Status)
             {
                 await _prospectRepository.UpdateStatusAsync(request.ProspectId, businessId, request.NewStatus.Value);
+                await CancelOutreachIfClosedAsync(request.ProspectId, businessId, request.NewStatus.Value);
             }
 
             // Mirror the follow-up onto the prospect so the working list "Next Action" stays current,
@@ -538,6 +548,7 @@ public class ProspectService : IProspectService
 
             // 3) Mark the prospect converted and keep the back-reference for scoring measurement.
             await _prospectRepository.SetConvertedAsync(request.ProspectId, businessId, leadRequestId);
+            await CancelOutreachIfClosedAsync(request.ProspectId, businessId, StatusConverted);
 
             // 4) Record the conversion on the prospect's own timeline (survives conversion).
             await _activityRepository.InsertAsync(new ProspectActivity
@@ -556,6 +567,21 @@ public class ProspectService : IProspectService
         {
             throw;
         }
+    }
+
+    /// <summary>
+    /// A converted or disqualified prospect is never contacted (outreach R12.10): its unsent emails
+    /// are cancelled straight away, so the prospect page and the queue show it at once. A message
+    /// already in Sending is left alone; the dispatcher re-check blocks anything that slips through.
+    /// Returns the number of emails cancelled.
+    /// </summary>
+    private async Task<int> CancelOutreachIfClosedAsync(int prospectId, int businessId, byte status)
+    {
+        if (status is not (StatusConverted or StatusDisqualified))
+            return 0;
+
+        return await _outreachMessageRepository.CancelUnsentForProspectAsync(businessId, prospectId,
+            status == StatusConverted ? "Prospect converted" : "Prospect excluded (disqualified)");
     }
 
     /// <summary>Sentiment must be null or 1 (Positive), 2 (Neutral), 3 (Negative).</summary>

@@ -1,0 +1,208 @@
+@using Portal.Infrastructure.Entities.Outreach
+@using Portal.Web.Models.Outreach
+@model SuppressionListViewModel
+@{
+    ViewData["Title"] = "Suppression list";
+    var result = Model.Result;
+    var filter = Model.Filter;
+    var summary = result.Summary;
+    var culture = System.Globalization.CultureInfo.InvariantCulture;
+
+    string PageUrl(int page)
+    {
+        var query = new List<string>();
+        void Add(string key, string? value) { if (!string.IsNullOrEmpty(value)) query.Add(key + "=" + Uri.EscapeDataString(value)); }
+        Add("source", Model.Source);
+        Add("keyType", Model.KeyType);
+        Add("campaignId", filter.CampaignId?.ToString(culture));
+        Add("from", filter.FromDate?.ToString("yyyy-MM-dd", culture));
+        Add("to", filter.ToDate?.ToString("yyyy-MM-dd", culture));
+        Add("search", filter.Search);
+        Add("page", page.ToString(culture));
+        return "/Outreach/Suppressions?" + string.Join("&", query);
+    }
+
+    string? AddedBy(string? userId) => string.IsNullOrEmpty(userId) ? null : Model.UserNames.TryGetValue(userId, out var name) ? name : "Unknown user";
+
+    var first = result.TotalCount == 0 ? 0 : (result.Page - 1) * result.PageSize + 1;
+    var last = Math.Min(result.Page * result.PageSize, result.TotalCount);
+    var sources = new (string Value, string Label)[]
+    {
+        ("", "All sources"), ("optouts", "Opt-outs (page and reply)"), ("optoutpage", "Opt-out page"), ("reply", "Opt-out by reply"),
+        ("hardbounce", "Hard bounce"), ("objection", "Objection"), ("manual", "Manual")
+    };
+}
+
+@section Head {
+    <link rel="stylesheet" href="~/css/outreach.css?v=2" />
+}
+
+@Html.AntiForgeryToken()
+
+<div class="topbar">
+    <div>
+        <div class="eyebrow"><span class="dot"></span> Prospecting · Email outreach</div>
+        <h1 class="topbar-heading">Suppression list</h1>
+        <p class="topbar-subtitle">Every address and company domain that is never emailed again by this business, in any campaign: opt-outs from the page or by reply, hard bounces, objections and manual entries. Open the prospect to read its history.</p>
+    </div>
+    <div style="display:flex;gap:8px;flex-shrink:0;">
+        <a class="btn btn-secondary" style="white-space:nowrap;" href="/Prospecting/Campaigns">&larr; Back to Campaigns</a>
+        <a class="btn btn-secondary" style="white-space:nowrap;" href="/Outreach/EmailLog">Email log</a>
+    </div>
+</div>
+
+<!-- Summary (the whole business, not the filter) -->
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:18px;margin-bottom:22px;">
+    <div class="glass" style="padding:20px 22px;border-radius:16px;">
+        <div style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.8px;color:#8a9bac;">Opt-outs</div>
+        <div style="font-family:'Manrope',sans-serif;font-size:30px;font-weight:800;color:#C8912E;letter-spacing:-1px;margin-top:4px;">@(summary.OptOutsPage + summary.OptOutsReply)</div>
+        <div style="font-size:13px;color:#5a6b7c;">@summary.OptOutsPage from the page, @summary.OptOutsReply by reply</div>
+    </div>
+    <div class="glass" style="padding:20px 22px;border-radius:16px;">
+        <div style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.8px;color:#8a9bac;">Hard bounces</div>
+        <div style="font-family:'Manrope',sans-serif;font-size:30px;font-weight:800;color:@(summary.HardBounces > 0 ? "#C24A4A" : "#5a6b7c");letter-spacing:-1px;margin-top:4px;">@summary.HardBounces</div>
+        <div style="font-size:13px;color:#5a6b7c;">address does not exist</div>
+    </div>
+    <div class="glass" style="padding:20px 22px;border-radius:16px;">
+        <div style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.8px;color:#8a9bac;">Company domains</div>
+        <div style="font-family:'Manrope',sans-serif;font-size:30px;font-weight:800;color:#0D5EA6;letter-spacing:-1px;margin-top:4px;">@summary.Domains</div>
+        <div style="font-size:13px;color:#5a6b7c;">nobody at the company is emailed</div>
+    </div>
+    <div class="glass" style="padding:20px 22px;border-radius:16px;">
+        <div style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.8px;color:#8a9bac;">Last 30 days</div>
+        <div style="font-family:'Manrope',sans-serif;font-size:30px;font-weight:800;color:#5a6b7c;letter-spacing:-1px;margin-top:4px;">@summary.LastThirtyDays</div>
+        <div style="font-size:13px;color:#5a6b7c;">new entries of any source</div>
+    </div>
+</div>
+
+<!-- Filters -->
+<section class="glass card-pad" style="margin-bottom:22px;">
+    <form method="get" action="/Outreach/Suppressions" style="display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap;">
+        <div class="field" style="min-width:180px;">
+            <label for="supSource">Source</label>
+            <select id="supSource" name="source">
+                @foreach (var option in sources)
+                {
+                    <option value="@option.Value" selected="@(Model.Source == option.Value)">@option.Label</option>
+                }
+            </select>
+        </div>
+        <div class="field" style="min-width:180px;">
+            <label for="supType">Type</label>
+            <select id="supType" name="keyType">
+                <option value="" selected="@(Model.KeyType == "")">Address and domain</option>
+                <option value="address" selected="@(Model.KeyType == "address")">Address</option>
+                <option value="domain" selected="@(Model.KeyType == "domain")">Domain</option>
+            </select>
+        </div>
+        <div class="field" style="min-width:180px;">
+            <label for="supCampaign">Campaign</label>
+            <select id="supCampaign" name="campaignId">
+                <option value="">All campaigns</option>
+                @foreach (var option in result.Campaigns)
+                {
+                    <option value="@option.Id" selected="@(filter.CampaignId == option.Id)">@option.Name</option>
+                }
+            </select>
+        </div>
+        <div class="field" style="min-width:180px;">
+            <label for="supFrom">Added from (UTC)</label>
+            <input id="supFrom" type="date" name="from" value="@filter.FromDate?.ToString("yyyy-MM-dd", culture)" />
+        </div>
+        <div class="field" style="min-width:180px;">
+            <label for="supTo">Added to (UTC)</label>
+            <input id="supTo" type="date" name="to" value="@filter.ToDate?.ToString("yyyy-MM-dd", culture)" />
+        </div>
+        <div class="field" style="min-width:180px;">
+            <label for="supSearch">Address or domain</label>
+            <input id="supSearch" name="search" maxlength="100" value="@filter.Search" placeholder="Search" />
+        </div>
+        <div style="padding-bottom:2px;">
+            <button type="submit" class="btn btn-primary">Filter</button>
+            <a href="/Outreach/Suppressions" class="btn btn-secondary">Clear</a>
+        </div>
+    </form>
+</section>
+
+<!-- List -->
+<section class="glass card-pad">
+    @if (result.Rows.Count == 0)
+    {
+        <div class="empty-state"><p>No suppression entries match these filters.</p></div>
+    }
+    else
+    {
+        <div class="ox-table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr><th>Date (UTC)</th><th>Address or domain</th><th>Type</th><th>Source</th><th>Reason</th><th>Prospect</th><th>Campaign</th><th style="text-align:right;">Emails cancelled</th><th></th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in result.Rows)
+                    {
+                        var addedBy = AddedBy(row.CreatedByUserId);
+                        var prospectNote = string.Join(" · ", new[]
+                        {
+                            SuppressionListViewModel.ProspectStatusLabel(row.ProspectStatus),
+                            row.OtherProspects > 0 ? "+" + row.OtherProspects + (row.OtherProspects == 1 ? " colleague" : " colleagues") : ""
+                        }.Where(part => part.Length > 0));
+                        <tr data-suppression-id="@row.Id" data-key="@row.KeyValue">
+                            <td style="white-space:nowrap;">@row.CreatedAtUtc.ToString("d MMM yyyy HH:mm", culture)</td>
+                            <td><b>@row.KeyValue</b></td>
+                            <td><span class="pill pill-sm @(row.KeyType == SuppressionKeyType.Domain ? "pill-cyan" : "pill-grey")">@(row.KeyType == SuppressionKeyType.Domain ? "DOMAIN" : "ADDRESS")</span></td>
+                            <td style="white-space:nowrap;"><span class="pill pill-sm @SuppressionListViewModel.SourcePill(row.Source)">@SuppressionListViewModel.SourceLabel(row.Source)</span></td>
+                            <td class="ox-small" style="max-width:280px;">
+                                @(string.IsNullOrWhiteSpace(row.Reason) ? "—" : row.Reason)
+                                @if (addedBy != null)
+                                {
+                                    <div class="ox-muted">Recorded by @addedBy</div>
+                                }
+                            </td>
+                            <td>
+                                @if (row.ProspectId.HasValue)
+                                {
+                                    <a href="/Prospecting/ProspectDetail/@row.ProspectId" style="color:#0D5EA6;font-weight:700;">@row.ProspectName</a>
+                                    @if (prospectNote.Length > 0)
+                                    {
+                                        <div class="ox-small ox-muted">@prospectNote</div>
+                                    }
+                                }
+                                else
+                                {
+                                    <span class="ox-small ox-muted">No prospect found</span>
+                                }
+                            </td>
+                            <td class="ox-small">@(row.CampaignName ?? "—")</td>
+                            <td style="text-align:right;">@row.CancelledEmails</td>
+                            <td style="text-align:right;">
+                                @if (Model.IsSuperAdmin)
+                                {
+                                    <button type="button" class="btn btn-danger btn-sm" onclick="oxRemoveSuppression(this)">Remove</button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:18px;flex-wrap:wrap;gap:12px;">
+        <div style="font-size:14px;color:#5a6a7a;">@(result.TotalCount == 0 ? "Showing 0 of 0" : $"Showing {first}-{last} of {result.TotalCount}")</div>
+        <div style="display:flex;gap:6px;">
+            @if (result.Page > 1)
+            {
+                <a class="btn btn-secondary" style="padding:6px 12px;border-radius:8px;font-size:13px;font-weight:700;" href="@PageUrl(result.Page - 1)">Previous</a>
+            }
+            @if (result.Page < result.TotalPages)
+            {
+                <a class="btn btn-secondary" style="padding:6px 12px;border-radius:8px;font-size:13px;font-weight:700;" href="@PageUrl(result.Page + 1)">Next</a>
+            }
+        </div>
+    </div>
+    <div class="ox-note">An address entry blocks that address; a domain entry blocks exactly that domain, never its subdomains. Each entry blocks every campaign of the business, and the dispatcher checks it again just before sending. The prospect and campaign come from the newest email to that address or domain; "No prospect found" means it was added by hand. Only a Super Admin can remove an entry, with a reason that is recorded. Removing it never restores cancelled emails.</div>
+</section>
+
+@section Scripts {
+    <script src="~/js/outreach/outreach-suppressions.js?v=1"></script>
+}

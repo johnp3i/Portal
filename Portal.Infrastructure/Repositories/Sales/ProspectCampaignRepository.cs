@@ -18,7 +18,7 @@ public class ProspectCampaignRepository : GenericStoredProcedureRepository<Prosp
         "[StartDate], [EndDate], [WeeklyCallTarget], [OwnerUserId], [Status], [Notes], [CreatedAtUtc], " +
         // Cold email outreach columns (migration 236). Insert and the generic update leave them to
         // their defaults / current values; the outreach services write them through their own methods.
-        "[OutreachChannel], [SenderAccountId], [OutreachProfileId], [MarketCode], [RegionLabel], " +
+        "[OutreachChannelTypeId], [SenderAccountId], [OutreachProfileId], [MarketCode], [RegionLabel], " +
         "[MaxFollowUps], [IsDryRun], [IsOutreachPaused], [IsAutoApprove], [ActivatedByUserId], [ActivatedAtUtc]";
 
     public ProspectCampaignRepository(DbContext context) : base(context) { }
@@ -175,17 +175,17 @@ public class ProspectCampaignRepository : GenericStoredProcedureRepository<Prosp
         {
             const string query = @"
                 UPDATE [sales].[ProspectCampaign]
-                SET [ActivatedByUserId] = CASE WHEN [OutreachChannel] <> @Channel
+                SET [ActivatedByUserId] = CASE WHEN [OutreachChannelTypeId] <> @Channel
                                                  OR ISNULL([SenderAccountId], 0) <> ISNULL(@SenderAccountId, 0)
                                                  OR ISNULL([OutreachProfileId], 0) <> ISNULL(@OutreachProfileId, 0)
                                                  OR ISNULL([MarketCode], '') <> ISNULL(@MarketCode, '')
                                                THEN NULL ELSE [ActivatedByUserId] END,
-                    [ActivatedAtUtc] = CASE WHEN [OutreachChannel] <> @Channel
+                    [ActivatedAtUtc] = CASE WHEN [OutreachChannelTypeId] <> @Channel
                                               OR ISNULL([SenderAccountId], 0) <> ISNULL(@SenderAccountId, 0)
                                               OR ISNULL([OutreachProfileId], 0) <> ISNULL(@OutreachProfileId, 0)
                                               OR ISNULL([MarketCode], '') <> ISNULL(@MarketCode, '')
                                             THEN NULL ELSE [ActivatedAtUtc] END,
-                    [OutreachChannel] = @Channel,
+                    [OutreachChannelTypeId] = @Channel,
                     [SenderAccountId] = @SenderAccountId,
                     [OutreachProfileId] = @OutreachProfileId,
                     [MarketCode] = @MarketCode,
@@ -223,6 +223,27 @@ public class ProspectCampaignRepository : GenericStoredProcedureRepository<Prosp
                 new SqlParameter("@Id", id),
                 new SqlParameter("@BusinessId", businessId),
                 new SqlParameter("@UserId", (object?)activatedByUserId ?? DBNull.Value));
+            return rows == 1;
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    /// <summary>Sets the weekly target (planning only; it never raises a daily limit, R14.13).</summary>
+    public async Task<bool> SetWeeklyTargetAsync(int id, int businessId, int weeklyTarget)
+    {
+        try
+        {
+            const string query = @"
+                UPDATE [sales].[ProspectCampaign] SET [WeeklyCallTarget] = @WeeklyTarget
+                WHERE [Id] = @Id AND [BusinessId] = @BusinessId";
+
+            var rows = await _context.Database.ExecuteSqlRawAsync(query,
+                new SqlParameter("@Id", id),
+                new SqlParameter("@BusinessId", businessId),
+                new SqlParameter("@WeeklyTarget", weeklyTarget));
             return rows == 1;
         }
         catch (Exception ex)
@@ -294,6 +315,36 @@ public class ProspectCampaignRepository : GenericStoredProcedureRepository<Prosp
                 .ThenByDescending(c => c.CreatedAtUtc)
                 .ToListAsync();
             return results;
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Tenant-less list for the outreach dispatcher: email campaigns of the business whose end date
+    /// lies between <paramref name="fromDate"/> and <paramref name="toDate"/> inclusive. Not tracked.
+    /// </summary>
+    public async Task<List<ProspectCampaign>> GetEmailCampaignsEndingBetweenAsync(int businessId, DateOnly fromDate, DateOnly toDate)
+    {
+        try
+        {
+            var query = $@"
+                SELECT {SelectColumns}
+                FROM [sales].[ProspectCampaign]
+                WHERE [BusinessId] = @BusinessId
+                  AND [OutreachChannelTypeId] = 2
+                  AND [EndDate] IS NOT NULL AND [EndDate] BETWEEN @FromDate AND @ToDate";
+
+            return await _context.Set<ProspectCampaign>()
+                .FromSqlRaw(query,
+                    new SqlParameter("@BusinessId", businessId),
+                    new SqlParameter("@FromDate", System.Data.SqlDbType.Date) { Value = fromDate.ToDateTime(TimeOnly.MinValue) },
+                    new SqlParameter("@ToDate", System.Data.SqlDbType.Date) { Value = toDate.ToDateTime(TimeOnly.MinValue) })
+                .IgnoreQueryFilters()
+                .AsNoTracking()
+                .ToListAsync();
         }
         catch (Exception ex)
         {

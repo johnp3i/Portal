@@ -112,7 +112,9 @@ public class PlanFeatureModuleNamePropertyTests
     [Fact]
     public void ValidModuleSet_ContainsAllModules()
     {
-        Assert.Equal(34, PortalModules.All.Length);
+        // 35 since cold_outreach (cold email outreach pilot, migration 237).
+        Assert.Equal(35, PortalModules.All.Length);
+        Assert.Contains("cold_outreach", PortalModules.All);
 
         // Original 9 modules
         Assert.Contains("customer", PortalModules.All);

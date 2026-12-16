@@ -1,4 +1,4 @@
-@using Portal.Infrastructure.Models.Sales
+﻿@using Portal.Infrastructure.Models.Sales
 @model ProspectDetailDto
 @{
     ViewData["Title"] = $"Prospect — {Model.Name}";
@@ -478,6 +478,9 @@
     </div>
 </div>
 
+@* Email outreach (cold email campaigns only; renders nothing otherwise). *@
+@await Component.InvokeAsync("ProspectEmailOutreach", new { prospectId = Model.Id, campaignId = Model.ProspectCampaignId })
+
 <!-- Add / Edit Activity Modal -->
 <div id="activityModal" class="modal-overlay" style="display:none;">
     <div class="modal-content" style="max-width:520px;">
@@ -710,6 +713,7 @@
 </div>
 
 @section Scripts {
-    <script src="~/js/sales/prospecting.js?v=19"></script>
+    <script src="~/js/sales/prospecting.js?v=22"></script>
     <script src="~/js/sales/prospect-reflection.js?v=1"></script>
+    <script src="~/js/keep-scroll-on-reload.js?v=1"></script>
 }

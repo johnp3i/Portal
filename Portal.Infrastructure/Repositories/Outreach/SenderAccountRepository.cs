@@ -17,10 +17,10 @@ public record SenderAccountUpdateResult(bool IsUpdated, bool IsApprovalReset);
 public class SenderAccountRepository : OutreachRepositoryBase<SenderAccount>
 {
     public const string SelectColumns = @"
-        [Id], [BusinessId], [Host], [Port], [SecurityMode], [Username], [PasswordCipher], [FromAddress], [DisplayName],
+        [Id], [BusinessId], [Host], [Port], [SmtpSecurityModeTypeId], [Username], [PasswordCipher], [FromAddress], [DisplayName],
         [ReplyToAddress], [DailyCap], [SendDaysMask], [SendWindowStartLocal], [SendWindowEndLocal], [TimeZoneId],
-        [Status], [PauseReason], [StatusDetail], [ConsecutiveFailureCount], [LastTestResult], [LastTestAtUtc],
-        [ApprovedByUserId], [ApprovedAtUtc], [Signature], [NextSendAtUtc], [LeaseOwner], [LeaseExpiresAtUtc],
+        [SenderAccountStatusTypeId], [PauseReason], [StatusDetail], [ConsecutiveFailureCount], [LastTestResult], [LastTestAtUtc],
+        [IsLastTestPassed], [ApprovedByUserId], [ApprovedAtUtc], [Signature], [NextSendAtUtc], [LeaseOwner], [LeaseExpiresAtUtc],
         [UpdatedAtUtc], [CreatedAtUtc]";
 
     public SenderAccountRepository(DbContext context) : base(context) { }
@@ -71,7 +71,7 @@ public class SenderAccountRepository : OutreachRepositoryBase<SenderAccount>
                 SELECT {SelectColumns}
                 FROM [outreach].[SenderAccount]
                 WHERE [outreach].[SenderAccount].[BusinessId] = @BusinessId
-                  AND [outreach].[SenderAccount].[Status] = @Status
+                  AND [outreach].[SenderAccount].[SenderAccountStatusTypeId] = @Status
                 ORDER BY [outreach].[SenderAccount].[Id]";
 
             return await QueryListAsync(query,
@@ -93,7 +93,7 @@ public class SenderAccountRepository : OutreachRepositoryBase<SenderAccount>
                 SELECT COUNT(*)
                 FROM [outreach].[SenderAccount]
                 WHERE [outreach].[SenderAccount].[BusinessId] = @BusinessId
-                  AND [outreach].[SenderAccount].[Status] IN (@Pending, @Active)";
+                  AND [outreach].[SenderAccount].[SenderAccountStatusTypeId] IN (@Pending, @Active)";
 
             return await ScalarAsync<int>(query,
                 new SqlParameter("@BusinessId", businessId),
@@ -113,9 +113,9 @@ public class SenderAccountRepository : OutreachRepositoryBase<SenderAccount>
         {
             const string query = @"
                 INSERT INTO [outreach].[SenderAccount]
-                    ([BusinessId], [Host], [Port], [SecurityMode], [Username], [PasswordCipher], [FromAddress], [DisplayName],
+                    ([BusinessId], [Host], [Port], [SmtpSecurityModeTypeId], [Username], [PasswordCipher], [FromAddress], [DisplayName],
                      [ReplyToAddress], [DailyCap], [SendDaysMask], [SendWindowStartLocal], [SendWindowEndLocal], [TimeZoneId],
-                     [Status], [ConsecutiveFailureCount], [Signature])
+                     [SenderAccountStatusTypeId], [ConsecutiveFailureCount], [Signature])
                 VALUES
                     (@BusinessId, @Host, @Port, @SecurityMode, @Username, @PasswordCipher, @FromAddress, @DisplayName,
                      @ReplyToAddress, @DailyCap, @SendDaysMask, @SendWindowStartLocal, @SendWindowEndLocal, @TimeZoneId,
@@ -161,12 +161,16 @@ public class SenderAccountRepository : OutreachRepositoryBase<SenderAccount>
                 DECLARE @Result TABLE ([OldStatus] TINYINT, [NewStatus] TINYINT);
 
                 UPDATE [outreach].[SenderAccount]
-                SET [Status] = CASE WHEN @IsConnectionChanged = 1 THEN @Pending ELSE [Status] END,
+                SET [SenderAccountStatusTypeId] = CASE WHEN @IsConnectionChanged = 1 THEN @Pending ELSE [SenderAccountStatusTypeId] END,
                     [ApprovedByUserId] = CASE WHEN @IsConnectionChanged = 1 THEN NULL ELSE [ApprovedByUserId] END,
                     [ApprovedAtUtc] = CASE WHEN @IsConnectionChanged = 1 THEN NULL ELSE [ApprovedAtUtc] END,
+                    -- R2.19: new connection settings must be tested again before the next approval.
+                    [IsLastTestPassed] = CASE WHEN @IsConnectionChanged = 1 THEN 0 ELSE [IsLastTestPassed] END,
+                    [LastTestResult] = CASE WHEN @IsConnectionChanged = 1 THEN NULL ELSE [LastTestResult] END,
+                    [LastTestAtUtc] = CASE WHEN @IsConnectionChanged = 1 THEN NULL ELSE [LastTestAtUtc] END,
                     [Host] = @Host,
                     [Port] = @Port,
-                    [SecurityMode] = @SecurityMode,
+                    [SmtpSecurityModeTypeId] = @SecurityMode,
                     [Username] = @Username,
                     [PasswordCipher] = COALESCE(@PasswordCipher, [PasswordCipher]),
                     [FromAddress] = @FromAddress,
@@ -179,7 +183,7 @@ public class SenderAccountRepository : OutreachRepositoryBase<SenderAccount>
                     [TimeZoneId] = @TimeZoneId,
                     [Signature] = @Signature,
                     [UpdatedAtUtc] = GETUTCDATE()
-                OUTPUT deleted.[Status], inserted.[Status] INTO @Result
+                OUTPUT deleted.[SenderAccountStatusTypeId], inserted.[SenderAccountStatusTypeId] INTO @Result
                 WHERE [Id] = @Id AND [BusinessId] = @BusinessId;
 
                 SELECT [OldStatus], [NewStatus] FROM @Result;";
@@ -247,9 +251,10 @@ public class SenderAccountRepository : OutreachRepositoryBase<SenderAccount>
         {
             const string query = @"
                 UPDATE [outreach].[SenderAccount]
-                SET [Status] = @Active, [ApprovedByUserId] = @UserId, [ApprovedAtUtc] = GETUTCDATE(),
+                SET [SenderAccountStatusTypeId] = @Active, [ApprovedByUserId] = @UserId, [ApprovedAtUtc] = GETUTCDATE(),
                     [PauseReason] = NULL, [StatusDetail] = NULL, [ConsecutiveFailureCount] = 0, [UpdatedAtUtc] = GETUTCDATE()
-                WHERE [Id] = @Id AND [BusinessId] = @BusinessId AND [Status] = @Pending";
+                WHERE [Id] = @Id AND [BusinessId] = @BusinessId AND [SenderAccountStatusTypeId] = @Pending
+                  AND [IsLastTestPassed] = 1";
 
             var rows = await ExecuteAsync(query,
                 new SqlParameter("@Id", id),
@@ -272,8 +277,8 @@ public class SenderAccountRepository : OutreachRepositoryBase<SenderAccount>
         {
             const string query = @"
                 UPDATE [outreach].[SenderAccount]
-                SET [Status] = @Paused, [PauseReason] = @Reason, [UpdatedAtUtc] = GETUTCDATE()
-                WHERE [Id] = @Id AND [BusinessId] = @BusinessId AND [Status] IN (@Pending, @Active, @Failing)";
+                SET [SenderAccountStatusTypeId] = @Paused, [PauseReason] = @Reason, [UpdatedAtUtc] = GETUTCDATE()
+                WHERE [Id] = @Id AND [BusinessId] = @BusinessId AND [SenderAccountStatusTypeId] IN (@Pending, @Active, @Failing)";
 
             var rows = await ExecuteAsync(query,
                 new SqlParameter("@Id", id),
@@ -301,9 +306,9 @@ public class SenderAccountRepository : OutreachRepositoryBase<SenderAccount>
         {
             const string query = @"
                 UPDATE [outreach].[SenderAccount]
-                SET [Status] = @Active, [PauseReason] = NULL, [StatusDetail] = NULL,
+                SET [SenderAccountStatusTypeId] = @Active, [PauseReason] = NULL, [StatusDetail] = NULL,
                     [ConsecutiveFailureCount] = 0, [UpdatedAtUtc] = GETUTCDATE()
-                WHERE [Id] = @Id AND [BusinessId] = @BusinessId AND [Status] IN (@Paused, @Failing)
+                WHERE [Id] = @Id AND [BusinessId] = @BusinessId AND [SenderAccountStatusTypeId] IN (@Paused, @Failing)
                   AND [ApprovedByUserId] IS NOT NULL";
 
             var rows = await ExecuteAsync(query,
@@ -327,8 +332,8 @@ public class SenderAccountRepository : OutreachRepositoryBase<SenderAccount>
         {
             const string query = @"
                 UPDATE [outreach].[SenderAccount]
-                SET [Status] = @Failing, [StatusDetail] = @Detail, [UpdatedAtUtc] = GETUTCDATE()
-                WHERE [Id] = @Id AND [BusinessId] = @BusinessId AND [Status] <> @Failing";
+                SET [SenderAccountStatusTypeId] = @Failing, [StatusDetail] = @Detail, [UpdatedAtUtc] = GETUTCDATE()
+                WHERE [Id] = @Id AND [BusinessId] = @BusinessId AND [SenderAccountStatusTypeId] <> @Failing";
 
             var rows = await ExecuteAsync(query,
                 new SqlParameter("@Id", id),
@@ -343,19 +348,58 @@ public class SenderAccountRepository : OutreachRepositoryBase<SenderAccount>
         }
     }
 
-    public async Task RecordTestResultAsync(int id, int businessId, string result)
+    public async Task RecordTestResultAsync(int id, int businessId, string result, bool isPassed)
     {
         try
         {
             const string query = @"
                 UPDATE [outreach].[SenderAccount]
-                SET [LastTestResult] = @Result, [LastTestAtUtc] = GETUTCDATE()
+                SET [LastTestResult] = @Result, [LastTestAtUtc] = GETUTCDATE(), [IsLastTestPassed] = @IsPassed
                 WHERE [Id] = @Id AND [BusinessId] = @BusinessId";
 
             await ExecuteAsync(query,
                 new SqlParameter("@Id", id),
                 new SqlParameter("@BusinessId", businessId),
-                new SqlParameter("@Result", Truncate(result, 500)));
+                new SqlParameter("@Result", Truncate(result, 500)),
+                new SqlParameter("@IsPassed", isPassed));
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    /// <summary>Pending approval accounts of every business, oldest first, for the Super_Admin page.</summary>
+    public async Task<List<SenderAccount>> GetPendingApprovalAllBusinessesAsync()
+    {
+        try
+        {
+            var query = $@"
+                SELECT {SelectColumns}
+                FROM [outreach].[SenderAccount]
+                WHERE [outreach].[SenderAccount].[SenderAccountStatusTypeId] = @Pending
+                ORDER BY COALESCE([outreach].[SenderAccount].[UpdatedAtUtc], [outreach].[SenderAccount].[CreatedAtUtc]), [outreach].[SenderAccount].[Id]";
+
+            return await QueryListAsync(query, new SqlParameter("@Pending", (byte)SenderAccountStatus.PendingApproval));
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    /// <summary>Number of sender accounts per business, for the grants list.</summary>
+    public async Task<Dictionary<int, int>> CountByBusinessAsync()
+    {
+        try
+        {
+            const string query = @"
+                SELECT [outreach].[SenderAccount].[BusinessId], COUNT(*)
+                FROM [outreach].[SenderAccount]
+                GROUP BY [outreach].[SenderAccount].[BusinessId]";
+
+            var rows = await ReadAsync(query, reader => (BusinessId: reader.GetInt32(0), Count: reader.GetInt32(1)));
+            return rows.ToDictionary(row => row.BusinessId, row => row.Count);
         }
         catch (Exception ex)
         {

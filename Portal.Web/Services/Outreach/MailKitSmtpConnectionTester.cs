@@ -44,7 +44,8 @@ public class MailKitSmtpConnectionTester : ISmtpConnectionTester
         }
         catch (OperationCanceledException ex)
         {
-            return new SmtpConnectionTestResult(false, SmtpTestFailureKind.Timeout, "The test did not complete within 30 seconds.");
+            return new SmtpConnectionTestResult(false, SmtpTestFailureKind.Timeout,
+                "The mail server did not answer within 30 seconds. The port may not offer the selected security mode; for example try port 465 with SSL on connect, or 587 with STARTTLS.");
         }
         catch (Exception ex) when (ex is TimeoutException or System.IO.IOException or System.Net.Sockets.SocketException or ProtocolException or SmtpProtocolException)
         {

@@ -50,6 +50,10 @@ public class OutreachMessageService
 
     public Task<OutreachMessage?> GetAsync(int businessId, int messageId) => _messageRepository.GetByIdAsync(messageId, businessId);
 
+    /// <summary>Every outreach message of a prospect, sequence then id order.</summary>
+    public Task<List<OutreachMessage>> GetForProspectAsync(int businessId, int prospectId) =>
+        _messageRepository.GetForProspectAsync(businessId, prospectId);
+
     /// <summary>
     /// Saves edited text (R10.3, R10.4). The approval is cleared and the message marked as manually
     /// edited. A concurrent change is detected through RowVersion (R30.3).

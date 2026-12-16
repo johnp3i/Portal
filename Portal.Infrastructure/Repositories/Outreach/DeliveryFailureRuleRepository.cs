@@ -13,8 +13,8 @@ namespace Portal.Infrastructure.Repositories.Outreach;
 public class DeliveryFailureRuleRepository : OutreachRepositoryBase<DeliveryFailureRule>
 {
     public const string SelectColumns = @"
-        [Id], [ReasonName], [EnhancedStatusCode], [SmtpReplyCode], [ResponseTextPattern], [FailureClass], [RetryCount],
-        [InitialBackoffSeconds], [Action], [IsHardBounce], [Priority], [IsActive], [UpdatedByUserId], [UpdatedAtUtc], [CreatedAtUtc]";
+        [Id], [ReasonName], [EnhancedStatusCode], [SmtpReplyCode], [ResponseTextPattern], [DeliveryFailureClassTypeId], [RetryCount],
+        [InitialBackoffSeconds], [DeliveryFailureActionTypeId], [IsHardBounce], [Priority], [IsActive], [UpdatedByUserId], [UpdatedAtUtc], [CreatedAtUtc]";
 
     public DeliveryFailureRuleRepository(DbContext context) : base(context) { }
 
@@ -78,8 +78,8 @@ public class DeliveryFailureRuleRepository : OutreachRepositoryBase<DeliveryFail
         {
             const string query = @"
                 INSERT INTO [outreach].[DeliveryFailureRule]
-                    ([ReasonName], [EnhancedStatusCode], [SmtpReplyCode], [ResponseTextPattern], [FailureClass], [RetryCount],
-                     [InitialBackoffSeconds], [Action], [IsHardBounce], [Priority], [IsActive], [UpdatedByUserId], [UpdatedAtUtc])
+                    ([ReasonName], [EnhancedStatusCode], [SmtpReplyCode], [ResponseTextPattern], [DeliveryFailureClassTypeId], [RetryCount],
+                     [InitialBackoffSeconds], [DeliveryFailureActionTypeId], [IsHardBounce], [Priority], [IsActive], [UpdatedByUserId], [UpdatedAtUtc])
                 VALUES
                     (@ReasonName, @EnhancedCode, @ReplyCode, @Pattern, @FailureClass, @RetryCount,
                      @Backoff, @Action, @IsHardBounce, @Priority, @IsActive, @UserId, GETUTCDATE());
@@ -103,10 +103,10 @@ public class DeliveryFailureRuleRepository : OutreachRepositoryBase<DeliveryFail
                     [EnhancedStatusCode] = @EnhancedCode,
                     [SmtpReplyCode] = @ReplyCode,
                     [ResponseTextPattern] = @Pattern,
-                    [FailureClass] = @FailureClass,
+                    [DeliveryFailureClassTypeId] = @FailureClass,
                     [RetryCount] = @RetryCount,
                     [InitialBackoffSeconds] = @Backoff,
-                    [Action] = @Action,
+                    [DeliveryFailureActionTypeId] = @Action,
                     [IsHardBounce] = @IsHardBounce,
                     [Priority] = @Priority,
                     [IsActive] = @IsActive,

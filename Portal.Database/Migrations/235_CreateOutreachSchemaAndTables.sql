@@ -82,7 +82,7 @@ BEGIN
         [BusinessId]               INT             NOT NULL,
         [Host]                     NVARCHAR(255)   NOT NULL,
         [Port]                     INT             NOT NULL,
-        [SecurityMode]             TINYINT         NOT NULL,                -- 1 SslOnConnect, 2 StartTls
+        [SmtpSecurityModeTypeId]             TINYINT         NOT NULL,                -- 1 SslOnConnect, 2 StartTls
         [Username]                 NVARCHAR(255)   NOT NULL,
         [PasswordCipher]           NVARCHAR(MAX)   NULL,                    -- Data Protection ciphertext only, never plain text
         [FromAddress]              NVARCHAR(254)   NOT NULL,
@@ -93,7 +93,7 @@ BEGIN
         [SendWindowStartLocal]     TIME(0)         NOT NULL,
         [SendWindowEndLocal]       TIME(0)         NOT NULL,
         [TimeZoneId]               NVARCHAR(64)    NOT NULL,                -- IANA id
-        [Status]                   TINYINT         NOT NULL CONSTRAINT [DF_SenderAccount_Status] DEFAULT (1), -- 1 PendingApproval, 2 Active, 3 Paused, 4 Failing
+        [SenderAccountStatusTypeId]                   TINYINT         NOT NULL CONSTRAINT [DF_SenderAccount_Status] DEFAULT (1), -- 1 PendingApproval, 2 Active, 3 Paused, 4 Failing
         [PauseReason]              NVARCHAR(500)   NULL,
         [StatusDetail]             NVARCHAR(500)   NULL,
         [ConsecutiveFailureCount]  INT             NOT NULL CONSTRAINT [DF_SenderAccount_ConsecutiveFailureCount] DEFAULT (0),
@@ -111,8 +111,8 @@ BEGIN
         CONSTRAINT [PK_SenderAccount] PRIMARY KEY CLUSTERED ([Id]),
         CONSTRAINT [FK_SenderAccount_Business] FOREIGN KEY ([BusinessId]) REFERENCES [portal].[Business]([Id]),
         CONSTRAINT [CK_SenderAccount_Port] CHECK ([Port] BETWEEN 1 AND 65535),
-        CONSTRAINT [CK_SenderAccount_SecurityMode] CHECK ([SecurityMode] IN (1, 2)),
-        CONSTRAINT [CK_SenderAccount_Status] CHECK ([Status] BETWEEN 1 AND 4),
+        CONSTRAINT [CK_SenderAccount_SecurityMode] CHECK ([SmtpSecurityModeTypeId] IN (1, 2)),
+        CONSTRAINT [CK_SenderAccount_Status] CHECK ([SenderAccountStatusTypeId] BETWEEN 1 AND 4),
         CONSTRAINT [CK_SenderAccount_DailyCap] CHECK ([DailyCap] >= 1),
         CONSTRAINT [CK_SenderAccount_SendDaysMask] CHECK ([SendDaysMask] BETWEEN 1 AND 127),
         CONSTRAINT [CK_SenderAccount_SendWindow] CHECK ([SendWindowEndLocal] > [SendWindowStartLocal]),
@@ -120,7 +120,7 @@ BEGIN
     );
 
     CREATE NONCLUSTERED INDEX [IX_SenderAccount_Business_Status]
-        ON [outreach].[SenderAccount] ([BusinessId], [Status]);
+        ON [outreach].[SenderAccount] ([BusinessId], [SenderAccountStatusTypeId]);
 
     PRINT 'Created [outreach].[SenderAccount].';
 END
@@ -170,7 +170,7 @@ BEGIN
         [BusinessId]        INT              NOT NULL,
         [MarketCode]        CHAR(2)          NOT NULL,
         [VersionNumber]     INT              NOT NULL,
-        [Status]            TINYINT          NOT NULL CONSTRAINT [DF_CompliancePolicy_Status] DEFAULT (1), -- 1 Draft, 2 Approved, 3 Suspended, 4 Superseded
+        [CompliancePolicyStatusTypeId]            TINYINT          NOT NULL CONSTRAINT [DF_CompliancePolicy_Status] DEFAULT (1), -- 1 Draft, 2 Approved, 3 Suspended, 4 Superseded
         [ApprovedByUserId]  NVARCHAR(450)    NULL,
         [ApprovedAtUtc]     DATETIME         NULL,
         [DocumentRefs]      NVARCHAR(1000)   NULL,
@@ -182,11 +182,11 @@ BEGIN
         CONSTRAINT [FK_CompliancePolicy_Business] FOREIGN KEY ([BusinessId]) REFERENCES [portal].[Business]([Id]),
         CONSTRAINT [UQ_CompliancePolicy_Business_Market_Version] UNIQUE ([BusinessId], [MarketCode], [VersionNumber]),
         CONSTRAINT [CK_CompliancePolicy_MarketCode] CHECK ([MarketCode] IN ('UK', 'US', 'FR')),
-        CONSTRAINT [CK_CompliancePolicy_Status] CHECK ([Status] BETWEEN 1 AND 4),
+        CONSTRAINT [CK_CompliancePolicy_Status] CHECK ([CompliancePolicyStatusTypeId] BETWEEN 1 AND 4),
         CONSTRAINT [CK_CompliancePolicy_VersionNumber] CHECK ([VersionNumber] >= 1),
         -- An Approved policy always records who approved it and when.
         CONSTRAINT [CK_CompliancePolicy_ApprovedHasApprover]
-            CHECK ([Status] <> 2 OR ([ApprovedByUserId] IS NOT NULL AND [ApprovedAtUtc] IS NOT NULL))
+            CHECK ([CompliancePolicyStatusTypeId] <> 2 OR ([ApprovedByUserId] IS NOT NULL AND [ApprovedAtUtc] IS NOT NULL))
     );
     PRINT 'Created [outreach].[CompliancePolicy].';
 END
@@ -201,7 +201,7 @@ IF NOT EXISTS (
 BEGIN
     CREATE UNIQUE NONCLUSTERED INDEX [UX_CompliancePolicy_Business_Market_Approved]
         ON [outreach].[CompliancePolicy] ([BusinessId], [MarketCode])
-        WHERE [Status] = 2;
+        WHERE [CompliancePolicyStatusTypeId] = 2;
 END
 GO
 
@@ -222,10 +222,10 @@ BEGIN
         [EnhancedStatusCode]     VARCHAR(10)     NULL,          -- e.g. 5.1.1
         [SmtpReplyCode]          INT             NULL,          -- e.g. 550
         [ResponseTextPattern]    NVARCHAR(200)   NULL,
-        [FailureClass]           TINYINT         NOT NULL,      -- 1 PermanentRecipient, 2 PermanentPolicy, 3 Temporary, 4 Authentication
+        [DeliveryFailureClassTypeId]           TINYINT         NOT NULL,      -- 1 PermanentRecipient, 2 PermanentPolicy, 3 Temporary, 4 Authentication
         [RetryCount]             INT             NOT NULL CONSTRAINT [DF_DeliveryFailureRule_RetryCount] DEFAULT (0),
         [InitialBackoffSeconds]  INT             NOT NULL CONSTRAINT [DF_DeliveryFailureRule_InitialBackoffSeconds] DEFAULT (0),
-        [Action]                 TINYINT         NOT NULL CONSTRAINT [DF_DeliveryFailureRule_Action] DEFAULT (0), -- 0 None, 1 SuppressAddress, 2 PauseSender
+        [DeliveryFailureActionTypeId]                 TINYINT         NOT NULL CONSTRAINT [DF_DeliveryFailureRule_Action] DEFAULT (0), -- 0 None, 1 SuppressAddress, 2 PauseSender
         [IsHardBounce]           BIT             NOT NULL CONSTRAINT [DF_DeliveryFailureRule_IsHardBounce] DEFAULT (0),
         [Priority]               INT             NOT NULL CONSTRAINT [DF_DeliveryFailureRule_Priority] DEFAULT (0),
         [IsActive]               BIT             NOT NULL CONSTRAINT [DF_DeliveryFailureRule_IsActive] DEFAULT (1),
@@ -234,12 +234,12 @@ BEGIN
         [CreatedAtUtc]           DATETIME        NOT NULL CONSTRAINT [DF_DeliveryFailureRule_CreatedAtUtc] DEFAULT (GETUTCDATE()),
 
         CONSTRAINT [PK_DeliveryFailureRule] PRIMARY KEY CLUSTERED ([Id]),
-        CONSTRAINT [CK_DeliveryFailureRule_FailureClass] CHECK ([FailureClass] BETWEEN 1 AND 4),
-        CONSTRAINT [CK_DeliveryFailureRule_Action] CHECK ([Action] BETWEEN 0 AND 2),
+        CONSTRAINT [CK_DeliveryFailureRule_FailureClass] CHECK ([DeliveryFailureClassTypeId] BETWEEN 1 AND 4),
+        CONSTRAINT [CK_DeliveryFailureRule_Action] CHECK ([DeliveryFailureActionTypeId] BETWEEN 0 AND 2),
         CONSTRAINT [CK_DeliveryFailureRule_RetryCount] CHECK ([RetryCount] >= 0),
         CONSTRAINT [CK_DeliveryFailureRule_InitialBackoffSeconds] CHECK ([InitialBackoffSeconds] >= 0),
         -- R33.5: permanent classes never retry.
-        CONSTRAINT [CK_DeliveryFailureRule_PermanentNoRetry] CHECK ([FailureClass] NOT IN (1, 2) OR [RetryCount] = 0),
+        CONSTRAINT [CK_DeliveryFailureRule_PermanentNoRetry] CHECK ([DeliveryFailureClassTypeId] NOT IN (1, 2) OR [RetryCount] = 0),
         -- A rule must match on something.
         CONSTRAINT [CK_DeliveryFailureRule_HasCriterion]
             CHECK ([EnhancedStatusCode] IS NOT NULL OR [SmtpReplyCode] IS NOT NULL OR [ResponseTextPattern] IS NOT NULL)
@@ -313,10 +313,10 @@ BEGIN
     (
         [Id]                  INT             IDENTITY(1,1) NOT NULL,
         [BusinessId]          INT             NOT NULL,
-        [ScopeType]           TINYINT         NOT NULL,   -- 1 Sender, 2 Campaign
+        [ReadinessScopeTypeId]           TINYINT         NOT NULL,   -- 1 Sender, 2 Campaign
         [SenderAccountId]     INT             NULL,
         [ProspectCampaignId]  INT             NULL,
-        [ItemKey]             TINYINT         NOT NULL,
+        [ReadinessItemKeyTypeId]             TINYINT         NOT NULL,
         [IsCompleted]         BIT             NOT NULL CONSTRAINT [DF_ReadinessItem_IsCompleted] DEFAULT (0),
         [CompletedByUserId]   NVARCHAR(450)   NULL,
         [CompletedAtUtc]      DATETIME        NULL,
@@ -331,18 +331,18 @@ BEGIN
         CONSTRAINT [FK_ReadinessItem_Business] FOREIGN KEY ([BusinessId]) REFERENCES [portal].[Business]([Id]),
         CONSTRAINT [FK_ReadinessItem_SenderAccount] FOREIGN KEY ([SenderAccountId]) REFERENCES [outreach].[SenderAccount]([Id]),
         CONSTRAINT [FK_ReadinessItem_ProspectCampaign] FOREIGN KEY ([ProspectCampaignId]) REFERENCES [sales].[ProspectCampaign]([Id]),
-        CONSTRAINT [CK_ReadinessItem_ItemKey] CHECK ([ItemKey] IN (1, 2, 3, 101)),
+        CONSTRAINT [CK_ReadinessItem_ItemKey] CHECK ([ReadinessItemKeyTypeId] IN (1, 2, 3, 101)),
         -- Keys 1, 2 and 101 are per sender; key 3 is per campaign.
         CONSTRAINT [CK_ReadinessItem_Scope] CHECK (
-            ([ScopeType] = 1 AND [ItemKey] IN (1, 2, 101) AND [SenderAccountId] IS NOT NULL AND [ProspectCampaignId] IS NULL)
-         OR ([ScopeType] = 2 AND [ItemKey] = 3 AND [ProspectCampaignId] IS NOT NULL AND [SenderAccountId] IS NULL)
+            ([ReadinessScopeTypeId] = 1 AND [ReadinessItemKeyTypeId] IN (1, 2, 101) AND [SenderAccountId] IS NOT NULL AND [ProspectCampaignId] IS NULL)
+         OR ([ReadinessScopeTypeId] = 2 AND [ReadinessItemKeyTypeId] = 3 AND [ProspectCampaignId] IS NOT NULL AND [SenderAccountId] IS NULL)
         ),
         CONSTRAINT [CK_ReadinessItem_CompletedHasUser]
             CHECK ([IsCompleted] = 0 OR ([CompletedByUserId] IS NOT NULL AND [CompletedAtUtc] IS NOT NULL))
     );
 
     CREATE UNIQUE NONCLUSTERED INDEX [UX_ReadinessItem_Scope_Item]
-        ON [outreach].[ReadinessItem] ([ScopeType], [SenderAccountId], [ProspectCampaignId], [ItemKey]);
+        ON [outreach].[ReadinessItem] ([ReadinessScopeTypeId], [SenderAccountId], [ProspectCampaignId], [ReadinessItemKeyTypeId]);
 
     PRINT 'Created [outreach].[ReadinessItem].';
 END
@@ -410,12 +410,12 @@ BEGIN
         [ApprovedContentHash]            VARCHAR(64)      NULL,       -- SHA-256 hex of subject and body
         [ApprovedByUserId]               NVARCHAR(450)    NULL,
         [ApprovedAtUtc]                  DATETIME         NULL,
-        [ApprovalKind]                   TINYINT          NULL,       -- 1 Manual, 2 Auto
+        [ApprovalKindTypeId]                   TINYINT          NULL,       -- 1 Manual, 2 Auto
         [ApprovedPolicyVersion]          INT              NULL,
         [FailedConditions]               NVARCHAR(1000)   NULL,       -- why a Draft was not auto-approved
 
         -- Lifecycle
-        [Status]                         TINYINT          NOT NULL CONSTRAINT [DF_OutreachMessage_Status] DEFAULT (1),
+        [OutreachMessageStatusTypeId]                         TINYINT          NOT NULL CONSTRAINT [DF_OutreachMessage_Status] DEFAULT (1),
         [StatusReason]                   NVARCHAR(1000)   NULL,
         [QueuedAtUtc]                    DATETIME         NULL,
         [NextAttemptAtUtc]               DATETIME         NULL,
@@ -437,14 +437,14 @@ BEGIN
         [ProspectActivityId]             INT              NULL,
 
         -- Follow-up (sequence 2 only)
-        [FollowUpReviewState]            TINYINT          NULL,       -- 1 NotDue, 2 DueForReview, 3 ReviewApproved
+        [FollowUpReviewStateTypeId]            TINYINT          NULL,       -- 1 NotDue, 2 DueForReview, 3 ReviewApproved
         [FollowUpDueDate]                DATE             NULL,
         [FollowUpReviewedByUserId]       NVARCHAR(450)    NULL,
         [FollowUpReviewedAtUtc]          DATETIME         NULL,
         [FollowUpApprovalExpiresAtUtc]   DATETIME         NULL,
 
         -- Unknown reconciliation
-        [UnknownResolution]              TINYINT          NULL,       -- 1 ConfirmedSent, 2 ConfirmedNotSent
+        [UnknownResolutionTypeId]              TINYINT          NULL,       -- 1 ConfirmedSent, 2 ConfirmedNotSent
         [ResolvedByUserId]               NVARCHAR(450)    NULL,
         [ResolvedAtUtc]                  DATETIME         NULL,
 
@@ -462,10 +462,10 @@ BEGIN
         CONSTRAINT [FK_OutreachMessage_ProspectActivity] FOREIGN KEY ([ProspectActivityId]) REFERENCES [sales].[ProspectActivity]([Id]),
         CONSTRAINT [UQ_OutreachMessage_OptOutToken] UNIQUE ([OptOutToken]),
         CONSTRAINT [CK_OutreachMessage_MessageSequence] CHECK ([MessageSequence] IN (1, 2)),
-        CONSTRAINT [CK_OutreachMessage_Status] CHECK ([Status] BETWEEN 1 AND 8),
-        CONSTRAINT [CK_OutreachMessage_ApprovalKind] CHECK ([ApprovalKind] IS NULL OR [ApprovalKind] IN (1, 2)),
-        CONSTRAINT [CK_OutreachMessage_FollowUpReviewState] CHECK ([FollowUpReviewState] IS NULL OR [FollowUpReviewState] BETWEEN 1 AND 3),
-        CONSTRAINT [CK_OutreachMessage_UnknownResolution] CHECK ([UnknownResolution] IS NULL OR [UnknownResolution] IN (1, 2)),
+        CONSTRAINT [CK_OutreachMessage_Status] CHECK ([OutreachMessageStatusTypeId] BETWEEN 1 AND 8),
+        CONSTRAINT [CK_OutreachMessage_ApprovalKind] CHECK ([ApprovalKindTypeId] IS NULL OR [ApprovalKindTypeId] IN (1, 2)),
+        CONSTRAINT [CK_OutreachMessage_FollowUpReviewState] CHECK ([FollowUpReviewStateTypeId] IS NULL OR [FollowUpReviewStateTypeId] BETWEEN 1 AND 3),
+        CONSTRAINT [CK_OutreachMessage_UnknownResolution] CHECK ([UnknownResolutionTypeId] IS NULL OR [UnknownResolutionTypeId] IN (1, 2)),
         CONSTRAINT [CK_OutreachMessage_AttemptCount] CHECK ([AttemptCount] >= 0)
     );
     PRINT 'Created [outreach].[OutreachMessage].';
@@ -494,7 +494,7 @@ IF NOT EXISTS (
 )
 BEGIN
     CREATE NONCLUSTERED INDEX [IX_OutreachMessage_Sender_Status_NextAttempt]
-        ON [outreach].[OutreachMessage] ([SenderAccountId], [Status], [NextAttemptAtUtc]);
+        ON [outreach].[OutreachMessage] ([SenderAccountId], [OutreachMessageStatusTypeId], [NextAttemptAtUtc]);
 END
 GO
 
@@ -529,7 +529,7 @@ IF NOT EXISTS (
 )
 BEGIN
     CREATE NONCLUSTERED INDEX [IX_OutreachMessage_Campaign_Status]
-        ON [outreach].[OutreachMessage] ([ProspectCampaignId], [Status], [MessageSequence]);
+        ON [outreach].[OutreachMessage] ([ProspectCampaignId], [OutreachMessageStatusTypeId], [MessageSequence]);
 END
 GO
 
@@ -545,21 +545,21 @@ BEGIN
         [OutreachMessageId]       INT             NOT NULL,
         [AttemptNumber]           INT             NOT NULL,
         [AttemptedAtUtc]          DATETIME        NOT NULL,
-        [Step]                    TINYINT         NOT NULL,   -- 1 Connect .. 6 Accepted
+        [SendStepTypeId]                    TINYINT         NOT NULL,   -- 1 Connect .. 6 Accepted
         [SmtpReplyCode]           INT             NULL,
         [EnhancedStatusCode]      VARCHAR(10)     NULL,
         [ResponseText]            NVARCHAR(500)   NULL,       -- redacted and truncated
         [DeliveryFailureRuleId]   INT             NULL,
         [IsUnclassified]          BIT             NOT NULL CONSTRAINT [DF_SendAttempt_IsUnclassified] DEFAULT (0),
-        [Decision]                TINYINT         NOT NULL,   -- 1 Accepted, 2 RetryScheduled, 3 Failed, 4 Unknown
+        [SendDecisionTypeId]                TINYINT         NOT NULL,   -- 1 Accepted, 2 RetryScheduled, 3 Failed, 4 Unknown
         [CreatedAtUtc]            DATETIME        NOT NULL CONSTRAINT [DF_SendAttempt_CreatedAtUtc] DEFAULT (GETUTCDATE()),
 
         CONSTRAINT [PK_SendAttempt] PRIMARY KEY CLUSTERED ([Id]),
         CONSTRAINT [FK_SendAttempt_OutreachMessage] FOREIGN KEY ([OutreachMessageId]) REFERENCES [outreach].[OutreachMessage]([Id]),
         CONSTRAINT [FK_SendAttempt_DeliveryFailureRule] FOREIGN KEY ([DeliveryFailureRuleId]) REFERENCES [outreach].[DeliveryFailureRule]([Id]),
         CONSTRAINT [UQ_SendAttempt_Message_Attempt] UNIQUE ([OutreachMessageId], [AttemptNumber]),
-        CONSTRAINT [CK_SendAttempt_Step] CHECK ([Step] BETWEEN 1 AND 6),
-        CONSTRAINT [CK_SendAttempt_Decision] CHECK ([Decision] BETWEEN 1 AND 4),
+        CONSTRAINT [CK_SendAttempt_Step] CHECK ([SendStepTypeId] BETWEEN 1 AND 6),
+        CONSTRAINT [CK_SendAttempt_Decision] CHECK ([SendDecisionTypeId] BETWEEN 1 AND 4),
         CONSTRAINT [CK_SendAttempt_AttemptNumber] CHECK ([AttemptNumber] >= 1)
     );
     PRINT 'Created [outreach].[SendAttempt].';
@@ -627,13 +627,13 @@ BEGIN
         [ProspectId]              INT              NOT NULL,
         [ProspectCampaignId]      INT              NOT NULL,
         [OutreachMessageId]       INT              NULL,
-        [OutcomeType]             TINYINT          NOT NULL,   -- 1..9, see OutcomeType enum
+        [OutcomeTypeId]             TINYINT          NOT NULL,   -- 1..9, see OutcomeType enum
         [DeliveryFailureRuleId]   INT              NULL,       -- selected reason for a hard bounce (R33.16)
         [Note]                    NVARCHAR(2000)   NULL,
         [RecordedByUserId]        NVARCHAR(450)    NULL,       -- NULL when recorded by the Inbox_Reader
         [RecordedAtUtc]           DATETIME         NOT NULL CONSTRAINT [DF_OutcomeRecord_RecordedAtUtc] DEFAULT (GETUTCDATE()),
         [IsAutoRecorded]          BIT              NOT NULL CONSTRAINT [DF_OutcomeRecord_IsAutoRecorded] DEFAULT (0),
-        [ReviewStatus]            TINYINT          NOT NULL CONSTRAINT [DF_OutcomeRecord_ReviewStatus] DEFAULT (0), -- 0 NotRequired, 1 Pending, 2 Confirmed, 3 Rejected
+        [OutcomeReviewStatusTypeId]            TINYINT          NOT NULL CONSTRAINT [DF_OutcomeRecord_ReviewStatus] DEFAULT (0), -- 0 NotRequired, 1 Pending, 2 Confirmed, 3 Rejected
         [ReviewedByUserId]        NVARCHAR(450)    NULL,
         [ReviewedAtUtc]           DATETIME         NULL,
         [ReviewReason]            NVARCHAR(500)    NULL,
@@ -647,8 +647,8 @@ BEGIN
         CONSTRAINT [FK_OutcomeRecord_ProspectCampaign] FOREIGN KEY ([ProspectCampaignId]) REFERENCES [sales].[ProspectCampaign]([Id]),
         CONSTRAINT [FK_OutcomeRecord_OutreachMessage] FOREIGN KEY ([OutreachMessageId]) REFERENCES [outreach].[OutreachMessage]([Id]),
         CONSTRAINT [FK_OutcomeRecord_DeliveryFailureRule] FOREIGN KEY ([DeliveryFailureRuleId]) REFERENCES [outreach].[DeliveryFailureRule]([Id]),
-        CONSTRAINT [CK_OutcomeRecord_OutcomeType] CHECK ([OutcomeType] BETWEEN 1 AND 9),
-        CONSTRAINT [CK_OutcomeRecord_ReviewStatus] CHECK ([ReviewStatus] BETWEEN 0 AND 3)
+        CONSTRAINT [CK_OutcomeRecord_OutcomeType] CHECK ([OutcomeTypeId] BETWEEN 1 AND 9),
+        CONSTRAINT [CK_OutcomeRecord_ReviewStatus] CHECK ([OutcomeReviewStatusTypeId] BETWEEN 0 AND 3)
     );
 
     CREATE NONCLUSTERED INDEX [IX_OutcomeRecord_Business_Campaign]
@@ -656,7 +656,7 @@ BEGIN
     CREATE NONCLUSTERED INDEX [IX_OutcomeRecord_Prospect]
         ON [outreach].[OutcomeRecord] ([ProspectId]);
     CREATE NONCLUSTERED INDEX [IX_OutcomeRecord_Business_ReviewStatus]
-        ON [outreach].[OutcomeRecord] ([BusinessId], [ReviewStatus]);
+        ON [outreach].[OutcomeRecord] ([BusinessId], [OutcomeReviewStatusTypeId]);
 
     PRINT 'Created [outreach].[OutcomeRecord].';
 END
@@ -675,10 +675,10 @@ BEGIN
     (
         [Id]               INT             IDENTITY(1,1) NOT NULL,
         [BusinessId]       INT             NOT NULL,
-        [KeyType]          TINYINT         NOT NULL,   -- 1 Address, 2 Domain
+        [SuppressionKeyTypeId]          TINYINT         NOT NULL,   -- 1 Address, 2 Domain
         [KeyValue]         NVARCHAR(320)   NOT NULL,   -- normalised (trimmed, lower case)
         [Reason]           NVARCHAR(500)   NULL,
-        [Source]           TINYINT         NOT NULL,   -- 1 OptOutPage, 2 Reply, 3 HardBounce, 4 Objection, 5 Manual
+        [SuppressionSourceTypeId]           TINYINT         NOT NULL,   -- 1 OptOutPage, 2 Reply, 3 HardBounce, 4 Objection, 5 Manual
         [OutcomeRecordId]  INT             NULL,
         [CreatedByUserId]  NVARCHAR(450)   NULL,       -- NULL for the public opt-out page and the dispatcher
         [CreatedAtUtc]     DATETIME        NOT NULL CONSTRAINT [DF_Suppression_CreatedAtUtc] DEFAULT (GETUTCDATE()),
@@ -686,9 +686,9 @@ BEGIN
         CONSTRAINT [PK_Suppression] PRIMARY KEY CLUSTERED ([Id]),
         CONSTRAINT [FK_Suppression_Business] FOREIGN KEY ([BusinessId]) REFERENCES [portal].[Business]([Id]),
         CONSTRAINT [FK_Suppression_OutcomeRecord] FOREIGN KEY ([OutcomeRecordId]) REFERENCES [outreach].[OutcomeRecord]([Id]),
-        CONSTRAINT [UQ_Suppression_Business_Key] UNIQUE ([BusinessId], [KeyType], [KeyValue]),
-        CONSTRAINT [CK_Suppression_KeyType] CHECK ([KeyType] IN (1, 2)),
-        CONSTRAINT [CK_Suppression_Source] CHECK ([Source] BETWEEN 1 AND 5)
+        CONSTRAINT [UQ_Suppression_Business_Key] UNIQUE ([BusinessId], [SuppressionKeyTypeId], [KeyValue]),
+        CONSTRAINT [CK_Suppression_KeyType] CHECK ([SuppressionKeyTypeId] IN (1, 2)),
+        CONSTRAINT [CK_Suppression_Source] CHECK ([SuppressionSourceTypeId] BETWEEN 1 AND 5)
     );
     PRINT 'Created [outreach].[Suppression].';
 END

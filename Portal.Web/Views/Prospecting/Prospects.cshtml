@@ -1,4 +1,4 @@
-@using Portal.Infrastructure.Models.Sales
+﻿@using Portal.Infrastructure.Models.Sales
 @model ProspectCampaignDashboardDto
 @{
     ViewData["Title"] = $"Prospects — {Model.Name}";
@@ -166,7 +166,7 @@
 <input type="hidden" id="campaignIdField" value="@Model.Id" />
 
 @section Scripts {
-    <script src="~/js/sales/prospecting.js?v=19"></script>
+    <script src="~/js/sales/prospecting.js?v=22"></script>
     <script>
         document.addEventListener('DOMContentLoaded', function () {
             if (window.initProspectsList) initProspectsList(@Model.Id);

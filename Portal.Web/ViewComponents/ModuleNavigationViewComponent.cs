@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Caching.Memory;
 using Portal.Infrastructure.Constants;
 using Portal.Infrastructure.Services;
 
@@ -12,12 +13,22 @@ public class ModuleNavigationViewComponent : ViewComponent
     private readonly IBusinessService _businessService;
     private readonly IPlanCheckService _planCheckService;
 
+    private readonly Portal.Infrastructure.Services.Outreach.IOutreachGateService _outreachGate;
+    private readonly Microsoft.Extensions.Caching.Memory.IMemoryCache _cache;
+    private readonly ILogger<ModuleNavigationViewComponent> _logger;
+
     public ModuleNavigationViewComponent(
         IPermissionService permissionService,
         ICurrentTenantService currentTenantService,
         IBusinessService businessService,
-        IPlanCheckService planCheckService)
+        IPlanCheckService planCheckService,
+        Portal.Infrastructure.Services.Outreach.IOutreachGateService outreachGate,
+        Microsoft.Extensions.Caching.Memory.IMemoryCache cache,
+        ILogger<ModuleNavigationViewComponent> logger)
     {
+        _outreachGate = outreachGate;
+        _cache = cache;
+        _logger = logger;
         _permissionService = permissionService;
         _currentTenantService = currentTenantService;
         _businessService = businessService;
@@ -76,6 +87,29 @@ public class ModuleNavigationViewComponent : ViewComponent
             ViewData["IsZReportEnabled"] = false;
         }
 
+        // Email log entry (R35.2): only for a business that passes the outreach gate. Cached for
+        // 60 seconds so the menu does not query the grant and plan on every page; the pages
+        // themselves are always gated without a cache.
+        ViewData["IsOutreachEmailEnabled"] = businessId > 0 && await IsOutreachEntitledCachedAsync(businessId);
+
         return View(permissions);
+    }
+
+    private async Task<bool> IsOutreachEntitledCachedAsync(int businessId)
+    {
+        try
+        {
+            return await _cache.GetOrCreateAsync($"outreach-entitled:{businessId}", async entry =>
+            {
+                entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromSeconds(60);
+                return await _outreachGate.IsEntitledAsync(businessId);
+            });
+        }
+        catch (Exception ex)
+        {
+            // The menu must still render; the entry is simply hidden.
+            _logger.LogWarning(ex, "Outreach entitlement for the menu could not be read for business {BusinessId}", businessId);
+            return false;
+        }
     }
 }

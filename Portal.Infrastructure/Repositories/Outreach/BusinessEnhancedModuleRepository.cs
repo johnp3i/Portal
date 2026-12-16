@@ -74,6 +74,74 @@ public class BusinessEnhancedModuleRepository : OutreachRepositoryBase<BusinessE
         }
     }
 
+    /// <summary>
+    /// True when the business has an enabled assistant setting for the assistant type with
+    /// <paramref name="assistantTypeKey"/> (R28). A missing setting row counts as disabled: the
+    /// Cold Outreach assistant is opt-in, unlike the notification assistants.
+    /// </summary>
+    public async Task<bool> IsAssistantEnabledAsync(int businessId, string assistantTypeKey)
+    {
+        try
+        {
+            const string query = @"
+                SELECT CASE WHEN EXISTS (
+                    SELECT 1
+                    FROM [notification].[BusinessAssistantSetting]
+                    INNER JOIN [notification].[AssistantType]
+                        ON [notification].[AssistantType].[Id] = [notification].[BusinessAssistantSetting].[AssistantTypeId]
+                    WHERE [notification].[BusinessAssistantSetting].[BusinessId] = @BusinessId
+                      AND [notification].[AssistantType].[Key] = @Key
+                      AND [notification].[BusinessAssistantSetting].[IsEnabled] = 1) THEN CAST(1 AS BIT) ELSE CAST(0 AS BIT) END";
+
+            return await ScalarAsync<bool>(query,
+                new SqlParameter("@BusinessId", businessId),
+                new SqlParameter("@Key", assistantTypeKey));
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Sets the business's assistant setting for <paramref name="assistantTypeKey"/>, creating the row
+    /// with the column defaults when missing (R28). Returns false when the assistant type does not exist.
+    /// </summary>
+    public async Task<bool> SetAssistantEnabledAsync(int businessId, string assistantTypeKey, bool isEnabled)
+    {
+        try
+        {
+            const string query = @"
+                DECLARE @AssistantTypeId INT = (
+                    SELECT [notification].[AssistantType].[Id] FROM [notification].[AssistantType]
+                    WHERE [notification].[AssistantType].[Key] = @Key);
+                IF @AssistantTypeId IS NULL
+                BEGIN
+                    SELECT CAST(0 AS BIT);
+                    RETURN;
+                END
+
+                UPDATE [notification].[BusinessAssistantSetting] WITH (UPDLOCK, HOLDLOCK)
+                SET [IsEnabled] = @IsEnabled
+                WHERE [BusinessId] = @BusinessId AND [AssistantTypeId] = @AssistantTypeId;
+
+                IF @@ROWCOUNT = 0
+                    INSERT INTO [notification].[BusinessAssistantSetting] ([BusinessId], [AssistantTypeId], [IsEnabled])
+                    VALUES (@BusinessId, @AssistantTypeId, @IsEnabled);
+
+                SELECT CAST(1 AS BIT);";
+
+            return await ScalarAsync<bool>(query,
+                new SqlParameter("@BusinessId", businessId),
+                new SqlParameter("@Key", assistantTypeKey),
+                new SqlParameter("@IsEnabled", isEnabled));
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
     /// <summary>Creates a disabled grant when none exists. Returns false when one already exists.</summary>
     public async Task<bool> InsertGrantAsync(int businessId, string moduleKey, string grantedByUserId)
     {

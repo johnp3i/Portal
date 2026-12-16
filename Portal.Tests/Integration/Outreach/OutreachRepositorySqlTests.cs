@@ -276,6 +276,30 @@ public class OutreachRepositorySqlTests
         Assert.DoesNotContain(sameDomain, pair => pair.ProspectId == first);
     }
 
+    [SkippableFact]
+    public async Task Approve_WithoutApprovedPolicy_StoresNoPolicyVersion()
+    {
+        Skip.IfNot(_fixture.IsAvailable, _fixture.UnavailableReason);
+        await using var context = _fixture.CreateContext();
+        var messages = new OutreachMessageRepository(context);
+        var policies = new CompliancePolicyRepository(context);
+        var prospectId = await _fixture.InsertProspectAsync("info@nopolicy.example");
+
+        // Migration 237 seeds the UK policy as a Draft; approval still works (R32.6), as
+        // OutreachMessageService.ApproveAsync passes the approved policy version or none.
+        var policy = await policies.GetApprovedAsync(BusinessId, "UK");
+        Assert.Null(policy);
+
+        var messageId = await messages.InsertAsync(NewMessage(prospectId, null));
+        Assert.True(await messages.ApproveAsync(messageId, BusinessId, new string('e', 64), "user-1",
+            ApprovalKind.Manual, policy?.VersionNumber, null));
+
+        var approved = await messages.GetByIdAsync(messageId, BusinessId);
+        Assert.Equal(OutreachMessageStatus.Approved, approved!.Status);
+        Assert.Null(approved.ApprovedPolicyVersion);
+        Assert.Equal(ApprovalKind.Manual, approved.ApprovalKind);
+    }
+
     // ------------------------------------------------------------------ helpers
 
     private static OutreachMessage NewMessage(int prospectId, int? senderAccountId) => new()

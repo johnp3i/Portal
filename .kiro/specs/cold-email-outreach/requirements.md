@@ -99,6 +99,8 @@ Legal pages, the Business Prospecting Privacy Notice, the legitimate-interests a
 - **DKIM_Header_Verification**: A recorded, non-gating per-Sender_Account verification that the mail server DKIM signature covers the List-Unsubscribe headers.
 - **Send_Attempt**: A row in `[outreach].[SendAttempt]` recording one attempt to submit an Outreach_Message to SMTP, with its SMTP reply, enhanced status code, matched rule and decision.
 - **Delivery_Failure_Rule**: A row in `[outreach].[DeliveryFailureRule]` that maps an SMTP reply (enhanced status code, reply code or text pattern) to a failure class, a retry count, a backoff and an action. It never applies to an Unknown_Status outcome.
+- **Outreach_Settings**: The operational subset of Outreach_Options that a Super_Admin can change without a restart (Requirement 36). The configuration file value is the default and, for limits, the ceiling.
+- **Platform_Pause**: The Super_Admin switch of Requirement 36 that stops all outreach sending of every business without cancelling anything.
 
 ## Requirements
 
@@ -115,14 +117,17 @@ Legal pages, the Business Prospecting Privacy Notice, the legitimate-interests a
 5. WHEN a Dispatcher cycle starts, THE Dispatcher SHALL process a business only if the tenant-less overload `IsModuleInPlanAsync(businessId, module)` returns true and an enabled Business_Grant exists for that business.
 6. IF a request fails the Plan_Gate or the Business_Grant check, THEN THE Portal SHALL deny the request without executing the requested action, SHALL NOT change any outreach data, and SHALL display a message indicating the module is not available for the business, or return the same message for an Ajax request with a success value of false.
 7. IF a request fails the Sales module access check, THEN THE Portal SHALL deny the request without executing the requested action and SHALL NOT change any outreach data.
-8. WHEN a Super_Admin grants the module to a business, THE Portal SHALL record the grant with the Super_Admin's user id in GrantedByUserId and the current UTC time in GrantedAtUtc.
-9. IF a Super_Admin attempts to set IsEnabled to true while TermsAcceptedAtUtc or TermsAcceptedByUserId is empty, THEN THE Portal SHALL reject the change, leave IsEnabled unchanged, and display a message indicating that terms acceptance is required.
-10. WHEN terms acceptance is recorded for a grant, THE Portal SHALL store the accepting user's id in TermsAcceptedByUserId and the current UTC time in TermsAcceptedAtUtc before IsEnabled can be set to true.
+8. THE founder SHALL maintain Business_Grants directly as records in `[outreach].[BusinessEnhancedModule]` (create, enable, disable, terms acceptance, platform host permission), and THE Portal SHALL provide no page, endpoint or code path that creates or changes a Business_Grant, and SHALL contain no code that names a particular business.
+9. THE Portal SHALL treat a Business_Grant as enabled only when IsEnabled is true and both TermsAcceptedAtUtc and TermsAcceptedByUserId are set; the database enforces this with the check constraint `CK_BusinessEnhancedModule_TermsBeforeEnable`, so a direct edit that enables a row without terms acceptance is refused, and the gate checks the same rule again.
+10. THE Portal SHALL read the Business_Grant on every gate check from the database, so that a change of a record takes effect on the next request and the next Dispatcher cycle without an application restart.
 11. WHEN the grant is created by the seed or migration for the pilot, THE Portal SHALL create it only for the 3 Inventors Limited business and SHALL create no Business_Grant for any other business.
-12. IF a user who is not a Super_Admin attempts to create, enable or disable a Business_Grant, THEN THE Portal SHALL deny the request and leave the Business_Grant unchanged.
-13. WHEN a Business_Grant is disabled or the Plan_Gate stops passing for a business, THE Dispatcher SHALL set every Outreach_Message of that business with Message_Status Draft, Approved or Queued to Cancelled within one Dispatcher cycle, and SHALL NOT submit any message of that business to SMTP in or after that cycle.
+12. THE Portal SHALL apply the gate of criterion 4 to every email-related part of the module: the outreach pages and endpoints, the email section of the prospect page, the email links of the Campaigns page, the Cold Outreach assistant card and its actions on the Digital Assistants page, the email part of the prospect import (no email drafts or eligibility fields for a business that fails the gate), the Email log and its menu entry, and the Dispatcher. The prospecting module itself remains available according to the plan.
+13. WHEN a Business_Grant is disabled or removed, or the Plan_Gate stops passing for a business, THE Dispatcher SHALL set every Outreach_Message of that business with Message_Status Draft, Approved or Queued to Cancelled within one Dispatcher cycle, and SHALL NOT submit any message of that business to SMTP after the change.
 14. IF an Outreach_Message of a business is in Message_Status Sending at the moment its gate stops passing, THEN THE Dispatcher SHALL let the in-flight submission complete, record its actual result, and SHALL NOT cancel it.
-
+15. THE Portal SHALL provide the Super_Admin administration of this module (Sender_Accounts waiting for approval across businesses, Compliance_Policies of Requirement 32 and the Outreach_Settings of Requirement 36) on one page in the existing admin area, visible and usable only by a Super_Admin, and SHALL NOT show or edit Business_Grants on it.
+16. WHEN the platform SMTP host permission (`IsPlatformSmtpAllowed`) of a Business_Grant is false, THE Dispatcher SHALL, within one Dispatcher cycle, set every Sender_Account of that business whose host equals the platform transactional SMTP host (compared case-insensitively) and whose status is Pending approval, Active or Failing to Paused with the reason "Platform mail host no longer allowed", and set every Outreach_Message of those accounts with Message_Status Draft, Approved or Queued to Cancelled with the same reason, one transaction per account; messages in Sending, Accepted, Failed and Unknown SHALL remain unchanged, and IF the transaction of an account fails, THEN THE Dispatcher SHALL roll back that account's changes, log the failure and try again in the next cycle.
+17. WHILE the platform SMTP host permission of a Business_Grant is false, THE Portal SHALL reject the save (Requirement 2 criterion 9) and the resume of a Sender_Account on the platform host with a message stating that the platform mail host is not permitted for this business, and THE Dispatcher SHALL NOT submit any message through such an account, as a re-check before submission in addition to criterion 16.
+18. WHEN the platform SMTP host permission is set to true again, THE Portal SHALL NOT resume any paused Sender_Account or restore any cancelled message automatically.
 ### Requirement 2: Sender accounts
 
 **User Story:** As an Operator, I want to register the founder mailbox as a dedicated sender account, so that outreach never uses the platform transactional mail.
@@ -138,7 +143,7 @@ Legal pages, the Business Prospecting Privacy Notice, the legitimate-interests a
 7. WHILE a Sender_Account status is Pending approval, THE Dispatcher SHALL not send any message through it.
 8. IF the submitted username equals the username of any Platform_Email_Account (compared case-insensitively), THEN THE Portal SHALL reject the save with an error message stating that platform mail accounts cannot be used for outreach and SHALL leave the stored Sender_Account unchanged.
 9. IF the submitted host equals the platform transactional SMTP host (compared case-insensitively) and the Business_Grant does not explicitly allow it, THEN THE Portal SHALL reject the save with an error message stating that the platform SMTP host is not permitted for this business and SHALL leave the stored Sender_Account unchanged.
-10. WHERE the business is 3 Inventors Limited and the Business_Grant explicitly allows the platform host, THE Portal SHALL accept a Sender_Account on the platform SMTP host.
+10. WHERE the Business_Grant explicitly allows the platform host (`IsPlatformSmtpAllowed`, set by the founder in the database; during the pilot only on the 3 Inventors Limited row), THE Portal SHALL accept a Sender_Account on the platform SMTP host.
 11. IF the submitted Daily_Cap is less than 1 or exceeds the maximum daily cap in Outreach_Options, THEN THE Portal SHALL reject the save with an error message stating the permitted range and SHALL leave the stored Sender_Account unchanged.
 12. IF saving a new Sender_Account would make the number of Active and Pending approval Sender_Accounts of the business exceed the maximum active accounts per business in Outreach_Options, THEN THE Portal SHALL reject the save with an error message stating the maximum and SHALL leave the stored data unchanged.
 13. IF the submitted IANA timezone is not a valid timezone identifier, or the Send_Window end is not later than its start, or no Send_Window day is selected, THEN THE Portal SHALL reject the save with an error message identifying each invalid field and SHALL leave the stored Sender_Account unchanged.
@@ -147,6 +152,7 @@ Legal pages, the Business Prospecting Privacy Notice, the legitimate-interests a
 16. THE Portal SHALL keep the Daily_Cap, the Send_Window and the IANA timezone as single stored values on the Sender_Account, and an edit of the Daily_Cap on the Cold_Outreach_Assistant settings screen under Requirement 28 SHALL write to that same Sender_Account value and SHALL be validated by criteria 11 and 13.
 17. WHEN a Sender_Account Daily_Cap, Send_Window or IANA timezone is changed, THE Portal SHALL record the user, the previous value, the new value and the UTC time, and THE Dispatcher SHALL apply the new value from its next cycle without an application restart.
 18. THE Portal SHALL store a Signature (plain text, 1 to 500 characters) on each Sender_Account, SHALL append it to every message sent through that account, SHALL block Approval of a message whose Sender_Account has no Signature, and WHEN the Signature is edited SHALL revoke the Approvals of unsent messages of campaigns using that account under Requirement 11.
+19. IF a Super_Admin approves a Sender_Account whose last connection test did not succeed, or was not run after the last change of host, port, security mode, username, password or from address, THEN THE Portal SHALL reject the approval with a message asking for a successful Test connection and SHALL leave the account in Pending approval.
 
 ### Requirement 3: Sender account secrets and connection test
 
@@ -357,6 +363,8 @@ Legal pages, the Business Prospecting Privacy Notice, the legitimate-interests a
 10. IF the prospect status is Converted or Disqualified when the Dispatcher is about to send a Queued message, THEN THE Dispatcher SHALL set the message to Cancelled, SHALL not submit it to SMTP, and SHALL record the reason for cancellation on the message.
 11. IF a message is in Accepted, Failed, Unknown or Cancelled status, THEN THE Portal SHALL reject any attempt to change it back to Draft, Approved, Queued or Sending, and SHALL leave the message unchanged, except the explicit Operator actions defined in Requirement 16 criteria 8 and 9 and Requirement 33 criteria 13 to 15.
 12. THE Portal SHALL list in the Open Points the UI wording question of whether Converted is described as customer or as conversion to lead, without redefining the status.
+13. WHEN a prospect status is set to Converted or Disqualified by any path (the status action on the prospect page, the activity form, Convert to Lead, or the Exclude action of the working list), THE Portal SHALL set every Outreach_Message of that prospect with Message_Status Draft, Approved or Queued to Cancelled at once, with the reason "Prospect converted" or "Prospect excluded (disqualified)", SHALL leave messages in Sending, Accepted, Failed and Unknown unchanged, and criterion 10 SHALL remain as the safeguard at send time.
+14. THE Portal SHALL provide on the prospect working list an Exclude action for prospects in Research, Ready, Contacting or Engaged, which after a SweetAlert2 confirmation sets the status to Disqualified, and a Restore action for Disqualified prospects, which sets the status to Research and does not restore cancelled messages.
 
 ### Requirement 13: Dispatcher structure and concurrency
 
@@ -812,6 +820,38 @@ Legal pages, the Business Prospecting Privacy Notice, the legitimate-interests a
 26. IF the Inbox_Reader cannot connect or authenticate in several consecutive polls (the threshold in Outreach_Options), THEN THE Portal SHALL alert through the Admin_Alert_Service and show the status on the Cold_Outreach_Assistant card, and SHALL NOT stop sending, because manual recording remains available.
 27. IF decryption of a Reply_Mailbox password fails, THEN THE Portal SHALL apply Requirement 3 criterion 10 to the Reply_Mailbox, SHALL stop reading it, and SHALL tell the Operator that the password must be re-entered.
 
+### Requirement 35: Email log
+
+**User Story:** As an Operator, I want one list of every campaign email and what happened to it, so that I can see at a glance what was sent, what is waiting and why, and match an email against the headers a mailbox received.
+
+#### Acceptance Criteria
+
+1. THE Portal SHALL provide an Email log page for an Entitled_Business that lists every Outreach_Message of that business, initial messages and follow-ups, real and Dry_Run, newest last change first, at 15 rows per page with a "Showing X-Y of Z" footer.
+2. THE Portal SHALL allow the Email log only under the access checks of Requirement 1 criterion 4, SHALL show only messages of the current business, and SHALL show the navigation entry for it in the Opportunities section of the menu, below Prospect Activity, only when the current business is an Entitled_Business.
+3. THE Portal SHALL show for each row the UTC time of the last change with the sender's local time when it differs, the prospect (linked to the prospect page), the recipient (for Dry_Run the number of test mailboxes), the subject, the campaign, the message kind (first email or follow-up) with a dry-run badge, the Message_Status and the status reason.
+4. THE Portal SHALL provide filters by campaign, Message_Status, Sender_Account, real or Dry_Run, a date range on the last change and a search on the prospect name or recipient address, applied on the server with parameterised queries.
+5. WHEN an Operator opens the details of a message, THE Portal SHALL show the from and to addresses (for Dry_Run every test mailbox), the Message-ID, the approval (user, UTC time, manual or automatic, policy version), the history (created, approved, queued, accepted or failed or cancelled, with times) and every Send_Attempt of Requirement 33 criterion 1 with its step, codes, redacted response text, matched rule and decision.
+6. THE Portal SHALL show four summary figures on the page: real messages Accepted today and Dry_Run messages Accepted today (each in the sender's local day), messages Approved or Queued, and messages Failed or in Unknown_Status.
+7. THE Portal SHALL make the Email log read-only, SHALL NOT offer approve, revoke, retry, correct or reconcile actions on it, and SHALL link to the prospect page and the Delivery problems list where those actions exist.
+8. THE Portal SHALL NOT show any password, opt-out token or unredacted server response on the Email log or its details.
+9. THE Portal SHALL state on the page that Accepted means the mail server took the email and does not prove delivery to the inbox.
+
+### Requirement 36: Live outreach settings and platform pause
+
+**User Story:** As a Super_Admin, I want to change the operational outreach settings and pause all sending without restarting the website, so that limits can be tuned and problems contained at once.
+
+#### Acceptance Criteria
+
+1. THE Portal SHALL let a Super_Admin edit, on the administration page of Requirement 1 criterion 15, these Outreach_Settings: the maximum daily cap, the maximum active accounts per business, the minimum and maximum spacing, the maximum SMTP attempts, the consecutive failure threshold, the maximum follow-up delay, the retention periods, the free webmail domains, the role-based local parts and the eligible legal statuses.
+2. THE Portal SHALL keep these settings in the configuration file only and show them read-only on the page: the dispatcher master switch, the founder user, the opt-out base URL, the opt-out rate limit (the rate limiter is built at startup), the poll interval, the parallel accounts, the lease length and the connection timeout.
+3. THE Portal SHALL treat the configuration value of each editable numeric setting as its default and as its safe bound: an upper bound for the maximum daily cap, the maximum active accounts, the maximum SMTP attempts, the failure threshold, the maximum follow-up delay and the retention periods, and a lower bound for the minimum spacing; IF a Super_Admin saves a value outside its permitted range or past its safe bound, or a minimum spacing greater than the maximum spacing, THEN THE Portal SHALL reject the whole save with a SweetAlert2 error naming every invalid field and SHALL leave every stored value unchanged. A wider value needs a configuration change and a restart.
+4. WHEN a Super_Admin saves Outreach_Settings, THE Portal SHALL write one audit entry per changed value with the user, the UTC time, the previous value and the new value.
+5. THE Dispatcher, the eligibility and approval checks and the Sender_Account validation SHALL use a saved Outreach_Setting from their next cycle or request without an application restart, reading the settings at most once per cycle and caching them for no longer than 60 seconds.
+6. IF a stored Outreach_Setting cannot be read or is invalid, THEN THE Portal SHALL use the configuration value for that setting, SHALL raise an alert through the Admin_Alert_Service, and SHALL NOT stop sending for that reason alone.
+7. THE Portal SHALL provide a "Pause all outreach sending" switch for a Super_Admin which requires a reason of 1 to 500 characters, records the user, the UTC time and the reason, and WHILE it is on THE Dispatcher SHALL NOT submit any Outreach_Message of any business, SHALL keep Queued messages Queued and SHALL cancel nothing.
+8. WHEN the platform pause is switched off, THE Portal SHALL record the user, the UTC time and a reason, and THE Dispatcher SHALL resume from its next cycle.
+9. THE Portal SHALL NOT allow an Outreach_Setting or the platform pause to start sending while the dispatcher master switch in the configuration file is off.
+
 ## Open Points
 
 The founder must confirm these provisional values.
@@ -826,9 +866,9 @@ The founder must confirm these provisional values.
 8. The company registration number comes from the `CompanyRegistrationNumber` field of the Business_Profile. The Operator must make sure it is filled in on the Business Profile page before go-live; when it is empty it is omitted from the footer and the opt-out page.
 9. Follow-up delay of 7 Business_Days and single follow-up.
 10. Minimum and maximum spacing between sends, and the maximum SMTP retry attempts.
-11. Whether List-Unsubscribe headers are covered by the mail server DKIM signature (to be verified).
+11. Answered for chaplin.events on 15 Dec 2026: the MailEnable DKIM signature covers `List-Unsubscribe` and `List-Unsubscribe-Post` (seen in the `h=` list of the received message). The DKIM_Header_Verification note can be recorded for that sender once the recording buttons exist; a new sending domain needs the same check.
 12. Product mismatch of the campaign Chaplin-Pro-30-Cyprus-Prospects (shows Business Portal), and the UI wording for Converted.
-13. Whether a Business_Grant may allow a Sender_Account on the platform SMTP host for 3 Inventors Limited.
+13. Decided: Business_Grants, including the platform host permission (`IsPlatformSmtpAllowed`), are records in `[outreach].[BusinessEnhancedModule]` that the founder maintains in the database; the Portal has no grant screen and no code for a particular business (Requirement 1 criterion 8). During the pilot only the 3 Inventors Limited row allows the platform host. Withdrawing it takes effect within one dispatcher cycle: the senders on the platform host are paused and their unsent emails cancelled (Requirement 1 criteria 16 to 18).
 14. Founder user designated to complete Go_Live_Checklist items.
 15. Decided: per-campaign Send_Window and send spacing overrides are not provided. Send_Window, timezone and spacing come from the Sender_Account and Outreach_Options only.
 16. Operational check, not a build item: confirm that the production Data_Protection_Key_Ring location on the server is persistent across restarts and redeploys and is included in backups. If the key ring is lost, Sender_Account passwords must be re-entered, and the existing Stripe API keys are affected by the same risk.

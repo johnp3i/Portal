@@ -119,6 +119,9 @@
     <button data-t="s7">7 Review queue</button>
     <button data-t="s8">8 Delivery problems</button>
     <button data-t="s9">9 Outcome review (Phase D)</button>
+    <button data-t="s10">10 Super Admin: senders + policies</button>
+    <button data-t="s11">11 Email log</button>
+    <button data-t="s12">12 Suppression list</button>
   </div>
 
   <!-- ============ 1. SENDER ACCOUNTS ============ -->
@@ -193,6 +196,37 @@ www.3inventors.com</textarea><div class="hint">Max 500 characters. Editing it ca
       </div>
       <div class="note">Changing host, port, security, username, password or from address sends the account back to <b>Pending approval</b>. Daily cap is edited on the assistant settings screen (tab 2).</div>
       <div class="actions" style="margin-top:16px"><button class="btn btn-primary" onclick="saveAcc()">Save</button><button class="btn btn-secondary">Cancel</button></div>
+    </section>
+
+    <section class="card gap" style="margin-top:24px">
+      <div class="section-label">Outreach profiles <span class="small muted">(who the email says it is from, and the legal footer)</span></div>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Profile</th><th>Product</th><th>Legal entity</th><th>Used by</th><th>Ready for activation</th><th></th></tr></thead>
+          <tbody>
+            <tr><td><b>Chaplin Pro</b></td><td>Chaplin Pro &middot; pro.chaplin.events</td><td>3 Inventors Limited</td><td>2 senders &middot; 1 campaign</td><td><span class="pill p-amb">Missing: privacy notice URL, contact email</span></td>
+              <td><button class="btn btn-secondary btn-sm">Edit</button></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="section-label">Edit outreach profile</div>
+      <div class="grid3">
+        <div class="field"><label>Profile name</label><input value="Chaplin Pro" /></div>
+        <div class="field"><label>Product name</label><input value="Chaplin Pro" /><div class="hint">Shown as "This email is a commercial introduction to ..." and on the product link line.</div></div>
+        <div class="field"><label>Product URL</label><input value="https://pro.chaplin.events" /><div class="hint">Required before a campaign can be activated. Added once, after your text.</div></div>
+        <div class="field"><label>Legal entity name</label><input value="3 Inventors Limited" /></div>
+        <div class="field"><label>Registration jurisdiction</label><input value="Republic of Cyprus" /></div>
+        <div class="field"><label>Registered office address</label><input value="18 Michael Karaoli, 2108 Aglantzia, Nicosia, Cyprus" /></div>
+        <div class="field"><label>Business Prospecting Privacy Notice URL</label><input value="" placeholder="https://www.3inventors.com/legal/business-prospecting" /><div class="hint">Empty until the notice is published. Approval is blocked while it is empty.</div></div>
+        <div class="field"><label>Contact email</label><input value="" placeholder="privacy@3inventors.com" /><div class="hint">Shown in the footer and used for the List-Unsubscribe mailto.</div></div>
+        <div class="field"><label>Opt-out base URL (optional)</label><input value="" placeholder="https://portal.3inventors.com" /><div class="hint">Leave empty to use the platform address. Must be https.</div></div>
+      </div>
+      <div class="note">Company registration number: <b>HE000000</b>, read from the Business Profile, not entered here. If it is empty it is left out of the footer and a warning is shown when a campaign is activated. <a href="#" style="color:var(--blue);font-weight:800">Open Business Profile</a></div>
+      <div class="note warn">Saving changes to this profile cancels the approvals of unsent messages that use it, because their footer changes. Editing the opt-out base URL or the privacy notice also clears the "Opt-out tested" go-live item of the senders using it.</div>
+      <div class="actions" style="margin-top:16px"><button class="btn btn-primary" onclick="swInfo('Profile saved','3 approvals of unsent messages were cancelled. Approve them again in the review queue.')">Save profile</button><button class="btn btn-secondary">Cancel</button></div>
     </section>
   </div>
 
@@ -272,6 +306,17 @@ www.3inventors.com</textarea><div class="hint">Max 500 characters. Editing it ca
     <div class="note dry gap" style="margin-top:0">Dry run is ON. Messages are delivered only to the 3 test mailboxes. No prospect receives anything.</div>
 
     <section class="card gap">
+      <div class="section-label">Where this campaign stands</div>
+      <div class="grid2">
+        <div class="kv"><span>Campaign status <span class="small muted">(your organising label: Draft, Active, Closed)</span></span><b><span class="pill p-grn">Active</span></b></div>
+        <div class="kv"><span>Email activation <span class="small muted">(the checks below passed once)</span></span><b><span class="pill p-grn">Activated</span> <span class="small muted">27 Nov 2026 &middot; John Papamichael</span></b></div>
+        <div class="kv"><span>Dry run <span class="small muted">(test mailboxes only)</span></span><b><span class="pill p-blu">ON</span></b></div>
+        <div class="kv"><span>Campaign pause <span class="small muted">(kill switch)</span></span><b><span class="pill p-gry">Not paused</span></b></div>
+      </div>
+      <p class="small muted" style="margin-top:10px">Emails leave only when all four agree: status Active, activated, not paused, and either dry run (test mailboxes) or an approved compliance policy with a complete go-live checklist (real prospects). A Closed campaign or one past its end date cancels its unsent emails.</p>
+    </section>
+
+    <section class="card gap">
       <div class="section-label">Configuration</div>
       <div class="grid3">
         <div class="field"><label>Channel</label><select><option>Email</option><option>Call</option></select></div>
@@ -287,7 +332,18 @@ www.3inventors.com</textarea><div class="hint">Max 500 characters. Editing it ca
         <div><div class="small muted">Effective daily limit</div><b>5</b></div>
       </div>
       <div class="note warn">The company registration number is read from the Business Profile. It is currently <b>set</b> and will appear in the footer. If it were empty it would be left out. <a href="#" style="color:var(--blue);font-weight:800">Open Business Profile</a></div>
-      <div class="actions" style="margin-top:16px"><button class="btn btn-primary" onclick="swInfo('Saved','Campaign settings saved.')">Save</button></div>
+      <div class="note">Choosing Email needs a market, a sender account and an outreach profile. Changing the channel, sender, profile or market cancels the approvals of unsent emails, moves the drafts to the new sender and profile, and clears the email activation.</div>
+      <div class="actions" style="margin-top:16px"><button class="btn btn-primary" onclick="swInfo('Saved','Campaign settings saved. 4 approvals were cancelled because the sender changed. Activate the campaign again.')">Save</button></div>
+    </section>
+
+    <section class="card gap">
+      <div class="section-label">Email activation</div>
+      <div class="check"><span class="tick ok">&check;</span><div><b>Channel is Email</b></div></div>
+      <div class="check"><span class="tick ok">&check;</span><div><b>Sender account approved and active</b><div class="small muted">John Papamichael</div></div></div>
+      <div class="check"><span class="tick"></span><div><b>Outreach profile complete</b><div class="small muted">Missing: privacy notice URL, contact email</div></div></div>
+      <div class="check"><span class="tick ok">&check;</span><div><b>Compliance policy for UK</b><div class="small muted">Not needed while dry run is on. Needed again before switching dry run off.</div></div></div>
+      <div class="actions" style="margin-top:14px"><button class="btn btn-primary" disabled>Activate for email</button></div>
+      <p class="small muted" style="margin-top:8px">Activation never sends anything by itself. It is the switch that lets the dispatcher pick approved emails of this campaign.</p>
     </section>
 
     <section class="card gap">
@@ -321,6 +377,8 @@ www.3inventors.com</textarea><div class="hint">Max 500 characters. Editing it ca
         <div class="field"><label>Mailbox 2</label><input value="john.test@outlook.com" /></div>
         <div class="field"><label>Mailbox 3</label><input value="ops@3inventors.com" /></div>
       </div>
+      <p class="small muted" style="margin-top:8px">Dry-run emails go only here, with the same footer and headers as real ones. They use no daily quota, create no activity and never suppress anyone. A prospect's address cannot be a test mailbox.</p>
+      <div class="actions" style="margin-top:12px"><button class="btn btn-primary btn-sm" onclick="swInfo('Test mailboxes saved','3 test mailboxes saved.')">Save test mailboxes</button></div>
     </section>
 
     <section class="card gap">
@@ -362,20 +420,29 @@ www.3inventors.com</textarea><div class="hint">Max 500 characters. Editing it ca
     </div>
 
     <section class="card gap">
-      <div class="section-label">Email eligibility</div>
+      <div class="section-label">Email eligibility <span class="small muted">(all must be met; the same checks run again just before sending)</span></div>
       <div class="grid2">
         <div>
-          <div class="check"><span class="tick ok">&check;</span><div><b>Public business email</b><div class="small muted">info@brightlineevents.co.uk <span class="pill p-grn">Role-based address</span></div></div></div>
-          <div class="check"><span class="tick ok">&check;</span><div><b>Evidence or source URL</b><div class="small muted">brightlineevents.co.uk/contact (shown in the email footer as the source)</div></div></div>
-          <div class="check"><span class="tick ok">&check;</span><div><b>Address verified on the company's public page</b><div class="small muted">John Papamichael &middot; 27 Nov 2026</div></div></div>
+          <div class="check"><span class="tick ok">&check;</span><div><b>Public business email address</b><div class="small muted">info@brightlineevents.co.uk <span class="pill p-grn">Role-based address</span></div></div></div>
+          <div class="check"><span class="tick ok">&check;</span><div><b>Evidence or source URL</b><div class="small muted">https://brightlineevents.co.uk/contact (shown in the email footer as the source)</div></div></div>
+          <div class="check"><span class="tick ok">&check;</span><div><b>Address verified by an operator</b><div class="small muted">On https://brightlineevents.co.uk/contact &middot; John Papamichael &middot; 27 Nov 2026. Cleared automatically if the address or the legal status changes.</div></div></div>
+          <div class="check"><span class="tick ok">&check;</span><div><b>Eligible corporate legal status</b><div class="small muted">limited company <span class="small muted">(eligible: limited company, LLP)</span></div></div></div>
+          <div class="check"><span class="tick"></span><div><b>Approved message</b><div class="small muted">Missing: approve the email below (or use the review queue)</div></div></div>
         </div>
         <div>
-          <div class="check"><span class="tick ok">&check;</span><div><b>Corporate legal status</b><div class="small muted">Limited company (eligible). Not a free webmail address.</div></div></div>
           <div class="check"><span class="tick ok">&check;</span><div><b>Not suppressed</b><div class="small muted">No address or domain match</div></div></div>
-          <div class="check"><span class="tick"></span><div><b>Approved message</b><div class="small muted">Missing: approve the email below (or use the review queue)</div></div></div>
+          <div class="check"><span class="tick ok">&check;</span><div><b>Not a free webmail address</b><div class="small muted">brightlineevents.co.uk is a company domain</div></div></div>
+          <div class="check"><span class="tick ok">&check;</span><div><b>No negative stop point</b><div class="small muted">The last contact was not negative</div></div></div>
+          <div class="check"><span class="tick ok">&check;</span><div><b>Prospect not converted or disqualified</b><div class="small muted">Status Ready</div></div></div>
         </div>
       </div>
       <div class="note">A named address such as john.smith@... is allowed but is personal data in a corporate context. It is flagged here as information; it does not block sending.</div>
+      <div class="note warn"><span class="pill p-amb">SAME COMPANY</span> Another prospect of this business uses an address at brightlineevents.co.uk. Check that you are not contacting the same company twice before approving.</div>
+      <div class="filters" style="margin-top:14px">
+        <div class="field"><label>Legal status</label><input value="limited company" /></div>
+        <div class="field" style="min-width:300px"><label>Page where you checked the address</label><input value="https://brightlineevents.co.uk/contact" /></div>
+        <div style="padding-bottom:2px"><button class="btn btn-secondary" onclick="swInfo('Address verified','Recorded with your name and time for this address and page.')">Mark address verified</button></div>
+      </div>
     </section>
 
     <section class="card gap">
@@ -410,7 +477,8 @@ Kind regards,
 John Papamichael
 Founder | 3 Inventors Limited
 www.3inventors.com</div>
-            <div class="ft">3 Inventors Limited, registered in the Republic of Cyprus. Company registration number: HE000000 (read from the Business Profile). Registered office: 18 Michael Karaoli, 2108 Aglantzia, Nicosia, Cyprus.<br>This is a commercial introduction to Chaplin Pro. We obtained your business contact details from publicly available business information at brightlineevents.co.uk/contact.<br>If you do not wish to receive further marketing from us, <a style="color:var(--blue)" href="#">click here</a> or simply reply to this email and we will remove you straight away.<br>Business Prospecting Privacy Notice: https://www.3inventors.com/legal/business-prospecting &middot; Contact: privacy@3inventors.com</div>
+            <div class="ft">3 Inventors Limited, registered in Republic of Cyprus, company number HE000000. Registered office: 18 Michael Karaoli, 2108 Aglantzia, Nicosia, Cyprus.<br>This email is a commercial introduction to Chaplin Pro.<br>We obtained your business contact details from publicly available business information at <a style="color:var(--blue)" href="#">https://brightlineevents.co.uk/contact</a>.<br>To stop receiving these emails, <a style="color:var(--blue)" href="#">use this link</a> or simply reply to this email. Opt-outs are honoured immediately.<br>Privacy notice: <a style="color:var(--blue)" href="#">https://www.3inventors.com/legal/business-prospecting</a><br>Contact: privacy@3inventors.com</div>
+            <div class="small muted" style="margin-top:8px">Built by the same code that sends the email. Footer wording is pending legal review.</div>
           </div>
         </div>
       </div>
@@ -424,6 +492,13 @@ www.3inventors.com</div>
         <div><div class="small muted">Follow-up</div><span class="pill p-gry">Not due &middot; 7 business days after sending &middot; always reviewed by you</span></div>
       </div>
       <div class="note">After sending, "Accepted" means the mail server took the message. It does not mean it reached the inbox.</div>
+      <div class="small muted" style="margin:16px 0 6px;font-weight:700">How other states look (examples):</div>
+      <div class="note"><span class="pill p-blu">Queued</span> <b>Waiting:</b> Compliance policy approved; checked 2 Dec 2026 10:15 UTC. The email stays queued and is checked again automatically.</div>
+      <div class="note"><span class="pill p-blu">Queued</span> <b>Waiting:</b> Daily limit reached for 2 Dec 2026 (Europe/London); next try after local midnight.</div>
+      <div class="note warn"><span class="pill p-gry">Cancelled</span> <b>Not sent:</b> Not suppressed. The address was suppressed after the email was queued.</div>
+      <div class="note warn"><span class="pill p-red">Failed</span> Address does not exist (SMTP 550 5.1.1), attempt 1. The address was suppressed. <button class="btn btn-secondary btn-sm" onclick="swInfo('Correct the address','Enter the right address. The email goes back to Draft and needs a new approval.')">Correct address</button></div>
+      <div class="note warn"><span class="pill p-amb">Unknown</span> The connection ended after the email data started, so it may or may not have been delivered. It is never retried automatically, and follow-ups wait until you decide.
+        <div class="actions" style="margin-top:8px"><button class="btn btn-secondary btn-sm" onclick="swInfo('Confirmed sent','Recorded as Accepted. The activity was added.')">Confirmed sent</button><button class="btn btn-secondary btn-sm" onclick="swInfo('Confirmed not sent','Recorded as Failed. Use Retry to send it once more.')">Confirmed not sent</button></div></div>
     </section>
 
     <section class="card">
@@ -703,6 +778,347 @@ www.3inventors.com</div>
       <div class="pager"><div class="info">Showing 1-2 of 2</div><div><button class="on">1</button></div></div>
     </section>
   </div>
+
+  <!-- ============ 10. SUPER ADMIN: GRANTS + POLICIES ============ -->
+  <div class="screen" id="s10">
+    <div class="breadcrumb">Admin / <a href="#">Platform</a> / <b>Cold outreach</b></div>
+    <div class="topbar">
+      <div>
+        <div class="eyebrow"><span class="dot"></span> Super Admin &middot; Cold outreach</div>
+        <h1>Cold outreach administration</h1>
+        <p class="sub">Sender accounts waiting for approval, the compliance policy of each market, and the platform settings. Only Super Admins see this page. Every change is recorded with your name and the time.</p>
+      </div>
+      <div class="actions"><button class="btn btn-secondary" onclick="swInfo('Help','Opens the outreach help, section: The go-live checklist.')">? How email outreach works</button></div>
+    </div>
+
+    <div class="kpis gap">
+      <div class="kpi"><div class="l">Senders waiting</div><div class="v">1</div><div class="d">need your approval</div></div>
+      <div class="kpi"><div class="l">Policies approved</div><div class="v">0</div><div class="d">1 draft waiting</div></div>
+      <div class="kpi"><div class="l">Sending</div><div class="v" style="font-size:20px"><span class="pill p-grn">Running</span></div><div class="d">dispatcher on, not paused</div></div>
+    </div>
+
+    <div class="note" style="margin:0 0 22px">Business grants are not managed on this page. They are records in <b>[outreach].[BusinessEnhancedModule]</b> that the founder maintains in the database (enabled, terms acceptance, platform mail host). A change applies on the next request and the next dispatcher cycle.</div>
+
+    <!-- Senders waiting -->
+    <section class="card gap">
+      <div class="section-label">Sender accounts waiting for approval</div>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Business</th><th>From</th><th>Host</th><th>Last test</th><th>Changed</th><th></th></tr></thead>
+          <tbody>
+            <tr><td><b>3 Inventors Limited</b></td><td>Chaplin - Sales &lt;sales@pro.chaplin.events&gt;</td><td class="small">mail.3inventors.com:587 &middot; SSL on connect</td><td><span class="pill p-grn">Passed</span> <span class="small muted">15 Dec 11:02 UTC</span></td><td class="small">New account</td><td><button class="btn btn-primary btn-sm" onclick="approveAcc()">Approve</button> <a class="btn btn-secondary btn-sm" href="#">Open</a></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="note">An account is approved only after a passed connection test. Changing its connection settings sends it back here and clears the test result, so it must be tested again.</div>
+    </section>
+
+    <!-- Compliance policies -->
+    <section class="card gap">
+      <div class="section-label">Compliance policies <span class="small muted" style="text-transform:none;letter-spacing:0">(one per business and market; real emails to a market need an Approved policy)</span></div>
+      <div class="filters" style="margin-bottom:14px">
+        <div class="field"><label>Business</label><select><option>3 Inventors Limited</option><option>Northwind Events Ltd</option></select></div>
+        <div class="field"><label>Status</label><select><option>Current (not superseded)</option><option>All versions</option></select></div>
+        <div style="padding-bottom:2px"><button class="btn btn-primary">Filter</button> <button class="btn btn-secondary">Clear</button></div>
+      </div>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Market</th><th class="num">Version</th><th>Status</th><th>Document references</th><th>Approved</th><th>Campaigns</th><th></th></tr></thead>
+          <tbody>
+            <tr>
+              <td><b>UK</b></td><td class="num">1</td><td><span class="pill p-amb">Draft</span></td>
+              <td class="small" style="white-space:normal;max-width:320px">LIA-2026-01 (legitimate interests assessment) &middot; Opinion pending (Harper &amp; Co.) &middot; Business Prospecting Privacy Notice v1</td>
+              <td class="small muted">&mdash;</td>
+              <td class="small">Cold Emails (dry run)</td>
+              <td><button class="btn btn-secondary btn-sm" onclick="editPolicy()">Edit</button> <button class="btn btn-primary btn-sm" onclick="approvePolicy()">Approve</button></td>
+            </tr>
+            <tr>
+              <td><b>IE</b></td><td class="num">2</td><td><span class="pill p-red">Suspended</span></td>
+              <td class="small" style="white-space:normal;max-width:320px">LIA-2026-IE &middot; Opinion O-114 &middot; Privacy Notice v1</td>
+              <td class="small">2 Dec 2026<div class="muted">John Papamichael</div></td>
+              <td class="small">none active</td>
+              <td><button class="btn btn-secondary btn-sm" onclick="newVersion()">New version</button></td>
+            </tr>
+            <tr style="opacity:.6">
+              <td>IE</td><td class="num">1</td><td><span class="pill p-gry">Superseded</span></td>
+              <td class="small">LIA-2025-IE</td>
+              <td class="small">20 Nov 2026</td>
+              <td class="small muted">&mdash;</td>
+              <td></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="actions" style="margin-top:14px"><button class="btn btn-primary btn-sm" onclick="newPolicy()">+ New policy</button></div>
+      <div class="note">Approve needs the document references and your confirmation that the legal opinion, the privacy notice and the legitimate interests assessment are in place. Suspend stops real emails to that market at once (they wait in the queue). A change of wording creates a new version; the previous one becomes Superseded and stays for the record. Emails approved under an older version need a new approval.</div>
+    </section>
+
+    <!-- Live settings (step 5) -->
+    <section class="card">
+      <div class="section-label">Platform settings <span class="pill p-blu">STEP 5</span> <span class="small muted" style="text-transform:none;letter-spacing:0">(used from the next dispatcher cycle, no restart; every change is logged)</span></div>
+      <div class="filters" style="justify-content:space-between;margin-bottom:16px">
+        <div class="switch"><span class="sw on"></span> Sending allowed</div>
+        <button class="btn btn-danger btn-sm" onclick="pauseAll()">Pause all outreach sending</button>
+      </div>
+      <div class="grid3">
+        <div class="field"><label>Daily cap ceiling</label><input value="8" /><div class="hint">1 to 10 (config value is the upper bound)</div></div>
+        <div class="field"><label>Active senders per business</label><input value="3" /><div class="hint">1 to 3 (config upper bound)</div></div>
+        <div class="field"><label>Max SMTP attempts</label><input value="3" /><div class="hint">1 to 3 (config upper bound)</div></div>
+        <div class="field"><label>Minimum spacing (seconds)</label><input value="180" /><div class="hint">at least 120 (config lower bound)</div></div>
+        <div class="field"><label>Maximum spacing (seconds)</label><input value="420" /><div class="hint">not below the minimum spacing</div></div>
+        <div class="field"><label>Failures before a sender pauses</label><input value="3" /><div class="hint">1 to 3 (config upper bound)</div></div>
+        <div class="field"><label>Follow-up delay ceiling (business days)</label><input value="30" /><div class="hint">1 to 30 (config upper bound)</div></div>
+        <div class="field"><label>Keep uncontacted prospects (days)</label><input value="180" /><div class="hint">1 to 180 (config upper bound)</div></div>
+        <div class="field"><label>Keep contacted prospects (days)</label><input value="365" /><div class="hint">1 to 365 (config upper bound)</div></div>
+      </div>
+      <div class="grid2" style="margin-top:16px">
+        <div class="field"><label>Free webmail domains (one per line)</label><textarea>gmail.com
+outlook.com
+hotmail.com
+yahoo.com
+icloud.com</textarea></div>
+        <div class="field"><label>Eligible legal statuses (one per line)</label><textarea>limited company
+LLP</textarea><div class="hint">Add a status only after legal confirmation.</div></div>
+      </div>
+      <div class="actions" style="margin-top:14px"><button class="btn btn-primary" onclick="saveSettings()">Save settings</button></div>
+      <div class="note">Values here can only tighten or relax inside the limits of the config file; widening a limit needs a config change and a restart. Kept in the config file on purpose (shown here read-only): the dispatcher master switch, the founder user, the opt-out base URL, the opt-out rate limit, and the poll, parallelism, lease and timeout values. If a saved value here is invalid, the config value is used and an alert is raised.</div>
+    </section>
+  </div>
+
+  <!-- ============ 11. EMAIL LOG ============ -->
+  <div class="screen" id="s11">
+    <div class="breadcrumb">Sales / Prospecting / <a href="#">Outreach</a> / <b>Email log</b></div>
+    <div class="topbar">
+      <div>
+        <div class="eyebrow"><span class="dot"></span> Outreach &middot; Email log</div>
+        <h1>Email log</h1>
+        <p class="sub">Every campaign email and what happened to it: approved, queued, accepted by the mail server, failed or cancelled. Read-only. Retry, correct and reconcile stay on the prospect page and in Delivery problems.</p>
+      </div>
+      <div class="actions"><a class="btn btn-secondary" href="#">&larr; Back to Campaigns</a> <a class="btn btn-secondary" href="#">Delivery problems</a></div>
+    </div>
+
+    <div class="kpis gap">
+      <div class="kpi"><div class="l">Accepted today</div><div class="v">0</div><div class="d">real emails, sender local day</div></div>
+      <div class="kpi"><div class="l">Dry run today</div><div class="v">1</div><div class="d">to the test mailboxes</div></div>
+      <div class="kpi"><div class="l">Waiting</div><div class="v">2</div><div class="d">approved or queued</div></div>
+      <div class="kpi"><div class="l">Problems</div><div class="v">1</div><div class="d">failed or unknown</div></div>
+    </div>
+
+    <section class="card" style="margin-bottom:22px">
+      <div class="filters">
+        <div class="field"><label>Campaign</label><select><option>All campaigns</option><option>Cold Emails</option></select></div>
+        <div class="field"><label>Status</label><select><option>All</option><option>Draft</option><option>Approved / Queued</option><option>Accepted</option><option>Failed</option><option>Unknown</option><option>Cancelled</option></select></div>
+        <div class="field"><label>Sender</label><select><option>All senders</option><option>johnny@chaplin.events</option></select></div>
+        <div class="field"><label>Type</label><select><option>Real and dry run</option><option>Real only</option><option>Dry run only</option></select></div>
+        <div class="field"><label>From</label><input type="date" value="2026-12-01" /></div>
+        <div class="field"><label>To</label><input type="date" value="2026-12-15" /></div>
+        <div class="field"><label>Prospect or address</label><input placeholder="Search" /></div>
+        <div style="padding-bottom:2px"><button class="btn btn-primary">Filter</button> <button class="btn btn-secondary">Clear</button></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Last change</th><th>Prospect</th><th>Recipient</th><th>Subject</th><th>Campaign</th><th>Email</th><th>Status</th><th>Reason</th><th></th></tr></thead>
+          <tbody>
+            <tr>
+              <td>15 Dec 12:48<div class="small muted">14:48 sender time</div></td>
+              <td><a href="#" style="color:var(--blue);font-weight:700">Acme Events Co.</a></td>
+              <td class="small">3 test mailboxes</td>
+              <td class="small">Speaker and sponsor coordination at Acme Events</td>
+              <td class="small">Cold Emails</td>
+              <td><span class="pill p-gry">FIRST</span> <span class="pill p-blu">DRY RUN</span></td>
+              <td><span class="pill p-grn">Accepted</span></td>
+              <td class="small muted">Accepted by the mail server</td>
+              <td><button class="btn btn-secondary btn-sm" onclick="showLogDetail()">Details</button></td>
+            </tr>
+            <tr>
+              <td>15 Dec 12:40</td>
+              <td><a href="#" style="color:var(--blue);font-weight:700">Brightside Productions Ltd</a></td>
+              <td class="small">hello@brightside.co.uk</td>
+              <td class="small">Crew planning for Brightside's spring tour</td>
+              <td class="small">Cold Emails</td>
+              <td><span class="pill p-gry">FIRST</span> <span class="pill p-blu">DRY RUN</span></td>
+              <td><span class="pill p-blu">Queued</span></td>
+              <td class="small muted">Waiting: next send after 12:55 (spacing)</td>
+              <td><button class="btn btn-secondary btn-sm" onclick="showLogDetail()">Details</button></td>
+            </tr>
+            <tr>
+              <td>15 Dec 11:20</td>
+              <td><a href="#" style="color:var(--blue);font-weight:700">Harbour Stage Ltd</a></td>
+              <td class="small">office@harbourstage.co.uk</td>
+              <td class="small">Shift planning for Harbour Stage</td>
+              <td class="small">Cold Emails</td>
+              <td><span class="pill p-gry">FIRST</span></td>
+              <td><span class="pill p-amb">Approved</span></td>
+              <td class="small muted">Waiting: compliance policy for UK is not approved</td>
+              <td><button class="btn btn-secondary btn-sm" onclick="showLogDetail()">Details</button></td>
+            </tr>
+            <tr>
+              <td>14 Dec 16:02</td>
+              <td><a href="#" style="color:var(--blue);font-weight:700">Giannis P.</a></td>
+              <td class="small">kondor48@outlook.com</td>
+              <td class="small">(no draft)</td>
+              <td class="small">Cold Emails</td>
+              <td><span class="pill p-gry">FIRST</span></td>
+              <td><span class="pill p-gry">Cancelled</span></td>
+              <td class="small muted">Prospect excluded (disqualified)</td>
+              <td><button class="btn btn-secondary btn-sm" onclick="showLogDetail()">Details</button></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="pager"><div class="info">Showing 1-4 of 4</div><div><button class="on">1</button></div></div>
+      <div class="note">Times are UTC, with the sender's local time when it differs. Dry-run emails are listed with all their test mailboxes and never count toward the daily cap.</div>
+    </section>
+
+    <!-- Detail, shown in a modal in the real page -->
+    <section class="card gap24">
+      <div class="section-label">Details &middot; Acme Events Co. &middot; first email <span class="small muted" style="text-transform:none;letter-spacing:0">(opens as a dialog from the Details button)</span></div>
+      <div class="two">
+        <div>
+          <div class="kv"><span>Status</span><b><span class="pill p-grn">Accepted</span> 15 Dec 2026 12:48:23 UTC</b></div>
+          <div class="kv"><span>From</span><b>Chaplin - Johnny &lt;johnny@chaplin.events&gt;</b></div>
+          <div class="kv"><span>To</span><b>kondor48@outlook.com, giannis.papamichael@outlook.com, giannis.papamichael.more@gmail.com <span class="pill p-blu">DRY RUN</span></b></div>
+          <div class="kv"><span>Message-ID</span><b>&lt;N60U9ZBC3VU4.1N5VENFG5COI@chaplin.events&gt;</b></div>
+          <div class="kv"><span>Approved</span><b>15 Dec 12:31 UTC &middot; Giannis Papamichael &middot; manual</b></div>
+          <div class="kv"><span>Policy version at approval</span><b>none (dry run)</b></div>
+          <div class="kv"><span>Last server reply</span><b class="small">250 2.0.0 Message queued for delivery</b></div>
+          <div class="actions" style="margin-top:14px"><a class="btn btn-secondary btn-sm" href="#">Open prospect</a></div>
+        </div>
+        <div>
+          <div class="section-label">History</div>
+          <div class="timeline">
+            <div><b>Imported as draft</b> <span class="small muted">15 Dec 12:20</span></div>
+            <div><b>Approved</b> <span class="small muted">12:31 &middot; Giannis Papamichael</span></div>
+            <div><b>Queued</b> <span class="small muted">12:47 &middot; all checks passed</span></div>
+            <div><b>Attempt 1: accepted</b> <span class="small muted">12:48:23 &middot; reply 250</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="section-label" style="margin-top:18px">Send attempts</div>
+      <div class="scroll">
+        <table>
+          <thead><tr><th class="num">#</th><th>Time (UTC)</th><th>Reached</th><th>Reply</th><th>Server response</th><th>Rule</th><th>Decision</th></tr></thead>
+          <tbody>
+            <tr><td class="num">1</td><td>15 Dec 12:48:20</td><td>Accepted</td><td>250 &middot; 2.0.0</td><td class="small muted">Message queued for delivery</td><td class="small muted">&mdash;</td><td><span class="pill p-grn">Accepted</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="note">"Accepted" means the mail server took the email. It does not prove it reached the inbox. Server responses are shortened and never show passwords or tokens.</div>
+    </section>
+  </div>
+
+  <!-- ============ 12. SUPPRESSION LIST ============ -->
+  <div class="screen" id="s12">
+    <div class="breadcrumb">Sales / Prospecting / <a href="#">Outreach</a> / <b>Suppression list</b></div>
+    <div class="topbar">
+      <div>
+        <div class="eyebrow"><span class="dot"></span> Outreach &middot; Suppression list</div>
+        <h1>Suppression list</h1>
+        <p class="sub">Every address and company domain that is never emailed again by this business, in any campaign: opt-outs from the page or by reply, hard bounces, objections and manual entries. Open the prospect to read its history.</p>
+      </div>
+      <div class="actions"><a class="btn btn-secondary" href="#">&larr; Back to Campaigns</a> <a class="btn btn-secondary" href="#">Email log</a></div>
+    </div>
+
+    <div class="kpis gap">
+      <div class="kpi"><div class="l">Opt-outs</div><div class="v">3</div><div class="d">2 from the page, 1 by reply</div></div>
+      <div class="kpi"><div class="l">Hard bounces</div><div class="v">1</div><div class="d">address does not exist</div></div>
+      <div class="kpi"><div class="l">Company domains</div><div class="v">1</div><div class="d">nobody at the company is emailed</div></div>
+      <div class="kpi"><div class="l">Last 30 days</div><div class="v">4</div><div class="d">new entries of any source</div></div>
+    </div>
+
+    <section class="card" style="margin-bottom:22px">
+      <div class="filters">
+        <div class="field"><label>Source</label><select><option>All sources</option><option selected>Opt-outs (page and reply)</option><option>Opt-out page</option><option>Opt-out by reply</option><option>Hard bounce</option><option>Objection</option><option>Manual</option></select></div>
+        <div class="field"><label>Type</label><select><option>Address and domain</option><option>Address</option><option>Domain</option></select></div>
+        <div class="field"><label>Campaign</label><select><option>All campaigns</option><option>Cold Emails</option></select></div>
+        <div class="field"><label>From</label><input type="date" value="2026-12-01" /></div>
+        <div class="field"><label>To</label><input type="date" value="2026-12-31" /></div>
+        <div class="field"><label>Address or domain</label><input placeholder="Search" /></div>
+        <div style="padding-bottom:2px"><button class="btn btn-primary">Filter</button> <button class="btn btn-secondary">Clear</button></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Date (UTC)</th><th>Address or domain</th><th>Type</th><th>Source</th><th>Reason</th><th>Prospect</th><th>Campaign</th><th>Emails cancelled</th><th></th></tr></thead>
+          <tbody>
+            <tr>
+              <td>16 Dec 14:05</td>
+              <td><b>info@brightside.co.uk</b></td>
+              <td><span class="pill p-gry">ADDRESS</span></td>
+              <td><span class="pill p-amb">OPT-OUT PAGE</span></td>
+              <td class="small">"Not relevant for us right now"</td>
+              <td><a href="#" style="color:var(--blue);font-weight:700">Brightside Productions Ltd</a><div class="small muted">Contacting</div></td>
+              <td class="small">Cold Emails</td>
+              <td class="num">1</td>
+              <td><button class="btn btn-danger btn-sm" onclick="removeSuppression()">Remove</button></td>
+            </tr>
+            <tr>
+              <td>16 Dec 14:05</td>
+              <td><b>brightside.co.uk</b></td>
+              <td><span class="pill p-blu">DOMAIN</span></td>
+              <td><span class="pill p-amb">OPT-OUT PAGE</span></td>
+              <td class="small">"Not relevant for us right now"</td>
+              <td><a href="#" style="color:var(--blue);font-weight:700">Brightside Productions Ltd</a><div class="small muted">+1 colleague</div></td>
+              <td class="small">Cold Emails</td>
+              <td class="num">1</td>
+              <td><button class="btn btn-danger btn-sm" onclick="removeSuppression()">Remove</button></td>
+            </tr>
+            <tr>
+              <td>15 Dec 10:12</td>
+              <td><b>office@harbourstage.co.uk</b></td>
+              <td><span class="pill p-gry">ADDRESS</span></td>
+              <td><span class="pill p-amb">OPT-OUT BY REPLY</span></td>
+              <td class="small">Replied "please remove us" (recorded by Giannis P.)</td>
+              <td><a href="#" style="color:var(--blue);font-weight:700">Harbour Stage Ltd</a><div class="small muted">Contacting</div></td>
+              <td class="small">Cold Emails</td>
+              <td class="num">0</td>
+              <td><button class="btn btn-danger btn-sm" onclick="removeSuppression()">Remove</button></td>
+            </tr>
+            <tr>
+              <td>12 Dec 09:31</td>
+              <td><b>events@oldvenue.co.uk</b></td>
+              <td><span class="pill p-gry">ADDRESS</span></td>
+              <td><span class="pill p-red">HARD BOUNCE</span></td>
+              <td class="small">550 5.1.1 user unknown</td>
+              <td><a href="#" style="color:var(--blue);font-weight:700">Old Venue Ltd</a><div class="small muted">Research</div></td>
+              <td class="small">Cold Emails</td>
+              <td class="num">1</td>
+              <td><button class="btn btn-danger btn-sm" onclick="removeSuppression()">Remove</button></td>
+            </tr>
+            <tr>
+              <td>10 Dec 16:40</td>
+              <td><b>press@example-agency.co.uk</b></td>
+              <td><span class="pill p-gry">ADDRESS</span></td>
+              <td><span class="pill p-gry">MANUAL</span></td>
+              <td class="small">Asked by phone not to be emailed</td>
+              <td class="small muted">No prospect found</td>
+              <td class="small muted">&mdash;</td>
+              <td class="num">0</td>
+              <td><button class="btn btn-danger btn-sm" onclick="removeSuppression()">Remove</button></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="pager"><div class="info">Showing 1-5 of 5</div><div><button class="on">1</button></div></div>
+      <div class="note">An address entry blocks that address; a domain entry blocks exactly that domain, never its subdomains. Each entry blocks every campaign of the business, and the dispatcher checks it again just before sending. The prospect and campaign come from the email to that address; "No prospect found" means it was added by hand. Only a Super Admin can remove an entry, with a reason that is recorded. Removing it never restores cancelled emails.</div>
+    </section>
+
+    <!-- Campaign page addition -->
+    <section class="card gap24">
+      <div class="section-label">Campaign page addition &middot; Email settings summary <span class="small muted" style="text-transform:none;letter-spacing:0">(next to the daily limit and follow-up delay of tab 3)</span></div>
+      <div class="grid3">
+        <div><div class="small muted">Campaign daily limit</div><b>10</b></div>
+        <div><div class="small muted">Follow-up delay</div><b>7 business days</b> (1 follow-up)</div>
+        <div><div class="small muted">Opt-outs</div><b>3</b> of 41 contacted (7.3%) <a href="#" style="color:var(--blue);font-weight:800;font-size:12px">View</a><div class="small muted">2 from the page, 1 by reply; real emails only</div></div>
+      </div>
+      <div class="note">"Contacted" counts the prospects of this campaign with a real email accepted by the mail server. Dry runs never count. "View" opens the suppression list filtered to opt-outs of this campaign.</div>
+    </section>
+  </div>
 <script>
   document.querySelectorAll('#tabs button').forEach(function(b){
     b.addEventListener('click', function(){
@@ -774,6 +1190,59 @@ www.3inventors.com</div>
   function approveMsg(){
     Swal.fire({title:'Approve this exact message?', text:'The approval is tied to this subject, body, recipient, sender and campaign. Any change cancels it.', icon:'question', showCancelButton:true, confirmButtonText:'Approve', confirmButtonColor:C})
       .then(function(r){ if(r.isConfirmed){ swInfo('Approved','Message approved. It is sent only when the campaign, sender and checklist allow it.'); } });
+  }
+  // ---- tab 10: Super Admin ----
+  function addGrant(){
+    Swal.fire({title:'Grant cold outreach', html:'Pick a business whose plan includes the module.<br>The grant starts disabled until its terms acceptance is recorded.', icon:'question', input:'select', inputOptions:{'2':'Northwind Events Ltd'}, showCancelButton:true, confirmButtonText:'Create grant', confirmButtonColor:C})
+      .then(function(r){ if(r.isConfirmed){ swInfo('Grant created','The grant is disabled. Record the terms acceptance, then enable it.'); } });
+  }
+  function recordTerms(){
+    Swal.fire({title:'Record terms acceptance?', html:'Confirm that Northwind Events Ltd accepted the cold outreach terms.<br>Your name and the time are recorded.', icon:'question', showCancelButton:true, confirmButtonText:'Record', confirmButtonColor:C})
+      .then(function(r){ if(r.isConfirmed){ swInfo('Recorded','Terms acceptance recorded. The grant can now be enabled.'); } });
+  }
+  function enableNoTerms(){
+    Swal.fire({title:'Terms acceptance required', html:'The grant cannot be enabled yet.<br>Record the terms acceptance first.', icon:'warning', confirmButtonColor:C});
+  }
+  function disableGrant(){
+    Swal.fire({title:'Disable cold outreach for this business?', html:'Every unsent email of 3 Inventors Limited is cancelled at once.<br>An email already being sent finishes and its result is kept.<br>Cancelled emails are not restored if you enable it again.', icon:'warning', input:'text', inputLabel:'Reason (required)', inputValidator:function(v){ return v ? null : 'A reason is required.'; }, showCancelButton:true, confirmButtonText:'Yes, disable', confirmButtonColor:D, cancelButtonText:'Cancel'})
+      .then(function(r){ if(r.isConfirmed){ swInfo('Disabled','Grant disabled. 3 unsent emails will be cancelled.'); } });
+  }
+  function togglePlatformHost(){
+    Swal.fire({title:'Platform mail host', html:'Allow sender accounts of 3 Inventors Limited on mail.3inventors.com?<br>Platform mailboxes (sales, invoices, noreply and so on) stay blocked either way.', icon:'question', showDenyButton:true, showCancelButton:true, confirmButtonText:'Allow', denyButtonText:'Do not allow', confirmButtonColor:C, denyButtonColor:D})
+      .then(function(r){ if(r.isConfirmed){ swInfo('Saved','The platform host is allowed.'); } else if(r.isDenied){ Swal.fire({title:'Saved', html:'The platform host is no longer allowed, with immediate effect.<br>1 sender on it was paused and its 3 unsent emails were cancelled.<br>An email already being sent finishes.', icon:'success', confirmButtonColor:C}); } });
+  }
+  function newPolicy(){
+    Swal.fire({title:'New compliance policy', html:'Choose the business and the market. The policy starts as Draft and nothing real is sent until it is approved.', icon:'info', confirmButtonColor:C});
+  }
+  function editPolicy(){
+    Swal.fire({title:'Edit draft policy', input:'textarea', inputLabel:'Document references (up to 1,000 characters)', inputValue:'LIA-2026-01 (legitimate interests assessment)\nOpinion pending (Harper & Co.)\nBusiness Prospecting Privacy Notice v1', showCancelButton:true, confirmButtonText:'Save', confirmButtonColor:C})
+      .then(function(r){ if(r.isConfirmed){ swInfo('Saved','Draft updated.'); } });
+  }
+  function approvePolicy(){
+    Swal.fire({title:'Approve the UK policy?', html:'<div style="text-align:left;font-size:14px;line-height:1.7"><label><input type="checkbox"> The legal opinion is in place</label><br><label><input type="checkbox"> The Business Prospecting Privacy Notice is published</label><br><label><input type="checkbox"> The legitimate interests assessment is complete</label></div>', icon:'warning', showCancelButton:true, confirmButtonText:'Approve policy', confirmButtonColor:C, cancelButtonText:'Cancel',
+      preConfirm:function(){ var boxes = Swal.getHtmlContainer().querySelectorAll('input[type=checkbox]'); for(var i=0;i<boxes.length;i++){ if(!boxes[i].checked){ Swal.showValidationMessage('Confirm all three before approving.'); return false; } } return true; }})
+      .then(function(r){ if(r.isConfirmed){ swInfo('Approved','UK policy version 1 is Approved. Go-live item 1 is complete for campaigns of this market.'); } });
+  }
+  function newVersion(){
+    Swal.fire({title:'Create version 3?', html:'A new Draft is created from version 2.<br>Version 2 stays Suspended until the new one is approved, then it becomes Superseded.', icon:'question', showCancelButton:true, confirmButtonText:'Create draft', confirmButtonColor:C})
+      .then(function(r){ if(r.isConfirmed){ swInfo('Created','Version 3 created as Draft.'); } });
+  }
+  function pauseAll(){
+    Swal.fire({title:'Pause all outreach sending?', html:'No email of any business is sent from the next cycle.<br>Nothing is cancelled: queued emails wait until you resume.', icon:'warning', input:'text', inputLabel:'Reason (required)', inputValidator:function(v){ return v ? null : 'A reason is required.'; }, showCancelButton:true, confirmButtonText:'Pause all', confirmButtonColor:D, cancelButtonText:'Cancel'})
+      .then(function(r){ if(r.isConfirmed){ swInfo('Paused','All outreach sending is paused.'); } });
+  }
+  function saveSettings(){
+    Swal.fire({title:'Settings saved', html:'2 values changed and logged.<br>The dispatcher uses them from its next cycle.', icon:'success', confirmButtonColor:C});
+  }
+  // ---- tab 12: Suppression list ----
+  function removeSuppression(){
+    Swal.fire({title:'Remove this suppression entry?', html:'The address can be emailed again by new campaigns.<br>Emails cancelled because of it stay cancelled.<br>Only do this when the person has asked to hear from you again.', icon:'warning', input:'textarea', inputLabel:'Reason (required, up to 500 characters)', showCancelButton:true, confirmButtonText:'Remove entry', cancelButtonText:'Cancel', confirmButtonColor:D,
+      inputValidator:function(v){ return (v||'').trim() ? null : 'Enter a reason.'; }})
+      .then(function(r){ if(r.isConfirmed){ swInfo('Removed','The entry was removed. Your name, the time and the reason are recorded.'); } });
+  }
+  // ---- tab 11: Email log ----
+  function showLogDetail(){
+    Swal.fire({title:'Email details', html:'Opens the details of this email: status, recipients, Message-ID, approval, history and every send attempt.<br>The detail card below the table shows the content.', icon:'info', confirmButtonColor:C});
   }
   function optOut(){
     Swal.fire({title:'You will not be contacted again', text:'We have recorded your request.', icon:'success', confirmButtonColor:C});

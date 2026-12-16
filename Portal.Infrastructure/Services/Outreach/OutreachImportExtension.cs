@@ -30,20 +30,60 @@ public class OutreachImportExtension
 
     private readonly ProspectRepository _prospectRepository;
     private readonly OutreachMessageRepository _messageRepository;
+    private readonly ProspectEligibilityRepository _eligibilityRepository;
     private readonly SuppressionService _suppressionService;
+    private readonly EligibilityService _eligibilityService;
     private readonly OutreachOptions _options;
+    private readonly IOutreachGateService? _gateService;
+    private readonly Dictionary<int, bool> _isEmailEnabled = new();
 
     public OutreachImportExtension(
         ProspectRepository prospectRepository,
         OutreachMessageRepository messageRepository,
+        ProspectEligibilityRepository eligibilityRepository,
         SuppressionService suppressionService,
-        OutreachOptions options)
+        EligibilityService eligibilityService,
+        OutreachOptions options,
+        IOutreachGateService? gateService = null)
     {
+        _gateService = gateService;
         _prospectRepository = prospectRepository;
         _messageRepository = messageRepository;
+        _eligibilityRepository = eligibilityRepository;
         _suppressionService = suppressionService;
+        _eligibilityService = eligibilityService;
         _options = options;
     }
+
+    /// <summary>
+    /// The email gate (plan plus an enabled [outreach].[BusinessEnhancedModule] row), checked once
+    /// per business for an import. Without a gate service (unit and SQL tests) email is enabled.
+    /// </summary>
+    private async Task<bool> IsEmailEnabledAsync(int businessId)
+    {
+        if (_gateService == null)
+            return true;
+        if (!_isEmailEnabled.TryGetValue(businessId, out var isEnabled))
+            _isEmailEnabled[businessId] = isEnabled = await _gateService.IsEntitledAsync(businessId);
+        return isEnabled;
+    }
+
+    /// <summary>What the import does with one sequence (initial email or follow-up) of a row.</summary>
+    private enum DraftAction
+    {
+        /// <summary>Nothing to do: no text, invalid text, or the campaign has no follow-up.</summary>
+        None,
+        /// <summary>A new Draft is created.</summary>
+        Create,
+        /// <summary>The existing Draft gets the new text (R7.12).</summary>
+        Replace,
+        /// <summary>The existing message is kept as it is (same text, or cancelled earlier).</summary>
+        Keep,
+        /// <summary>The message is past Draft and the new text differs; the text is not applied (R7.13).</summary>
+        Conflict
+    }
+
+    private sealed record DraftDecision(DraftAction Action, string? Subject, string? Body, OutreachMessage? Existing, string? Note);
 
     /// <summary>
     /// Body text as stored: &lt;br&gt; tags become line breaks, line endings become LF, and the text
@@ -76,11 +116,15 @@ public class OutreachImportExtension
     {
         try
         {
-            preview.IsEmailCampaign = campaign.OutreachChannel == OutreachChannel.Email;
+            var isEmailChannel = campaign.OutreachChannel == OutreachChannel.Email;
+            var isEmailEnabled = await IsEmailEnabledAsync(businessId);
+            preview.IsEmailCampaign = isEmailChannel && isEmailEnabled;
 
             var anyText = preview.Rows.Any(r => r.OutreachSubject != null || r.OutreachBody != null);
-            if (preview.HasOutreachColumns && !preview.IsEmailCampaign && anyText)
-                preview.OutreachNotice = "This is a call campaign: email drafts are not created. Set the campaign channel to Email first if you want drafts.";
+            if (isEmailChannel && !isEmailEnabled)
+                preview.OutreachNotice = "Email outreach is not enabled for this business, so no email drafts are created. The prospects are imported as usual.";
+            else if (preview.HasOutreachColumns && !preview.IsEmailCampaign && anyText)
+                preview.OutreachNotice = "This is a call campaign, so the email subject and body columns are not used and no email drafts are created. The prospects are imported as usual.";
             else if (preview.IsEmailCampaign && campaign.IsDryRun)
                 preview.OutreachNotice = "The campaign is in dry run: drafts are created as dry-run messages and are only ever sent to the test mailboxes.";
 
@@ -88,7 +132,15 @@ public class OutreachImportExtension
             var roleParts = _options.GetRoleBasedLocalParts().ToList();
             var eligibleStatuses = _options.GetEligibleLegalStatuses();
             var seenAddresses = new Dictionary<string, int>(StringComparer.Ordinal);
-            var seenDomains = new Dictionary<string, string>(StringComparer.Ordinal);
+
+            // Distinct addresses per company domain in the file, so every row of a shared domain is
+            // flagged, the first one included.
+            var addressesByDomainInFile = preview.Rows
+                .Where(r => r.IsValid)
+                .Select(r => EmailAddressHelper.Normalize(r.Email))
+                .Where(e => e != null && EmailAddressHelper.IsValidFormat(e) && !EmailAddressHelper.IsFreeMailDomain(e, freeMail))
+                .GroupBy(e => EmailAddressHelper.GetDomain(e)!, StringComparer.Ordinal)
+                .ToDictionary(g => g.Key, g => g.Distinct(StringComparer.Ordinal).Count(), StringComparer.Ordinal);
 
             foreach (var row in preview.Rows.Where(r => r.IsValid))
             {
@@ -149,8 +201,7 @@ public class OutreachImportExtension
                 check.IsFreeWebmail = EmailAddressHelper.IsFreeMailDomain(normalized, freeMail);
                 if (!check.IsFreeWebmail)
                 {
-                    var sameDomainInFile = seenDomains.TryGetValue(domain, out var otherAddress) && otherAddress != normalized;
-                    seenDomains.TryAdd(domain, normalized);
+                    var sameDomainInFile = addressesByDomainInFile.TryGetValue(domain, out var distinct) && distinct > 1;
                     var sameDomainStored = (await _prospectRepository.FindByEmailDomainAsync(businessId, domain, normalized))
                         .Any(p => p.ProspectId != row.DuplicateOfId);
                     if (sameDomainInFile || sameDomainStored)
@@ -200,81 +251,234 @@ public class OutreachImportExtension
             check.Notes.Add("No valid research source: the email footer needs it, so the draft cannot be approved.");
     }
 
-    /// <summary>Decides, per sequence, whether a draft is created, replaced, kept or not possible.</summary>
+    /// <summary>Preview: decides, per sequence, whether a draft is created, replaced, kept or not possible.</summary>
     private async Task DecideDraftsAsync(int businessId, ProspectCampaign campaign, ProspectImportRow row, ProspectImportOutreachCheck check)
     {
-        if (check.IsSuppressed || check.IsFreeWebmail)
+        if (!CanHaveDrafts(check))
             return;
 
-        var subject = NormalizeSubject(row.OutreachSubject);
-        var body = NormalizeBody(row.OutreachBody);
-        if (subject == null && body == null)
+        if (NormalizeSubject(row.OutreachSubject) == null && NormalizeBody(row.OutreachBody) == null)
         {
             check.Notes.Add("No outreach subject and body: no draft.");
             return;
         }
 
-        var initial = await DecideOneAsync(businessId, campaign, row, sequence: 1, subject, body, check);
-        check.WillCreateDraft = initial;
+        var existingProspectId = row.IsDuplicate ? row.DuplicateOfId : null;
+        var initial = await DecideAsync(businessId, campaign, existingProspectId, 1, row.OutreachSubject, row.OutreachBody, hasInitial: true);
+        AddDecisionToCheck(initial, sequence: 1, check);
 
-        var followSubject = NormalizeSubject(row.FollowUpSubject);
-        var followBody = NormalizeBody(row.FollowUpBody);
-        if (followSubject != null || followBody != null)
-            check.WillCreateFollowUpDraft = await DecideOneAsync(businessId, campaign, row, sequence: 2, followSubject, followBody, check);
+        var follow = await DecideAsync(businessId, campaign, existingProspectId, 2, row.FollowUpSubject, row.FollowUpBody,
+            hasInitial: initial.Action != DraftAction.None);
+        AddDecisionToCheck(follow, sequence: 2, check);
     }
 
-    /// <summary>True when a new draft will be created for the sequence.</summary>
-    private async Task<bool> DecideOneAsync(int businessId, ProspectCampaign campaign, ProspectImportRow row, byte sequence,
-        string? subject, string? body, ProspectImportOutreachCheck check)
+    private static void AddDecisionToCheck(DraftDecision decision, byte sequence, ProspectImportOutreachCheck check)
     {
         var label = sequence == 1 ? "Email" : "Follow-up";
 
+        if (decision.Note != null)
+            check.Notes.Add(decision.Note);
+
+        if (sequence == 1)
+            check.WillCreateDraft = decision.Action == DraftAction.Create;
+        else
+            check.WillCreateFollowUpDraft = decision.Action == DraftAction.Create;
+
+        if (decision.Action == DraftAction.Conflict)
+            check.HasContentConflict = true;
+
+        // Only text that is applied can block an approval.
+        if (decision.Action is DraftAction.Create or DraftAction.Replace)
+        {
+            var forbidden = OutreachTextRules.FindForbiddenText(decision.Subject, decision.Body);
+            if (forbidden.Count > 0)
+            {
+                check.HasForbiddenText = true;
+                check.Notes.Add($"{label} contains {string.Join(", ", forbidden.Select(f => f.Kind + " \"" + f.Text + "\""))}: it cannot be approved until edited.");
+            }
+        }
+    }
+
+    /// <summary>Rows whose address can never receive a draft: none, invalid, skipped, suppressed or free webmail.</summary>
+    private static bool CanHaveDrafts(ProspectImportOutreachCheck check) =>
+        check.NormalizedEmail != null && !check.IsEmailInvalid && !check.IsSkipped && !check.IsSuppressed && !check.IsFreeWebmail;
+
+    /// <summary>
+    /// The single decision used by the preview (to explain) and by the confirm (to act), so both
+    /// always agree. <paramref name="existingProspectId"/> is null for a new prospect, which has no
+    /// messages yet. A follow-up is only created when the row also has a first email.
+    /// </summary>
+    private async Task<DraftDecision> DecideAsync(int businessId, ProspectCampaign campaign, int? existingProspectId, byte sequence,
+        string? rawSubject, string? rawBody, bool hasInitial)
+    {
+        var label = sequence == 1 ? "Email" : "Follow-up";
+        var subject = NormalizeSubject(rawSubject);
+        var body = NormalizeBody(rawBody);
+
+        if (subject == null && body == null)
+            return new DraftDecision(DraftAction.None, null, null, null, null);
+
+        if (sequence == 2 && campaign.MaxFollowUps == 0)
+            return new DraftDecision(DraftAction.None, subject, body, null, "Follow-up: the campaign sends no follow-up, so no draft is created.");
+
+        if (sequence == 2 && !hasInitial)
+            return new DraftDecision(DraftAction.None, subject, body, null, "Follow-up: no draft without a first email.");
+
         var lengthErrors = OutreachTextRules.ValidateLengths(subject, body);
         if (lengthErrors.Count > 0)
-        {
-            check.Notes.Add($"{label}: no draft. " + string.Join(" ", lengthErrors));
-            return false;
-        }
-
-        var forbidden = OutreachTextRules.FindForbiddenText(subject, body);
-        if (forbidden.Count > 0)
-        {
-            check.HasForbiddenText = true;
-            check.Notes.Add($"{label} contains {string.Join(", ", forbidden.Select(f => f.Kind + " \"" + f.Text + "\""))}: it cannot be approved until edited.");
-        }
+            return new DraftDecision(DraftAction.None, subject, body, null, $"{label}: no draft. " + string.Join(" ", lengthErrors));
 
         // Re-import of an existing prospect: apply R7.11 to R7.13 to its existing message.
-        if (row.IsDuplicate && row.DuplicateOfId.HasValue)
+        if (existingProspectId.HasValue)
         {
-            var existing = await _messageRepository.GetLatestByDispatchKeyAsync(businessId, campaign.Id, row.DuplicateOfId.Value, sequence, campaign.IsDryRun);
+            var existing = await _messageRepository.GetLatestByDispatchKeyAsync(businessId, campaign.Id, existingProspectId.Value, sequence, campaign.IsDryRun);
             if (existing != null && existing.Status != OutreachMessageStatus.Cancelled)
             {
                 var same = OutreachTextRules.ComputeContentHash(existing.Subject, existing.Body)
                            == OutreachTextRules.ComputeContentHash(subject!, body!);
-                if (existing.Status == OutreachMessageStatus.Draft)
-                {
-                    if (!same)
-                        check.Notes.Add($"{label}: the draft text will be replaced.");
-                    return false;
-                }
+                if (same)
+                    return new DraftDecision(DraftAction.Keep, subject, body, existing, null);
 
-                if (!same)
-                {
-                    check.HasContentConflict = true;
-                    check.Notes.Add($"{label} is already {existing.Status}: the new text is not applied.");
-                }
-                return false;
+                return existing.Status == OutreachMessageStatus.Draft
+                    ? new DraftDecision(DraftAction.Replace, subject, body, existing, $"{label}: the draft text will be replaced.")
+                    : new DraftDecision(DraftAction.Conflict, subject, body, existing, $"{label} is already {existing.Status}: the new text is not applied.");
             }
 
             if (existing != null && !campaign.IsDryRun)
             {
                 // A cancelled real message keeps its Dispatch_Key (one message per prospect, campaign
                 // and sequence), so the import cannot create another one.
-                check.Notes.Add($"{label} was cancelled earlier in this campaign: no new draft is created.");
-                return false;
+                return new DraftDecision(DraftAction.Keep, subject, body, existing,
+                    $"{label} was cancelled earlier in this campaign: no new draft is created.");
             }
         }
 
-        return true;
+        return new DraftDecision(DraftAction.Create, subject, body, null, null);
+    }
+
+    // ------------------------------------------------------------------ confirm
+
+    /// <summary>
+    /// Confirm side of the import for one saved row (R7.10 to R7.13, R8.6), called inside the import
+    /// transaction right after the prospect was inserted or updated. Creates or replaces Draft
+    /// messages, stores the eligibility fields, and on an address change clears the verification
+    /// and points the Draft messages at the new address. Nothing is approved, queued or sent.
+    /// </summary>
+    /// <param name="previousNormalizedEmail">The prospect's normalised address before this import; null for a new prospect.</param>
+    public async Task ApplyAsync(int businessId, ProspectCampaign campaign, ProspectImportRow row, int prospectId,
+        bool isExistingProspect, string? previousNormalizedEmail, ProspectImportResult result)
+    {
+        try
+        {
+            var newEmail = EmailAddressHelper.Normalize(row.Email);
+
+            // R8.6: a verification is only valid for the address that was verified. This holds in
+            // every campaign, because the verification belongs to the prospect.
+            if (isExistingProspect && previousNormalizedEmail != null
+                && !string.Equals(previousNormalizedEmail, newEmail, StringComparison.Ordinal))
+            {
+                await _eligibilityService.ClearVerificationAsync(businessId, prospectId);
+                if (newEmail != null && EmailAddressHelper.IsValidFormat(newEmail))
+                    await _messageRepository.UpdateDraftRecipientsForProspectAsync(businessId, prospectId, newEmail);
+            }
+
+            // Call campaigns import exactly as before.
+            // A business without an enabled grant (or plan) gets no email data either (R1.4).
+            var check = row.Outreach;
+            if (campaign.OutreachChannel != OutreachChannel.Email || check == null || !await IsEmailEnabledAsync(businessId))
+                return;
+
+            await SaveEligibilityFieldsAsync(businessId, prospectId, isExistingProspect, row);
+
+            if (!CanHaveDrafts(check))
+                return;
+
+            var existingProspectId = isExistingProspect ? prospectId : (int?)null;
+            var initial = await DecideAsync(businessId, campaign, existingProspectId, 1, row.OutreachSubject, row.OutreachBody, hasInitial: true);
+            await ApplyDecisionAsync(businessId, campaign, prospectId, check.NormalizedEmail!, 1, initial, result);
+
+            var follow = await DecideAsync(businessId, campaign, existingProspectId, 2, row.FollowUpSubject, row.FollowUpBody,
+                hasInitial: initial.Action != DraftAction.None);
+            await ApplyDecisionAsync(businessId, campaign, prospectId, check.NormalizedEmail!, 2, follow, result);
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    private async Task ApplyDecisionAsync(int businessId, ProspectCampaign campaign, int prospectId, string recipient,
+        byte sequence, DraftDecision decision, ProspectImportResult result)
+    {
+        switch (decision.Action)
+        {
+            case DraftAction.Create:
+                try
+                {
+                    await _messageRepository.InsertAsync(new OutreachMessage
+                    {
+                        BusinessId = businessId,
+                        ProspectCampaignId = campaign.Id,
+                        ProspectId = prospectId,
+                        MessageSequence = sequence,
+                        SenderAccountId = campaign.SenderAccountId,
+                        OutreachProfileId = campaign.OutreachProfileId,
+                        IsDryRun = campaign.IsDryRun,
+                        RecipientAddress = recipient,
+                        Subject = decision.Subject!,
+                        Body = decision.Body!,
+                        IsManuallyEdited = false,
+                        OptOutToken = OptOutTokenGenerator.NewToken(),
+                        // The follow-up due date is set when the first email is accepted (R12).
+                        FollowUpReviewState = sequence == 2 ? FollowUpReviewState.NotDue : null
+                    });
+                    result.DraftsCreated++;
+                }
+                catch (DuplicateDispatchKeyException ex)
+                {
+                    // Another request created the real message for this Dispatch_Key between the
+                    // decision and the insert; one message per key is kept (R13.6). A unique-index
+                    // violation aborts only the statement, so the import transaction stays usable.
+                }
+                break;
+
+            case DraftAction.Replace:
+                if (await _messageRepository.ReplaceDraftContentFromImportAsync(decision.Existing!.Id, businessId, decision.Subject!, decision.Body!))
+                    result.DraftsUpdated++;
+                else
+                    result.ContentConflicts++; // left Draft between the decision and the update
+                break;
+
+            case DraftAction.Conflict:
+                result.ContentConflicts++;
+                break;
+        }
+    }
+
+    /// <summary>
+    /// Stores the legal status and evidence URL of the row (R7.10). A blank cell, a missing column or
+    /// an invalid evidence URL keeps the stored value, so a re-import never erases what an Operator
+    /// entered. A changed legal status clears the verification (R8.6, in EligibilityService).
+    /// </summary>
+    private async Task SaveEligibilityFieldsAsync(int businessId, int prospectId, bool isExistingProspect, ProspectImportRow row)
+    {
+        var current = isExistingProspect ? await _eligibilityRepository.GetByProspectAsync(businessId, prospectId) : null;
+
+        var rowStatus = string.IsNullOrWhiteSpace(row.CorporateLegalStatus) ? null : row.CorporateLegalStatus.Trim();
+        var rowEvidence = EligibilityService.IsValidHttpUrl(row.EligibilityEvidenceUrl) ? row.EligibilityEvidenceUrl!.Trim() : null;
+
+        var status = rowStatus ?? current?.CorporateLegalStatus;
+        var evidence = rowEvidence ?? current?.EligibilityEvidenceUrl;
+        if (status == null && evidence == null)
+            return;
+
+        if (current != null
+            && string.Equals(current.CorporateLegalStatus, status, StringComparison.Ordinal)
+            && string.Equals(current.EligibilityEvidenceUrl, evidence, StringComparison.Ordinal))
+            return;
+
+        var saved = await _eligibilityService.SaveEligibilityFieldsAsync(businessId, prospectId, status, evidence);
+        if (!saved.Success)
+            throw new InvalidOperationException("Eligibility fields could not be saved: " + saved.Message);
     }
 }

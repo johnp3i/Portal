@@ -1,0 +1,238 @@
+@using Portal.Infrastructure.Entities.Outreach
+@using Portal.Infrastructure.Services.Outreach
+@using Portal.Web.Models.Outreach
+@model ProspectEmailOutreachViewModel
+@{
+    var message = Model.Initial;
+    var eligibility = Model.EligibilityRecord;
+    var conditions = Model.Eligibility.Conditions;
+    var half = (conditions.Count + 1) / 2;
+    var rowVersion = message?.RowVersion is { Length: > 0 } ? Convert.ToBase64String(message.RowVersion) : string.Empty;
+    var toLine = Model.Campaign.IsDryRun
+        ? (Model.TestMailboxes.Count == 0 ? "(no test mailbox yet)" : string.Join(", ", Model.TestMailboxes) + " (dry run)")
+        : message?.RecipientAddress ?? Model.Email ?? "";
+}
+
+<link rel="stylesheet" href="~/css/outreach.css?v=1" />
+
+<div id="emailOutreach" data-prospect-id="@Model.ProspectId" data-message-id="@(message?.Id ?? 0)" data-row-version="@rowVersion" style="margin-top:22px;display:flex;flex-direction:column;gap:22px;">
+
+    @if (Model.Campaign.IsDryRun)
+    {
+        <div class="ox-note dry" style="margin:0;">Campaign @Model.Campaign.Name is in dry run: this email goes only to the test mailboxes, never to the prospect.</div>
+    }
+
+    <section class="glass card-pad">
+        <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;">
+            <div class="ox-section-label">Email eligibility <span class="ox-muted" style="text-transform:none;letter-spacing:0;font-weight:600;">(all must be met; the same checks run again just before sending)</span></div>
+            <button type="button" class="btn btn-secondary btn-sm" style="white-space:nowrap;" onclick="oxOpenHelp('oxHelpDrafts')">? How email outreach works</button>
+        </div>
+        <div class="ox-grid2">
+            @foreach (var column in new[] { conditions.Take(half), conditions.Skip(half) })
+            {
+                <div>
+                    @foreach (var condition in column)
+                    {
+                        <div class="ox-check">
+                            <span class="ox-tick @(condition.IsMet ? "ok" : "")">@(condition.IsMet ? "✓" : "")</span>
+                            <div>
+                                <b>@condition.Name</b>
+                                <div class="ox-small ox-muted">
+                                    @if (condition.Name == EligibilityConditions.BusinessEmail && condition.IsMet)
+                                    {
+                                        <text>@Model.Email </text><span class="pill pill-sm @(Model.Eligibility.LocalPartKind == LocalPartKind.RoleBased ? "pill-green" : "pill-blue")">@(Model.Eligibility.LocalPartKind == LocalPartKind.RoleBased ? "Role-based address" : "Named address")</span>
+                                    }
+                                    else if (condition.Name == EligibilityConditions.Verified && condition.IsMet && eligibility != null)
+                                    {
+                                        <text>@($"On {eligibility.VerifiedPageUrl} · {eligibility.VerifiedAtUtc:dd MMM yyyy}")</text>
+                                    }
+                                    else if (condition.Name == EligibilityConditions.LegalStatus && condition.IsMet)
+                                    {
+                                        <text>@eligibility?.CorporateLegalStatus</text>
+                                    }
+                                    else
+                                    {
+                                        <text>@(condition.Detail ?? "Met")</text>
+                                    }
+                                </div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+        @if (Model.Eligibility.LocalPartKind == LocalPartKind.Named)
+        {
+            <div class="ox-note">A named address such as jane.smith&#64;... is allowed but is personal data in a corporate context. It is shown here as information; it does not block sending.</div>
+        }
+        <div class="ox-grid3" style="margin-top:14px;align-items:end;">
+            <div class="field"><label for="oxLegalStatus">Corporate legal status</label><input id="oxLegalStatus" maxlength="100" value="@eligibility?.CorporateLegalStatus" placeholder="@string.Join(" or ", Model.EligibleLegalStatuses)" /></div>
+            <div class="field"><label for="oxEvidenceUrl">Eligibility evidence URL</label><input id="oxEvidenceUrl" type="url" value="@eligibility?.EligibilityEvidenceUrl" placeholder="https://" /></div>
+            <div><button class="btn btn-secondary" onclick="oxSaveEligibility()">Save legal status</button></div>
+        </div>
+        <div class="ox-grid3" style="margin-top:12px;align-items:end;">
+            <div class="field" style="grid-column:span 2;"><label for="oxVerifiedPage">Page where you checked the address</label><input id="oxVerifiedPage" type="url" value="@(eligibility?.VerifiedPageUrl ?? Model.ResearchSourceUrl)" placeholder="https://" /></div>
+            <div><button class="btn btn-secondary" onclick="oxVerifyAddress()">Mark address verified</button></div>
+        </div>
+        <p class="ox-small ox-muted" style="margin-top:8px;">Changing the legal status or the email address clears the verification, which must then be recorded again.</p>
+    </section>
+
+    <section class="glass card-pad">
+        <div class="ox-section-label">Email outreach · first email</div>
+        @if (message == null)
+        {
+            <div class="empty-state" style="padding:24px 16px;">
+                <p>No email draft for this prospect yet. Drafts come from the import: fill the <b>Outreach Subject</b> and <b>Outreach Body</b> columns and import the workbook again.
+                    <a href="#" class="ox-help-link" onclick="oxOpenHelp('oxHelpDrafts'); return false;">Where do drafts come from?</a></p>
+            </div>
+        }
+        else
+        {
+            <div class="ox-two">
+                <div>
+                    <div class="field"><label for="oxSubject">Subject</label><input id="oxSubject" maxlength="200" value="@message.Subject" disabled="@(!Model.IsEditable)" /></div>
+                    <div class="field" style="margin-top:12px;">
+                        <label for="oxBody">Body (final text, no template)</label>
+                        <textarea id="oxBody" rows="10" maxlength="10000" disabled="@(!Model.IsEditable)">@message.Body</textarea>
+                        <div class="ox-hint">Do not add a signature, footer, unsubscribe line or links. The Portal adds the product link, your signature and the legal footer. Links or addresses in the text block approval.</div>
+                    </div>
+                    <div class="ox-actions">
+                        @if (Model.IsEditable)
+                        {
+                            <button class="btn btn-secondary" onclick="oxSaveDraft()">Save edit</button>
+                        }
+                        @if (message.Status == OutreachMessageStatus.Draft)
+                        {
+                            <button class="btn btn-primary" onclick="oxApprove()" disabled="@(Model.ApprovalCheck?.CanApprove != true)">Approve email</button>
+                        }
+                        @if (message.Status is OutreachMessageStatus.Approved or OutreachMessageStatus.Queued)
+                        {
+                            <button class="btn btn-danger" onclick="oxRevoke()">Revoke approval</button>
+                        }
+                    </div>
+                    @if (Model.ApprovalCheck != null)
+                    {
+                        if (Model.ApprovalCheck.CanApprove)
+                        {
+                            <div class="ox-note"><b>Automatic checks:</b> all pass. Approval stores the exact text; any later edit needs a new approval.@(Model.Campaign.IsDryRun ? "" : " Sending also needs the market policy approved.")</div>
+                        }
+                        else
+                        {
+                            <div class="ox-note warn"><b>Before this email can be approved:</b>
+                                <ul style="margin:6px 0 0 18px;">
+                                    @foreach (var problem in Model.ApprovalCheck.Problems)
+                                    {
+                                        <li>@problem</li>
+                                    }
+                                </ul>
+                            </div>
+                        }
+                    }
+                </div>
+                <div>
+                    <div class="ox-section-label">Preview (exactly what the recipient sees)</div>
+                    @if (Model.Preview != null)
+                    {
+                        <div class="ox-mail">
+                            <div class="hd"><b>From:</b> @Model.FromLine<br /><b>To:</b> @toLine<br /><b>Subject:</b> @Model.Preview.Subject</div>
+                            @* The composer HTML-encodes every value it places in the body. *@
+                            <div class="bd">@Html.Raw(Model.Preview.HtmlBody)</div>
+                        </div>
+                        <div class="ox-small ox-muted" style="margin-top:8px;">Built by the same code that sends the email. Footer wording is pending legal review.</div>
+                    }
+                    else
+                    {
+                        <div class="ox-note warn" style="margin-top:0;">The preview cannot be built yet. Missing: @string.Join(", ", Model.PreviewMissing).</div>
+                    }
+                </div>
+            </div>
+        }
+    </section>
+
+    @if (message != null)
+    {
+        <section class="glass card-pad">
+            <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;">
+                <div class="ox-section-label">Delivery status</div>
+                <span class="ox-small">
+                    <a href="#" class="ox-help-link" onclick="oxOpenHelp('oxHelpStatuses'); return false;">What the statuses mean</a> ·
+                    <a href="#" class="ox-help-link" onclick="oxOpenHelp('oxHelpNothingSent'); return false;">Nothing was sent?</a>
+                </span>
+            </div>
+            <div class="ox-grid3">
+                <div><div class="ox-small ox-muted">Message status</div><span class="pill pill-sm @ProspectEmailOutreachViewModel.StatusPill(message.Status)">@ProspectEmailOutreachViewModel.StatusLabel(message.Status)</span></div>
+                <div>
+                    <div class="ox-small ox-muted">Approval</div>
+                    @if (message.ApprovedAtUtc.HasValue)
+                    {
+                        <span class="pill pill-sm pill-green">Approved</span> <span class="ox-small ox-muted">@message.ApprovedAtUtc.Value.ToString("dd MMM yyyy HH:mm") UTC</span>
+                    }
+                    else
+                    {
+                        <span class="pill pill-sm pill-grey">Not approved</span>
+                    }
+                </div>
+                <div>
+                    <div class="ox-small ox-muted">Follow-up</div>
+                    @if (Model.FollowUp != null)
+                    {
+                        <span class="pill pill-sm pill-grey">@ProspectEmailOutreachViewModel.FollowUpLabel(Model.FollowUp.FollowUpReviewState) · always reviewed by you</span>
+                    }
+                    else
+                    {
+                        <span class="pill pill-sm pill-grey">None</span>
+                    }
+                </div>
+            </div>
+
+            @if (Model.Waiting != null)
+            {
+                @* Live, computed on page load with the dispatcher's own checks (task 14.2a); it replaces the last recorded hold reason. *@
+                <div class="ox-note @(Model.Waiting.IsReady ? "" : "warn")" role="status">
+                    <b>@(Model.Waiting.IsReady ? "Why it has not been sent yet: nothing blocks it" : "Why it has not been sent yet")</b>
+                    <ul style="margin:6px 0 0 18px;">
+                        @foreach (var line in Model.Waiting.Lines)
+                        {
+                            <li>@line</li>
+                        }
+                    </ul>
+                    <div class="ox-small ox-muted" style="margin-top:6px;">Checked just now with the same rules the dispatcher uses. Errors that only appear while sending show up as Failed or Unknown.</div>
+                </div>
+            }
+            else if (!string.IsNullOrWhiteSpace(message.StatusReason))
+            {
+                <div class="ox-note @(message.Status is OutreachMessageStatus.Cancelled or OutreachMessageStatus.Failed ? "warn" : "")">@message.StatusReason</div>
+            }
+            @if (message.Status == OutreachMessageStatus.Accepted && message.AcceptedAtUtc.HasValue)
+            {
+                <div class="ox-note">Accepted by the mail server on @message.AcceptedAtUtc.Value.ToString("dd MMM yyyy HH:mm") UTC. This does not mean it reached the inbox.</div>
+            }
+            @if (message.Status == OutreachMessageStatus.Unknown)
+            {
+                <div class="ox-note warn">
+                    The connection ended after the email data started, so it may or may not have been delivered. It is never retried automatically, and follow-ups wait until you decide.
+                    <div class="ox-actions" style="margin-top:8px;">
+                        <button class="btn btn-secondary btn-sm" onclick="oxResolveUnknown(1)">Confirmed sent</button>
+                        <button class="btn btn-secondary btn-sm" onclick="oxResolveUnknown(2)">Confirmed not sent</button>
+                    </div>
+                </div>
+            }
+            @if (message.Status == OutreachMessageStatus.Failed)
+            {
+                <div class="ox-actions">
+                    <button class="btn btn-secondary btn-sm" onclick="oxRetry()">Retry</button>
+                    <button class="btn btn-secondary btn-sm" onclick="oxCorrectAddress()">Correct address</button>
+                    <button class="btn btn-secondary btn-sm" onclick="oxResend()">Back to Draft for a new approval</button>
+                </div>
+            }
+            @if (message.Status == OutreachMessageStatus.Draft)
+            {
+                <div class="ox-note">After approval the email waits in the queue until the dispatcher sends it within the send window and daily limit. "Accepted" will mean the mail server took the message.</div>
+            }
+        </section>
+    }
+</div>
+
+@await Html.PartialAsync("_OutreachHelp")
+
+<script src="~/js/outreach/outreach-prospect.js?v=2"></script>

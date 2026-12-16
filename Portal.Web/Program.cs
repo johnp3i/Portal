@@ -410,8 +410,16 @@ builder.Services.AddSingleton(sp =>
 // --- Cold Email Outreach ---
 builder.Services.Configure<Portal.Infrastructure.Services.Outreach.OutreachOptions>(
     builder.Configuration.GetSection(Portal.Infrastructure.Services.Outreach.OutreachOptions.SectionName));
-builder.Services.AddSingleton(sp =>
-    sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<Portal.Infrastructure.Services.Outreach.OutreachOptions>>().Value);
+// Live Outreach_Settings (R36): OutreachOptions is scoped and comes from the provider, which merges
+// the valid "Outreach." keys of [dbo].[PlatformConfig] over the configuration (cached 60 seconds).
+// A dispatcher scope gets its cycle's snapshot through OutreachOptionsSnapshot.
+builder.Services.AddSingleton<Portal.Web.Services.Outreach.OutreachSettingsProvider>();
+builder.Services.AddSingleton<Portal.Infrastructure.Services.Outreach.IOutreachSettingsCache>(sp =>
+    sp.GetRequiredService<Portal.Web.Services.Outreach.OutreachSettingsProvider>());
+builder.Services.AddScoped<Portal.Web.Services.Outreach.OutreachOptionsSnapshot>();
+builder.Services.AddScoped(sp =>
+    sp.GetRequiredService<Portal.Web.Services.Outreach.OutreachOptionsSnapshot>().Options
+    ?? sp.GetRequiredService<Portal.Web.Services.Outreach.OutreachSettingsProvider>().Current);
 
 // Outreach repositories (raw SQL, explicit businessId, no tenant filter; one PortalDbContext per scope).
 builder.Services.AddScoped(sp => new Portal.Infrastructure.Repositories.Outreach.BusinessEnhancedModuleRepository(sp.GetRequiredService<PortalDbContext>()));
@@ -424,6 +432,8 @@ builder.Services.AddScoped(sp => new Portal.Infrastructure.Repositories.Outreach
 builder.Services.AddScoped(sp => new Portal.Infrastructure.Repositories.Outreach.CampaignTestMailboxRepository(sp.GetRequiredService<PortalDbContext>()));
 builder.Services.AddScoped(sp => new Portal.Infrastructure.Repositories.Outreach.OutreachQuotaRepository(sp.GetRequiredService<PortalDbContext>()));
 builder.Services.AddScoped(sp => new Portal.Infrastructure.Repositories.Outreach.OutreachMessageRepository(sp.GetRequiredService<PortalDbContext>()));
+builder.Services.AddScoped(sp => new Portal.Infrastructure.Repositories.Outreach.EmailLogRepository(sp.GetRequiredService<PortalDbContext>()));
+builder.Services.AddScoped(sp => new Portal.Infrastructure.Repositories.Outreach.SuppressionListRepository(sp.GetRequiredService<PortalDbContext>()));
 builder.Services.AddScoped(sp => new Portal.Infrastructure.Repositories.Outreach.SuppressionRepository(sp.GetRequiredService<PortalDbContext>()));
 builder.Services.AddScoped(sp => new Portal.Infrastructure.Repositories.Outreach.ProspectEligibilityRepository(sp.GetRequiredService<PortalDbContext>()));
 builder.Services.AddScoped(sp => new Portal.Infrastructure.Repositories.Outreach.OutcomeRepository(sp.GetRequiredService<PortalDbContext>()));
@@ -450,9 +460,11 @@ builder.Services.AddSingleton(sp =>
 builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.OutreachTransaction>();
 builder.Services.AddSingleton<Portal.Infrastructure.Services.Outreach.ISenderPasswordProtector, Portal.Infrastructure.Services.Outreach.SenderPasswordProtector>();
 builder.Services.AddSingleton<Portal.Infrastructure.Services.Outreach.ISmtpConnectionTester, Portal.Web.Services.Outreach.MailKitSmtpConnectionTester>();
+builder.Services.AddSingleton<Portal.Web.Services.Outreach.IOutreachMailSender, Portal.Web.Services.Outreach.OutreachMailSender>();
 builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.IOutreachAdminAlert, Portal.Web.Services.Outreach.OutreachAdminAlertService>();
 builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.IOutreachGateService, Portal.Infrastructure.Services.Outreach.OutreachGateService>();
 builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.SenderAccountService>();
+builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.OutreachAdminService>();
 builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.OutreachProfileService>();
 builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.CompliancePolicyService>();
 builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.ReadinessService>();
@@ -463,6 +475,55 @@ builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.ApprovalCheck
 builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.OutreachMessageService>();
 builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.DeliveryFailureActionService>();
 builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.OutreachImportExtension>();
+builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.OutreachAfterAcceptanceService>();
+builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.ColdOutreachAssistantService>();
+builder.Services.AddScoped<Portal.Web.Services.Outreach.OutreachDispatchService>();
+builder.Services.AddScoped<Portal.Web.Services.Outreach.EmailLogService>();
+builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.OutreachSettingsService>();
+builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.OptOutService>();
+builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.SuppressionListService>();
+
+// Public opt-out page (R20.13): a fixed window per client address. Behind Cloudflare the
+// connection address is the edge, so the visitor's address comes from CF-Connecting-IP, which
+// Cloudflare always overwrites; the origin firewall only admits Cloudflare. Without the header
+// (local development) the connection address is used. The limit is configuration only (R36.2).
+var optOutPermitsPerMinute = builder.Configuration
+    .GetSection(Portal.Infrastructure.Services.Outreach.OutreachOptions.SectionName)
+    .GetValue<int?>(nameof(Portal.Infrastructure.Services.Outreach.OutreachOptions.OptOutRateLimitPerMinute)) ?? 20;
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy(Portal.Web.Controllers.OptOutController.RateLimitPolicy, httpContext =>
+    {
+        var cloudflareIp = httpContext.Request.Headers["CF-Connecting-IP"].ToString();
+        var clientKey = !string.IsNullOrWhiteSpace(cloudflareIp)
+            ? cloudflareIp.Trim()
+            : httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        return System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(clientKey,
+            _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
+            {
+                PermitLimit = Math.Clamp(optOutPermitsPerMinute, 1, 10000),
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            });
+    });
+    // A rejected request records nothing and shows a plain "try again later" page (no cookies, no scripts).
+    options.OnRejected = async (context, cancellationToken) =>
+    {
+        context.HttpContext.Response.ContentType = "text/html; charset=utf-8";
+        context.HttpContext.Response.Headers.CacheControl = "no-store";
+        await context.HttpContext.Response.WriteAsync(
+            "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
+            "<meta name=\"robots\" content=\"noindex\"><title>Please try again later</title></head>" +
+            "<body style=\"font-family:'Segoe UI',Roboto,Arial,sans-serif;background:#F7FAFC;color:#0B1B28;padding:48px 16px;\">" +
+            "<main style=\"max-width:560px;margin:0 auto;background:#fff;border-radius:24px;padding:32px;border:1px solid rgba(13,94,166,.10);\">" +
+            "<h1 style=\"font-size:24px;margin:0 0 10px;\">Please try again later</h1>" +
+            "<p>Too many requests came from your connection in a short time, so nothing was recorded. Please wait a minute and open the link again.</p>" +
+            "</main></body></html>", cancellationToken);
+    };
+});
+// Off unless OutreachOptions:EnableDispatcher is true and the options validate (R30.5).
+builder.Services.AddHostedService<Portal.Web.BackgroundServices.OutreachDispatcherBackgroundService>();
 
 builder.Services.AddScoped<Portal.Infrastructure.Repositories.Notification.NotificationOutboxRepository>(sp =>
     new Portal.Infrastructure.Repositories.Notification.NotificationOutboxRepository(sp.GetRequiredService<PortalDbContext>()));
@@ -755,6 +816,8 @@ else
 app.UseStaticFiles();
 app.UseSerilogRequestLogging();
 app.UseRouting();
+// After routing, so the [EnableRateLimiting] policy of the opt-out controller is known.
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseMiddleware<LoggingEnrichmentMiddleware>();

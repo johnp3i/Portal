@@ -52,6 +52,21 @@ public class OutreachProfileService
 
     public Task<OutreachProfile?> GetAsync(int businessId, int id) => _profileRepository.GetByIdAsync(id, businessId);
 
+    /// <summary>How many sender accounts and campaigns use the profile, for the profile list.</summary>
+    public async Task<(int SenderCount, int CampaignCount)> GetUsageAsync(int businessId, int id)
+    {
+        try
+        {
+            var senders = await _profileRepository.GetSenderAccountIdsUsingProfileAsync(businessId, id);
+            var campaigns = await _profileRepository.GetCampaignIdsUsingProfileAsync(businessId, id);
+            return (senders.Count, campaigns.Count);
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
     /// <summary>The trimmed registration number, or null when empty; never generated or defaulted (R4.2).</summary>
     public async Task<string?> GetRegistrationNumberAsync(int businessId)
     {

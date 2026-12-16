@@ -3,7 +3,7 @@
     Description: Cold Email Outreach pilot, phase A. Extends the shared prospecting tables:
 
       [sales].[ProspectCampaign]
-        OutreachChannel (1 Call, 2 Email; existing rows become Call), SenderAccountId,
+        OutreachChannelTypeId (1 Call, 2 Email; existing rows become Call), SenderAccountId,
         OutreachProfileId, MarketCode (UK/US/FR), RegionLabel, MaxFollowUps, IsDryRun,
         IsOutreachPaused, IsAutoApprove, ActivatedByUserId, ActivatedAtUtc.
         The existing free-text [Market] column is left untouched on purpose.
@@ -26,13 +26,17 @@ SET QUOTED_IDENTIFIER ON
 GO
 
 -- ---- [sales].[ProspectCampaign] -------------------------------------------------
-IF COL_LENGTH('sales.ProspectCampaign', 'OutreachChannel') IS NULL
+-- Named OutreachChannelTypeId (FK to [sales].[OutreachChannelType], added by migration 238).
+-- A database created before 238 has the old name OutreachChannel; 238 renames it, so this
+-- block must not add a second column in that case.
+IF COL_LENGTH('sales.ProspectCampaign', 'OutreachChannelTypeId') IS NULL
+   AND COL_LENGTH('sales.ProspectCampaign', 'OutreachChannel') IS NULL
 BEGIN
     ALTER TABLE [sales].[ProspectCampaign]
-        ADD [OutreachChannel] TINYINT NOT NULL
+        ADD [OutreachChannelTypeId] TINYINT NOT NULL
             CONSTRAINT [DF_ProspectCampaign_OutreachChannel] DEFAULT (1)
-            CONSTRAINT [CK_ProspectCampaign_OutreachChannel] CHECK ([OutreachChannel] IN (1, 2));
-    PRINT 'Added [OutreachChannel] to [sales].[ProspectCampaign].';
+            CONSTRAINT [CK_ProspectCampaign_OutreachChannel] CHECK ([OutreachChannelTypeId] IN (1, 2));
+    PRINT 'Added [OutreachChannelTypeId] to [sales].[ProspectCampaign].';
 END
 GO
 

@@ -127,7 +127,7 @@ BEGIN
         WHERE [BusinessId] = @BusinessId AND [MarketCode] = 'UK'
     )
     BEGIN
-        INSERT INTO [outreach].[CompliancePolicy] ([BusinessId], [MarketCode], [VersionNumber], [Status], [Note])
+        INSERT INTO [outreach].[CompliancePolicy] ([BusinessId], [MarketCode], [VersionNumber], [CompliancePolicyStatusTypeId], [Note])
         VALUES (@BusinessId, 'UK', 1, 1,
                 N'Seeded draft. Approve only after the legal opinion, the privacy notice and the legitimate interests assessment are complete.');
         PRINT 'Seeded Draft UK Compliance_Policy for the pilot business.';
@@ -145,10 +145,10 @@ DECLARE @Rules TABLE (
     [EnhancedStatusCode]    VARCHAR(10)   NULL,
     [SmtpReplyCode]         INT           NULL,
     [ResponseTextPattern]   NVARCHAR(200) NULL,
-    [FailureClass]          TINYINT       NOT NULL,
+    [DeliveryFailureClassTypeId]          TINYINT       NOT NULL,
     [RetryCount]            INT           NOT NULL,
     [InitialBackoffSeconds] INT           NOT NULL,
-    [Action]                TINYINT       NOT NULL,
+    [DeliveryFailureActionTypeId]                TINYINT       NOT NULL,
     [IsHardBounce]          BIT           NOT NULL,
     [Priority]              INT           NOT NULL
 );
@@ -178,11 +178,11 @@ INSERT INTO @Rules VALUES
     (N'Authentication failed',       NULL,    535,  NULL,                4, 0, 0,     2, 0, 100);
 
 INSERT INTO [outreach].[DeliveryFailureRule]
-    ([ReasonName], [EnhancedStatusCode], [SmtpReplyCode], [ResponseTextPattern], [FailureClass],
-     [RetryCount], [InitialBackoffSeconds], [Action], [IsHardBounce], [Priority], [IsActive])
+    ([ReasonName], [EnhancedStatusCode], [SmtpReplyCode], [ResponseTextPattern], [DeliveryFailureClassTypeId],
+     [RetryCount], [InitialBackoffSeconds], [DeliveryFailureActionTypeId], [IsHardBounce], [Priority], [IsActive])
 SELECT
-    Seed.[ReasonName], Seed.[EnhancedStatusCode], Seed.[SmtpReplyCode], Seed.[ResponseTextPattern], Seed.[FailureClass],
-    Seed.[RetryCount], Seed.[InitialBackoffSeconds], Seed.[Action], Seed.[IsHardBounce], Seed.[Priority], 1
+    Seed.[ReasonName], Seed.[EnhancedStatusCode], Seed.[SmtpReplyCode], Seed.[ResponseTextPattern], Seed.[DeliveryFailureClassTypeId],
+    Seed.[RetryCount], Seed.[InitialBackoffSeconds], Seed.[DeliveryFailureActionTypeId], Seed.[IsHardBounce], Seed.[Priority], 1
 FROM @Rules AS Seed
 WHERE NOT EXISTS (
     SELECT 1 FROM [outreach].[DeliveryFailureRule]
@@ -197,7 +197,7 @@ GO
 
 -- ---- Verification ---------------------------------------------------------------
 DECLARE @RuleCount INT = (SELECT COUNT(*) FROM [outreach].[DeliveryFailureRule]);
-DECLARE @ApprovedPolicies INT = (SELECT COUNT(*) FROM [outreach].[CompliancePolicy] WHERE [Status] = 2);
+DECLARE @ApprovedPolicies INT = (SELECT COUNT(*) FROM [outreach].[CompliancePolicy] WHERE [CompliancePolicyStatusTypeId] = 2);
 DECLARE @EnabledGrants INT = (SELECT COUNT(*) FROM [outreach].[BusinessEnhancedModule] WHERE [ModuleKey] = N'cold_outreach' AND [IsEnabled] = 1);
 
 PRINT 'Verification: ' + CAST(@RuleCount AS NVARCHAR(10)) + ' delivery failure rule(s) (15 expected after the first run), '

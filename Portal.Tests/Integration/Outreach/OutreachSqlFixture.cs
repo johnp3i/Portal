@@ -24,7 +24,9 @@ public sealed class OutreachSqlFixture : IAsyncLifetime
     {
         "235_CreateOutreachSchemaAndTables.sql",
         "236_AlterProspectCampaignAndProspectForOutreach.sql",
-        "237_SeedColdOutreachModuleAndAssistant.sql"
+        "237_SeedColdOutreachModuleAndAssistant.sql",
+        "238_CreateOutreachLookupTables.sql",
+        "241_AddSenderAccountLastTestPassed.sql"
     };
 
     public string DatabaseName { get; } = "Portal_Outreach_Test_" + Guid.NewGuid().ToString("N")[..8];
@@ -166,12 +168,30 @@ public sealed class OutreachSqlFixture : IAsyncLifetime
         EXEC('CREATE SCHEMA [notification]');
         GO
         CREATE TABLE [portal].[Business] ([Id] INT IDENTITY(1,1) PRIMARY KEY, [Name] NVARCHAR(200) NOT NULL);
+        CREATE TABLE [portal].[BusinessProfile] ([Id] INT IDENTITY(1,1) PRIMARY KEY, [BusinessId] INT NOT NULL,
+            [CompanyRegistrationNumber] NVARCHAR(50) NULL);
         CREATE TABLE [sales].[ProspectCampaign] ([Id] INT IDENTITY(1,1) PRIMARY KEY, [BusinessId] INT NOT NULL,
-            [Name] NVARCHAR(200) NOT NULL, [Market] NVARCHAR(200) NULL);
+            [Name] NVARCHAR(200) NOT NULL, [SalesProductId] INT NULL, [Description] NVARCHAR(MAX) NULL, [Market] NVARCHAR(200) NULL,
+            [StartDate] DATE NULL, [EndDate] DATE NULL, [WeeklyCallTarget] INT NOT NULL DEFAULT (0), [OwnerUserId] NVARCHAR(450) NULL,
+            [Status] TINYINT NOT NULL DEFAULT (2), [Notes] NVARCHAR(MAX) NULL, [CreatedAtUtc] DATETIME NOT NULL DEFAULT (GETUTCDATE()));
         CREATE TABLE [sales].[Prospect] ([Id] INT IDENTITY(1,1) PRIMARY KEY, [BusinessId] INT NOT NULL,
-            [ProspectCampaignId] INT NOT NULL, [Name] NVARCHAR(200) NOT NULL, [Email] NVARCHAR(320) NULL);
-        CREATE TABLE [sales].[ProspectActivity] ([Id] INT IDENTITY(1,1) PRIMARY KEY);
+            [ProspectCampaignId] INT NOT NULL, [Name] NVARCHAR(200) NOT NULL, [Segment] NVARCHAR(100) NULL, [Location] NVARCHAR(150) NULL,
+            [BusinessType] NVARCHAR(150) NULL, [PublicContactRole] NVARCHAR(200) NULL, [Phone] NVARCHAR(60) NULL, [Email] NVARCHAR(320) NULL,
+            [Website] NVARCHAR(300) NULL, [PublicEvidence] NVARCHAR(MAX) NULL, [WhyFit] NVARCHAR(MAX) NULL, [ResearchSourceUrl] NVARCHAR(500) NULL,
+            [RecommendedFirstContact] NVARCHAR(300) NULL, [IcpFitScore] TINYINT NOT NULL DEFAULT (0), [PainProbabilityScore] TINYINT NOT NULL DEFAULT (0),
+            [AccessibilityScore] TINYINT NOT NULL DEFAULT (0), [LearningValueScore] TINYINT NOT NULL DEFAULT (0), [Status] TINYINT NOT NULL DEFAULT (1),
+            [AssignedToUserId] NVARCHAR(450) NULL, [NextAction] NVARCHAR(300) NULL, [NextActionDate] DATE NULL, [NextActionTime] TIME(0) NULL,
+            [NextActionContactName] NVARCHAR(200) NULL, [NextActionPhone] NVARCHAR(60) NULL, [NextActionEmail] NVARCHAR(320) NULL,
+            [ConvertedLeadRequestId] INT NULL, [ConvertedAtUtc] DATETIME NULL, [ImportRowId] NVARCHAR(40) NULL,
+            [CreatedAtUtc] DATETIME NOT NULL DEFAULT (GETUTCDATE()));
+        CREATE TABLE [sales].[ProspectActivity] ([Id] INT IDENTITY(1,1) PRIMARY KEY, [BusinessId] INT NULL, [ProspectId] INT NULL,
+            [ActivityTypeId] TINYINT NULL, [OccurredAtUtc] DATETIME NULL, [PerformedByUserId] NVARCHAR(450) NULL, [Sentiment] TINYINT NULL,
+            [IsFollowUp] BIT NOT NULL DEFAULT (0), [Outcome] NVARCHAR(200) NULL, [Notes] NVARCHAR(MAX) NULL, [NextAction] NVARCHAR(300) NULL,
+            [NextActionDate] DATE NULL, [NextActionTime] TIME(0) NULL, [NextActionContactName] NVARCHAR(200) NULL,
+            [NextActionPhone] NVARCHAR(60) NULL, [NextActionEmail] NVARCHAR(320) NULL, [CreatedAtUtc] DATETIME NOT NULL DEFAULT (GETUTCDATE()));
         CREATE TABLE [dbo].[Plan] ([Id] INT IDENTITY(1,1) PRIMARY KEY, [Slug] NVARCHAR(50) NOT NULL);
+        CREATE TABLE [dbo].[PlatformConfig] ([Key] NVARCHAR(256) NOT NULL PRIMARY KEY, [Value] NVARCHAR(MAX) NOT NULL,
+            [Description] NVARCHAR(500) NULL, [LastModifiedAtUtc] DATETIME NOT NULL DEFAULT (GETUTCDATE()));
         CREATE TABLE [dbo].[PlanFeature] ([Id] INT IDENTITY(1,1) PRIMARY KEY, [PlanId] INT NOT NULL,
             [ModuleName] NVARCHAR(50) NOT NULL, [IsIncluded] BIT NOT NULL, [AccessLevel] NVARCHAR(20) NULL);
         CREATE TABLE [notification].[AssistantType] ([Id] INT NOT NULL PRIMARY KEY, [Key] NVARCHAR(50) NOT NULL UNIQUE,

@@ -38,4 +38,9 @@ public class PlatformMailIdentity
     public string? SmtpHost { get; init; }
 
     public IReadOnlyCollection<string> AccountUsernames { get; init; } = Array.Empty<string>();
+
+    /// <summary>True when the host is the platform transactional SMTP host (case-insensitive, trimmed).</summary>
+    public bool IsPlatformHost(string? host) =>
+        !string.IsNullOrWhiteSpace(host) && !string.IsNullOrWhiteSpace(SmtpHost)
+        && string.Equals(SmtpHost.Trim(), host.Trim(), StringComparison.OrdinalIgnoreCase);
 }

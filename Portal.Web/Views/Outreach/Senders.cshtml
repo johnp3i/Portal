@@ -1,0 +1,296 @@
+@using Portal.Infrastructure.Entities.Outreach
+@using Portal.Web.Models.Outreach
+@model OutreachSendersViewModel
+@{
+    ViewData["Title"] = "Sender Accounts";
+
+    // The activation fields of a profile (OutreachProfileService.FindMissingForActivation) and the
+    // edit-form field each one opens, so every open item links straight to where it is set.
+    const int ProfileFieldCount = 6;
+    string ProfileFieldId(string missing) => missing switch
+    {
+        "legal entity name" => "profileLegalEntity",
+        "registration jurisdiction" => "profileJurisdiction",
+        "registered office address" => "profileOffice",
+        "privacy notice URL" => "profilePrivacyUrl",
+        "contact email" => "profileContactEmail",
+        "product URL" => "profileProductUrl",
+        _ => "profileName"
+    };
+}
+
+@section Head {
+    <link rel="stylesheet" href="~/css/outreach.css?v=1" />
+}
+
+@Html.AntiForgeryToken()
+
+<div class="topbar">
+    <div>
+        <div class="eyebrow"><span class="dot"></span> Prospecting · Email outreach</div>
+        <h1 class="topbar-heading">Sender accounts</h1>
+        <p class="topbar-subtitle">Mailboxes used for cold outreach, separate from platform mail. Passwords are write-only and never shown again. New accounts, and accounts whose connection settings change, need Super Admin approval.</p>
+    </div>
+    <div style="display:flex;gap:8px;flex-shrink:0;">
+        <button type="button" class="btn btn-secondary" style="white-space:nowrap;" onclick="oxOpenHelp('oxHelpSenders')">? How email outreach works</button>
+        <a class="btn btn-secondary" style="white-space:nowrap;" href="/Prospecting/Campaigns">&larr; Back to Campaigns</a>
+        <button class="btn btn-primary" style="white-space:nowrap;" onclick="openSenderModal()">+ Add sender account</button>
+    </div>
+</div>
+
+<section class="glass card-pad" style="margin-bottom:22px;">
+    <div class="ox-section-label">Accounts</div>
+    @if (Model.Senders.Count == 0)
+    {
+        <div class="empty-state"><p>No sender accounts yet. Add the mailbox you will send from.</p></div>
+    }
+    else
+    {
+        <div class="ox-table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Display name</th>
+                        <th>From address</th>
+                        <th>Host</th>
+                        <th>Security</th>
+                        <th style="text-align:right;">Daily cap</th>
+                        <th>Window</th>
+                        <th style="text-align:center;">Status</th>
+                        <th>Last test</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var sender in Model.Senders)
+                    {
+                        <tr>
+                            <td>
+                                <b>@sender.DisplayName</b>
+                                @if (!sender.HasSignature)
+                                {
+                                    <div class="ox-small" style="color:#C8912E;">No signature yet: emails cannot be approved</div>
+                                }
+                            </td>
+                            <td>@sender.FromAddress</td>
+                            <td>@sender.HostAndPort</td>
+                            <td>@sender.SecurityLabel</td>
+                            <td style="text-align:right;">@sender.DailyCap</td>
+                            <td class="ox-small">@sender.Window</td>
+                            <td style="text-align:center;">
+                                <span class="pill pill-sm @sender.StatusPill" style="white-space:nowrap;justify-content:center;">@sender.StatusLabel</span>
+                                @if (!string.IsNullOrWhiteSpace(sender.StatusDetail))
+                                {
+                                    <div class="ox-small ox-muted" style="max-width:220px;white-space:normal;margin:4px auto 0;">@sender.StatusDetail</div>
+                                }
+                            </td>
+                            <td style="white-space:nowrap;">
+                                @if (sender.LastTestAtUtc.HasValue)
+                                {
+                                    <span class="pill pill-sm @(sender.IsLastTestPassed ? "pill-green" : "pill-red")" title="@sender.LastTestDetail">@(sender.IsLastTestPassed ? "Passed" : "Failed")</span>
+                                    @if (sender.LastTestAtLocal.HasValue)
+                                    {
+                                        <div class="ox-small" style="margin-top:3px;">@sender.LastTestAtLocal.Value.ToString("dd MMM HH:mm") <span class="ox-muted">@sender.TimeZoneId</span></div>
+                                    }
+                                    <div class="ox-small ox-muted">@sender.LastTestAtUtc.Value.ToString("dd MMM HH:mm") UTC</div>
+                                    @if (!sender.IsLastTestPassed && !string.IsNullOrWhiteSpace(sender.LastTestDetail))
+                                    {
+                                        <div class="ox-small" style="color:#A23A3A;max-width:240px;white-space:normal;margin-top:3px;">@sender.LastTestDetail</div>
+                                    }
+                                }
+                                else
+                                {
+                                    <span class="pill pill-sm pill-grey">Not tested</span>
+                                }
+                            </td>
+                            <td style="white-space:nowrap;text-align:right;">
+                                <button class="tbl-action tbl-action--secondary" onclick="testSender(@sender.Id)">Test connection</button>
+                                <button class="tbl-action tbl-action--secondary" onclick="editSender(@sender.Id)">Edit</button>
+                                @if (sender.Status == SenderAccountStatus.PendingApproval && Model.IsSuperAdmin)
+                                {
+                                    <button class="tbl-action tbl-action--primary" onclick="approveSender(@sender.Id)">Approve</button>
+                                }
+                                @if (sender.Status is SenderAccountStatus.Active or SenderAccountStatus.PendingApproval)
+                                {
+                                    <button class="tbl-action tbl-action--danger" onclick="pauseSender(@sender.Id)">Pause</button>
+                                }
+                                @if (sender.Status is SenderAccountStatus.Paused or SenderAccountStatus.Failing)
+                                {
+                                    <button class="tbl-action tbl-action--primary" onclick="resumeSender(@sender.Id)">Resume</button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        @foreach (var failing in Model.Senders.Where(s => s.Status == SenderAccountStatus.Failing))
+        {
+            <div class="ox-note warn">@failing.DisplayName: @(failing.StatusDetail ?? "the account needs attention.") Nothing is sent from it until this is fixed.</div>
+        }
+        @if (!Model.IsSuperAdmin && Model.Senders.Any(s => s.Status == SenderAccountStatus.PendingApproval))
+        {
+            <div class="ox-note">Accounts pending approval are approved by a Super Admin of the platform. Until then nothing is sent from them; the connection test works already.</div>
+        }
+    }
+</section>
+
+<section class="glass card-pad" style="margin-top:24px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+        <div class="ox-section-label" style="margin:0;">Outreach profiles <span class="ox-muted" style="text-transform:none;letter-spacing:0;font-weight:600;">(who the email says it is from, and the legal footer)</span></div>
+        <button class="btn btn-secondary btn-sm" onclick="openProfileModal()">+ Add profile</button>
+    </div>
+    @if (Model.Profiles.Count == 0)
+    {
+        <div class="empty-state"><p>No outreach profile yet.</p></div>
+    }
+    else
+    {
+        <div class="ox-table-wrap" style="margin-top:12px;">
+            <table class="data-table">
+                <thead>
+                    <tr><th>Profile</th><th>Product</th><th>Legal entity</th><th>Used by</th><th>Ready for activation</th><th></th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in Model.Profiles)
+                    {
+                        <tr>
+                            <td><b>@row.Profile.ProfileName</b></td>
+                            <td>@row.Profile.PlatformName<div class="ox-small ox-muted">@(row.Profile.ProductUrl ?? "No product URL")</div></td>
+                            <td>@row.Profile.LegalEntityName</td>
+                            <td>@row.SenderCount sender(s) · @row.CampaignCount campaign(s)</td>
+                            <td>
+                                @if (row.MissingForActivation.Count == 0)
+                                {
+                                    <span class="pill pill-sm pill-green">Complete</span>
+                                }
+                                else
+                                {
+                                    <div class="ox-small" style="font-weight:700;color:#8D5D07;margin-bottom:4px;">@(ProfileFieldCount - row.MissingForActivation.Count) of @ProfileFieldCount complete · still to set:</div>
+                                    <ul style="list-style:none;margin:0;padding:0;">
+                                        @foreach (var missing in row.MissingForActivation)
+                                        {
+                                            <li style="display:flex;align-items:center;gap:8px;padding:2px 0;font-size:13px;">
+                                                <span class="ox-tick" style="width:16px;height:16px;border-radius:5px;" aria-hidden="true"></span>
+                                                <a href="#" style="color:#0D5EA6;font-weight:600;" onclick="editProfile(@row.Profile.Id, '@ProfileFieldId(missing)'); return false;">Set @missing</a>
+                                            </li>
+                                        }
+                                    </ul>
+                                }
+                            </td>
+                            <td style="text-align:right;"><button class="tbl-action tbl-action--secondary" onclick="editProfile(@row.Profile.Id)">Edit</button></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    <div class="ox-note">
+        Company registration number:
+        @if (Model.RegistrationNumber != null)
+        {
+            <b>@Model.RegistrationNumber</b><text>, read from the Business Profile and added to the footer.</text>
+        }
+        else
+        {
+            <b>not set</b><text>. It is left out of the footer until you add it to the Business Profile.</text>
+        }
+        <a href="/MyBusiness" style="color:#0D5EA6;font-weight:800;">Open My Business</a>
+    </div>
+</section>
+
+<!-- Sender account modal -->
+<div id="senderModal" class="modal-overlay" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="senderModalTitle">
+    <div class="modal-content" style="max-width:860px;">
+        <h3 id="senderModalTitle" style="margin-bottom:16px;">Add sender account</h3>
+        <input type="hidden" id="senderId" />
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;">
+            <div class="field"><label for="senderDisplayName">Display name</label><input id="senderDisplayName" maxlength="100" /></div>
+            <div class="field"><label for="senderFrom">From address</label><input id="senderFrom" type="email" maxlength="254" /></div>
+            <div class="field"><label for="senderReplyTo">Reply-to (optional)</label><input id="senderReplyTo" type="email" maxlength="254" placeholder="Same as from address" /></div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;">
+            <div class="field"><label for="senderHost">SMTP host</label><input id="senderHost" maxlength="255" /><div class="ox-hint">Must match the server's TLS certificate.</div></div>
+            <div class="field"><label for="senderPort">Port</label><input id="senderPort" type="number" min="1" max="65535" value="587" /></div>
+            <div class="field">
+                <label for="senderSecurity">Security</label>
+                <select id="senderSecurity">
+                    <option value="2">STARTTLS</option>
+                    <option value="1">SSL on connect</option>
+                </select>
+                <div class="ox-hint">No fallback to a weaker mode.</div>
+            </div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;">
+            <div class="field"><label for="senderUsername">Username</label><input id="senderUsername" maxlength="255" autocomplete="off" /></div>
+            <div class="field"><label for="senderPassword">Password</label><input id="senderPassword" type="password" autocomplete="new-password" /><div class="ox-hint" id="senderPasswordHint">Write-only. Never displayed or logged.</div></div>
+            <div class="field"><label for="senderTimeZone">Time zone (IANA)</label><input id="senderTimeZone" value="Europe/London" maxlength="100" /></div>
+        </div>
+        <div style="display:grid;grid-template-columns:2fr 1fr 1fr 1fr;gap:12px;">
+            <div class="field">
+                <label>Send days</label>
+                <div class="ox-days" id="senderDays">
+                    <label><input type="checkbox" value="1" checked /> Mon</label>
+                    <label><input type="checkbox" value="2" checked /> Tue</label>
+                    <label><input type="checkbox" value="4" checked /> Wed</label>
+                    <label><input type="checkbox" value="8" checked /> Thu</label>
+                    <label><input type="checkbox" value="16" checked /> Fri</label>
+                    <label><input type="checkbox" value="32" /> Sat</label>
+                    <label><input type="checkbox" value="64" /> Sun</label>
+                </div>
+            </div>
+            <div class="field"><label for="senderWindowStart">Window start</label><input id="senderWindowStart" type="time" value="09:00" /></div>
+            <div class="field"><label for="senderWindowEnd">Window end</label><input id="senderWindowEnd" type="time" value="16:00" /></div>
+            <div class="field"><label for="senderDailyCap">Daily cap</label><input id="senderDailyCap" type="number" min="1" max="@Model.MaxDailyCap" value="5" /><div class="ox-hint">1 to @Model.MaxDailyCap.</div></div>
+        </div>
+        <div class="field">
+            <label for="senderSignature">Signature (plain text, added after every email)</label>
+            <textarea id="senderSignature" maxlength="500" rows="4"></textarea>
+            <div class="ox-hint">Max 500 characters. Editing it cancels the approvals of unsent emails that use this sender. The legal footer is separate and added automatically.</div>
+        </div>
+        <div class="ox-note" style="margin-top:0;">Changing host, port, security, username, password or from address sends the account back to <b>Pending approval</b> and clears its "Mail authentication verified" go-live item.
+            <a href="#" class="ox-help-link" onclick="oxOpenHelp('oxHelpSenders'); return false;">Port and security help</a></div>
+        <div style="display:flex;gap:12px;justify-content:flex-end;margin-top:16px;">
+            <button class="btn btn-secondary" onclick="closeSenderModal()">Cancel</button>
+            <button class="btn btn-primary" onclick="saveSender()">Save</button>
+        </div>
+    </div>
+</div>
+
+<!-- Outreach profile modal -->
+<div id="profileModal" class="modal-overlay" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="profileModalTitle">
+    <div class="modal-content" style="max-width:860px;">
+        <h3 id="profileModalTitle" style="margin-bottom:16px;">Add outreach profile</h3>
+        <input type="hidden" id="profileId" />
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;">
+            <div class="field"><label for="profileName">Profile name</label><input id="profileName" maxlength="100" /></div>
+            <div class="field"><label for="profilePlatform">Product name</label><input id="profilePlatform" maxlength="100" /><div class="ox-hint">"This email is a commercial introduction to ..."</div></div>
+            <div class="field"><label for="profileProductUrl">Product URL</label><input id="profileProductUrl" type="url" placeholder="https://" /><div class="ox-hint">Required before a campaign can be activated.</div></div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;">
+            <div class="field"><label for="profileLegalEntity">Legal entity name</label><input id="profileLegalEntity" maxlength="200" /></div>
+            <div class="field"><label for="profileJurisdiction">Registration jurisdiction</label><input id="profileJurisdiction" maxlength="100" /><div class="ox-hint">Shown as "registered in ..."</div></div>
+            <div class="field"><label for="profileOffice">Registered office address</label><input id="profileOffice" maxlength="500" /></div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;">
+            <div class="field"><label for="profilePrivacyUrl">Privacy notice URL</label><input id="profilePrivacyUrl" type="url" placeholder="https://" /><div class="ox-hint">Empty until published. Approval is blocked while empty.</div></div>
+            <div class="field"><label for="profileContactEmail">Contact email</label><input id="profileContactEmail" type="email" maxlength="254" /><div class="ox-hint">Footer and List-Unsubscribe mailto.</div></div>
+            <div class="field"><label for="profileOptOutBase">Opt-out base URL (optional)</label><input id="profileOptOutBase" type="url" placeholder="Platform address" /><div class="ox-hint">Must be https.</div></div>
+        </div>
+        <div class="field">
+            <label for="profileOptOutWording">Opt-out wording</label>
+            <textarea id="profileOptOutWording" maxlength="2000" rows="2"></textarea>
+        </div>
+        <div class="ox-note warn" style="margin-top:0;">Saving changes cancels the approvals of unsent emails that use this profile, because their footer changes. Changing the opt-out or privacy details also clears the "Opt-out tested" go-live item of the senders using it.</div>
+        <div style="display:flex;gap:12px;justify-content:flex-end;margin-top:16px;">
+            <button class="btn btn-secondary" onclick="closeProfileModal()">Cancel</button>
+            <button class="btn btn-primary" onclick="saveProfile()">Save profile</button>
+        </div>
+    </div>
+</div>
+
+@await Html.PartialAsync("_OutreachHelp")
+
+@section Scripts {
+    <script src="~/js/outreach/outreach-senders.js?v=3"></script>
+}

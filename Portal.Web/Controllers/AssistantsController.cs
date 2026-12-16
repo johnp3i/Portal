@@ -21,14 +21,23 @@ public class AssistantsController : Controller
     private readonly BusinessAssistantSettingRepository _settingRepository;
     private readonly NotificationOutboxRepository _outboxRepository;
     private readonly NotificationOptions _notificationOptions;
+    private readonly Portal.Infrastructure.Services.Outreach.IOutreachGateService _outreachGate;
+    private readonly Portal.Infrastructure.Services.Outreach.ColdOutreachAssistantService _coldOutreachAssistant;
+    private readonly ILogger<AssistantsController> _logger;
 
     public AssistantsController(
         PortalDbContext dbContext,
         ICurrentTenantService tenantService,
         BusinessAssistantSettingRepository settingRepository,
         NotificationOutboxRepository outboxRepository,
-        NotificationOptions notificationOptions)
+        NotificationOptions notificationOptions,
+        Portal.Infrastructure.Services.Outreach.IOutreachGateService outreachGate,
+        Portal.Infrastructure.Services.Outreach.ColdOutreachAssistantService coldOutreachAssistant,
+        ILogger<AssistantsController> logger)
     {
+        _outreachGate = outreachGate;
+        _coldOutreachAssistant = coldOutreachAssistant;
+        _logger = logger;
         _dbContext = dbContext;
         _tenantService = tenantService;
         _settingRepository = settingRepository;
@@ -53,6 +62,17 @@ public class AssistantsController : Controller
 
             var settings = await _settingRepository.GetAllForBusinessAsync(businessId);
             var settingsByType = settings.ToDictionary(s => s.AssistantTypeId);
+
+            // The Cold Outreach card is shown only to entitled businesses (R28.1); a failing check hides it.
+            try
+            {
+                if (await _outreachGate.IsEntitledAsync(businessId))
+                    ViewBag.ColdOutreach = await _coldOutreachAssistant.GetStatusAsync(businessId);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Cold Outreach assistant card could not be loaded for business {BusinessId}", businessId);
+            }
 
             var model = new AssistantsIndexViewModel
             {

@@ -93,6 +93,19 @@
             <span class="nav-icon"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></span>
             <span class="nav-text">Prospect Activity</span>
         </a>
+        @if (ViewData["IsOutreachEmailEnabled"] as bool? == true)
+        {
+            var isEmailLogActive = currentController.Equals("Outreach", StringComparison.OrdinalIgnoreCase) && currentAction.Equals("EmailLog", StringComparison.OrdinalIgnoreCase);
+            <a class="nav-sub-item @(isEmailLogActive ? "active" : "")" href="/Outreach/EmailLog">
+                <span class="nav-icon"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/></svg></span>
+                <span class="nav-text">Email Log</span>
+            </a>
+            var isSuppressionsActive = currentController.Equals("Outreach", StringComparison.OrdinalIgnoreCase) && currentAction.Equals("Suppressions", StringComparison.OrdinalIgnoreCase);
+            <a class="nav-sub-item @(isSuppressionsActive ? "active" : "")" href="/Outreach/Suppressions">
+                <span class="nav-icon"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M5.7 5.7l12.6 12.6"/></svg></span>
+                <span class="nav-text">Suppression List</span>
+            </a>
+        }
         <a class="nav-sub-item @(isMyDevelopmentActive ? "active" : "")" asp-controller="Prospecting" asp-action="MyDevelopment">
             <span class="nav-icon"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="0.5" fill="currentColor"/></svg></span>
             <span class="nav-text">My Development</span>
@@ -601,6 +614,10 @@
             <a class="nav-item @(currentController.Equals("AdminPayroll", StringComparison.OrdinalIgnoreCase) || currentController.Equals("PayrollTemplate", StringComparison.OrdinalIgnoreCase) ? "active" : "")" asp-controller="AdminPayroll" asp-action="Index">
                 <span class="nav-icon"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a4 4 0 00-8 0v2"/></svg></span>
                 <span class="nav-text">Payroll Config</span>
+            </a>
+            <a class="nav-item @(ViewContext.HttpContext.Request.Path.StartsWithSegments("/Admin/Outreach") ? "active" : "")" href="/Admin/Outreach">
+                <span class="nav-icon"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/></svg></span>
+                <span class="nav-text">Cold Outreach</span>
             </a>
         }
     </div>

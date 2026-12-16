@@ -2,7 +2,7 @@
 
 ## Overview
 
-This design adds a controlled, low-volume B2B cold email channel to the Prospecting (Sales) module. It follows the approved requirements in `requirements.md` (34 requirements) and the founder decisions recorded there.
+This design adds a controlled, low-volume B2B cold email channel to the Prospecting (Sales) module. It follows the approved requirements in `requirements.md` (36 requirements) and the founder decisions recorded there.
 
 The design is deliberately small:
 
@@ -37,6 +37,7 @@ flowchart LR
         C1[OutreachController<br/>operator pages + Ajax]
         C2[OutreachAssistantController<br/>assistant card + limits]
         C3[OptOutController<br/>public /o/token]
+        C4[OutreachAdminController<br/>Super_Admin, admin area]
         BG1[OutreachDispatcherBackgroundService]
         BG2[OutreachRetentionBackgroundService<br/>phase C]
         BG3[OutreachInboxReaderBackgroundService<br/>phase D]
@@ -53,6 +54,7 @@ flowchart LR
     C1 --> SV
     C2 --> SV
     C3 --> SV
+    C4 --> SV
     BG1 --> SV
     BG1 --> S1
     BG2 --> SV
@@ -77,13 +79,13 @@ Project placement:
 1. Plan_Gate: `IPlanCheckService.IsModuleInPlanAsync(businessId, PortalModules.ColdOutreach)` (tenant-less overload, also used by workers).
 2. Business_Grant: an enabled row in `[outreach].[BusinessEnhancedModule]` for `(BusinessId, 'cold_outreach')`.
 
-A failed gate returns a "module not available for this business" page, or `{ success = false, message }` for `Ax*` actions. Grant management (create, enable, disable, record terms) is a Super_Admin-only page in the existing admin area. `PortalModules.ColdOutreach = "cold_outreach"` is added to the constants and to `All`.
+A failed gate returns a "module not available for this business" page, or `{ success = false, message }` for `Ax*` actions. Business_Grants are records in `[outreach].[BusinessEnhancedModule]` that the founder maintains directly in the database (R1.8): the Portal has no page, endpoint or code path that writes them, and no code names a particular business. `IOutreachGateService` is read-only. The tier still decides the module (Plan_Gate); the row decides the email side. The gate covers every email-related surface (R1.12): the gated `OutreachController`, the prospect email section, the Campaigns page email links, the Cold Outreach assistant card and actions, the email part of the import (`OutreachImportExtension` creates no drafts or eligibility fields for a business that fails the gate), the Email log and its menu entry, and the dispatcher. The entitlement result used by the menu is cached per business for 60 seconds; the gate on every request and in the dispatcher is never cached. `PortalModules.ColdOutreach = "cold_outreach"` is added to the constants and to `All`.
 
 `OptOutController` is `[AllowAnonymous]` and is not gated by plan or grant, so a recipient can always opt out even if the module is later disabled.
 
 ## Data model
 
-All new tables are in `[outreach]`, have `CreatedAtUtc DATETIME NOT NULL DEFAULT GETUTCDATE()`, BIT columns prefixed `Is`/`Has`, and foreign key columns named `<ReferencedTable>Id`. Status columns are `TINYINT` with a C# enum (same convention as `Prospect.Status`).
+All new tables are in `[outreach]`, have `CreatedAtUtc DATETIME NOT NULL DEFAULT GETUTCDATE()`, BIT columns prefixed `Is`/`Has`, and foreign key columns named `<ReferencedTable>Id`. Coded columns are `TINYINT` with a C# enum and, from migration 238, a static reference table with a foreign key; the column is named `<ReferenceTable>Id` (for example `OutreachMessage.OutreachMessageStatusTypeId` referencing `[outreach].[OutreachMessageStatusType]`, `ProspectCampaign.OutreachChannelTypeId` referencing `[sales].[OutreachChannelType]`). The tables below still use the short names (Status, KeyType and so on) for readability; the C# properties keep those short names and are mapped to the database names.
 
 New schema suggestion applied: `[outreach]` (new business module).
 
@@ -108,12 +110,12 @@ New schema suggestion applied: `[outreach]` (new business module).
 
 ### New tables
 
-All tables below are created by migration 235, except: `ProspectAttribution`, `CampaignNote`, `EvaluationGroup` and `EvaluationGroupCampaign` (238, phase B), and `ReplyMailbox`, `InboundMessage` and `OutcomeReviewer` (239, phase D). The review columns of `OutcomeRecord` exist from 235; its foreign key to `InboundMessage` is added by 239.
+All tables below are created by migration 235, except: `ProspectAttribution`, `CampaignNote`, `EvaluationGroup` and `EvaluationGroupCampaign` (239, phase B), and `ReplyMailbox`, `InboundMessage` and `OutcomeReviewer` (240, phase D). The review columns of `OutcomeRecord` exist from 235; its foreign key to `InboundMessage` is added by 240.
 
 | Table | Purpose and key columns |
 |-------|-------------------------|
 | `BusinessEnhancedModule` | Business_Grant. `BusinessId, ModuleKey, IsEnabled, IsPlatformSmtpAllowed, GrantedByUserId, GrantedAtUtc, TermsAcceptedAtUtc, TermsAcceptedByUserId`. Unique `(BusinessId, ModuleKey)`. |
-| `SenderAccount` | `BusinessId, Host, Port, SecurityMode (1 SslOnConnect, 2 StartTls), Username, PasswordCipher, FromAddress, DisplayName, ReplyToAddress, DailyCap, SendDaysMask (bitmask Mon..Sun), SendWindowStartLocal TIME, SendWindowEndLocal TIME, TimeZoneId, Status (1 PendingApproval, 2 Active, 3 Paused, 4 Failing), PauseReason, StatusDetail, ConsecutiveFailureCount, LastTestResult, LastTestAtUtc, ApprovedByUserId, ApprovedAtUtc, Signature (plain text, up to 500), NextSendAtUtc, LeaseOwner, LeaseExpiresAtUtc`. The sender domain is derived from `FromAddress` (a setting, never a constant, R25.9). |
+| `SenderAccount` | `BusinessId, Host, Port, SecurityMode (1 SslOnConnect, 2 StartTls), Username, PasswordCipher, FromAddress, DisplayName, ReplyToAddress, DailyCap, SendDaysMask (bitmask Mon..Sun), SendWindowStartLocal TIME, SendWindowEndLocal TIME, TimeZoneId, Status (1 PendingApproval, 2 Active, 3 Paused, 4 Failing), PauseReason, StatusDetail, ConsecutiveFailureCount, LastTestResult, LastTestAtUtc, IsLastTestPassed (migration 241; cleared with the test time on any connection change, required for approval, R2.19), ApprovedByUserId, ApprovedAtUtc, Signature (plain text, up to 500), NextSendAtUtc, LeaseOwner, LeaseExpiresAtUtc`. The sender domain is derived from `FromAddress` (a setting, never a constant, R25.9). |
 | `OutreachProfile` | `BusinessId, ProfileName, PlatformName (product promoted), LegalEntityName (sender and controller), RegistrationJurisdiction, RegisteredOfficeAddress, PrivacyNoticeUrl (Business Prospecting Privacy Notice), ContactEmail, ProductUrl, OptOutWording, OptOutBaseUrl (nullable override of the configured base URL)`. No registration number column; it is read from `[portal].[BusinessProfile].CompanyRegistrationNumber` at render time. |
 | `CompliancePolicy` | Requirement 32. `BusinessId, MarketCode, VersionNumber, Status (1 Draft, 2 Approved, 3 Suspended, 4 Superseded), ApprovedByUserId, ApprovedAtUtc, DocumentRefs (up to 1000), Note`. Filtered unique index on `(BusinessId, MarketCode) WHERE Status = 2` (one Approved version). Seed creates a Draft UK policy only; nothing approves a policy automatically. |
 | `SendAttempt` | Requirement 33. One row per attempt: `OutreachMessageId, AttemptNumber, AttemptedAtUtc, Step (1 Connect, 2 Authenticate, 3 Sender, 4 Recipient, 5 Data, 6 Accepted), SmtpReplyCode NULL, EnhancedStatusCode NULL (varchar 10), ResponseText (redacted, max 500), DeliveryFailureRuleId NULL, IsUnclassified, Decision (1 Accepted, 2 RetryScheduled, 3 Failed, 4 Unknown)`. Index `(OutreachMessageId, AttemptNumber)`. Append-only. |
@@ -147,7 +149,7 @@ Key columns:
 - Delivery record: `MessageIdHeader`, `SmtpResponseText` (max 500, redacted; the last response, the full history is in `SendAttempt`), `LastDeliveryFailureRuleId`, `LocalSendDate`, `HasQuotaReserved`.
 - Opt-out: `OptOutToken` (unique, random).
 - Activity link: `ProspectActivityId NULL`. The `ProspectActivity` of type 3 (Email) written after Accepted is inserted only while this column is NULL and the column is set in the same transaction, which makes the write idempotent without changing `[sales].[ProspectActivity]` (R12.2, R12.6).
-- Phase D (added by migration 239): `IsReplyReceived`, `ReplyReceivedAtUtc`, `HasDeliveryEvidence` (R34.15, R34.25).
+- Phase D (added by migration 240): `IsReplyReceived`, `ReplyReceivedAtUtc`, `HasDeliveryEvidence` (R34.15, R34.25).
 - Follow-up (sequence 2 only): `FollowUpReviewState` (1 NotDue, 2 DueForReview, 3 ReviewApproved), `FollowUpDueDate`, `FollowUpReviewedByUserId`, `FollowUpReviewedAtUtc`, `FollowUpApprovalExpiresAtUtc`.
 - Reconciliation: `UnknownResolution` (1 ConfirmedSent, 2 ConfirmedNotSent), `ResolvedByUserId`, `ResolvedAtUtc`.
 - Concurrency: `RowVersion ROWVERSION` for the "edited between load and save" check (R30.3).
@@ -162,13 +164,18 @@ stateDiagram-v2
     Draft --> Approved: Operator approves (eligible, hash stored)
     Approved --> Draft: edit / revoke / dependency change
     Approved --> Queued: dispatcher promotes (campaign, sender, checklist, assistant OK)
-    Queued --> Cancelled: revoke, kill switch, suppression, gate lost
+    Queued --> Draft: edit / revoke / content changed or footer element missing at send (R15.9)
+    Queued --> Queued: temporary hold, re-checked after 5 min or next local midnight
+    Queued --> Cancelled: kill switch, suppression, gate lost, permanent check failure
     Queued --> Sending: atomic claim + quota in one transaction
     Sending --> Accepted: SMTP accepted
     Sending --> Failed: definite rejection / retries exhausted
     Sending --> Unknown: ambiguous result or restart
     Sending --> Queued: transient failure before data (backoff)
+    Unknown --> Accepted: Operator resolves "confirmed sent"
     Unknown --> Failed: Operator resolves "confirmed not sent"
+    Failed --> Queued: Operator Retry (Temporary rule, R33.13)
+    Failed --> Draft: Operator Re-send or Correct address (new approval)
     Draft --> Cancelled
     Approved --> Cancelled
 ```
@@ -204,6 +211,8 @@ Bound from the `OutreachOptions` section, validated at startup. A missing requir
 | `InboxFailureThreshold` | 5 | Phase D. Consecutive failed reads before an alert (R34.26). |
 | `OutcomeEscalationHours` | 24 | Phase D. A Pending auto-recorded Outcome older than this triggers a reminder and an alert (R34.24). |
 | `OutcomeDigestMinutes` | 60 | Phase D. At most one notification digest per hour (R34.23). |
+
+Live-editable without a restart (R36, flow 16): `MaxDailyCap`, `MaxActiveAccountsPerBusiness`, `MinSpacingSeconds`, `MaxSpacingSeconds`, `MaxSmtpAttempts`, `FailureThreshold`, `MaxFollowUpDelayBusinessDays`, the two retention periods and the three lists. The configuration value is the default and the safe bound (upper bound, except `MinSpacingSeconds`, where it is the lower bound). Every other key, including `EnableDispatcher`, `FounderUserId`, `OptOutBaseUrl` and `OptOutRateLimitPerMinute`, is read from configuration only and changes need a restart. `EnableDispatcher` must stay `false` in `appsettings.json` and be switched on per environment (`appsettings.Development.json` locally, the Production file only at go-live).
 
 ### Services (Portal.Infrastructure/Services/Outreach)
 
@@ -247,7 +256,8 @@ Bound from the `OutreachOptions` section, validated at startup. A missing requir
 - `OutreachAssistantController`: the Cold Outreach card endpoints and the per-campaign limits screen.
 - `OutreachInboxReaderBackgroundService` (phase D): hosted loop like the dispatcher, one mailbox at a time per sender, using `ImapMailboxClient` (MailKit `ImapClient`, strict TLS, folder opened read-only, `BODY.PEEK` fetches that leave flags alone, 30 second timeouts).
 - `OptOutController`: public `GET /o/{token}` and `POST /o/{token}`.
-- Admin grant page (Super_Admin) in the existing admin area.
+- `OutreachAdminController` (Super_Admin, existing admin area): one page for senders waiting for approval, Compliance_Policies and Outreach_Settings with the Platform_Pause, following mockup tab 10 (flow 14). No grants: they are database records.
+- Email log (`OutreachController.EmailLog` and `AxGetEmailLog`, `AxGetEmailLogDetail`): read-only list of all messages of the business, following mockup tab 11 (flow 15).
 
 ## Key flows
 
@@ -294,7 +304,8 @@ Promotion `Approved -> Queued` is done by the dispatcher cycle, never by the app
 2. On the first cycle after start, run the restart recovery: every message in `Sending` that was claimed before this process started becomes `Unknown` with reason "restart" (R13.10). This runs before any `Queued` message is processed. Pilot assumption: one application instance. The per-account lease below keeps two instances from sending for the same account even if that assumption breaks.
 3. Each cycle (scope per cycle):
    - Load Entitled_Businesses with the assistant enabled and their Active Sender_Accounts (R13.2).
-   - Cancel unsent messages for businesses that lost entitlement, campaigns past their end date, and paused or disabled accounts (R1.13, R2.15, R6.4). Messages in `Sending` are never touched (R1.14).
+   - If the Platform_Pause is on, process no account and cancel nothing (R36.7).
+   - Cancel unsent messages for businesses that lost entitlement and campaigns past their end date (R1.13, R6.4). The end date is inclusive in the sender's timezone: campaigns that ended before yesterday (UTC) are swept in SQL, the recent ones are decided per sender local date. A grant row that is disabled or missing cancels the business's unsent messages here (R1.13). A grant whose `IsPlatformSmtpAllowed` is false pauses each of the business's senders on the platform host through `SenderAccountService.PauseAsync` (one transaction per sender: pause, cancel its unsent messages, audit; a failure rolls that sender back and is retried next cycle, R1.16). Pausing an account and disabling the assistant from the UI cancel in their own transaction at once (R2.15, R25.3); a disabled assistant only holds sending here. Messages in `Sending` are never touched (R1.14).
    - Process accounts in parallel with `Parallel.ForEachAsync` bounded by `MaxParallelAccounts`.
 4. Per account (strictly serial):
    1. Acquire the account lease: `UPDATE [outreach].[SenderAccount] SET LeaseOwner = @Instance, LeaseExpiresAtUtc = @LeaseEnd WHERE Id = @Id AND (LeaseExpiresAtUtc IS NULL OR LeaseExpiresAtUtc < @Now OR LeaseOwner = @Instance)`. Zero rows means skip silently (R13.8). The lease lasts `LeaseSeconds` (default 300), enough for one send with its timeouts, and is released when the account's step ends.
@@ -307,8 +318,8 @@ Promotion `Approved -> Queued` is done by the dispatcher cycle, never by the app
 
 One short `READ COMMITTED` transaction per message:
 
-1. Re-check, against current stored state: no suppression for address or domain; prospect not Converted or Disqualified (R12.10) and still meeting the eligibility conditions evaluated for approval (R15.1 b); campaign Active, within dates, not paused, `IsDryRun` consistent with the message; the Compliance_Policy of the campaign Market is Approved (a Draft or Suspended policy is a temporary hold: the message stays Queued); the four go-live items; the Signature, footer elements and research source are still present (otherwise the approval is revoked and the message returns to Draft, R15.9); business still entitled; assistant enabled; sender Active; approval present and `ApprovedContentHash` equals the hash recomputed from current data; for sequence 2 a follow-up approval that has not expired; no Unknown message for the same prospect.
-2. Permanent failures (suppression, ineligible status, hash mismatch, revoked approval, ended campaign, lost entitlement) set `Cancelled` with all failed check names. A hash mismatch also revokes the approval, sets `Draft` and raises an admin alert (R11.10). Temporary failures (cap reached, outside window, assistant disabled, campaign paused) leave `Queued` and record the check names (R15.3, R6.6). Any permanent failure wins (R15.4).
+1. Re-check, against current stored state: no suppression for address or domain; prospect not Converted or Disqualified (R12.10) and still meeting the eligibility conditions evaluated for approval (R15.1 b); campaign Active, within dates, not paused, `IsDryRun` consistent with the message; for a sender on the platform SMTP host, the grant still allows it (R1.17); the Compliance_Policy of the campaign Market is Approved (a Draft or Suspended policy is a temporary hold: the message stays Queued); the four go-live items; the Signature, footer elements and research source are still present (otherwise the approval is revoked and the message returns to Draft, R15.9); business still entitled; assistant enabled; sender Active; approval present and `ApprovedContentHash` equals the hash recomputed from current data; for sequence 2 a follow-up approval that has not expired; no Unknown message for the same prospect.
+2. Permanent failures (suppression, ineligible status, hash mismatch, revoked approval, ended campaign, lost entitlement) set `Cancelled` with all failed check names. A hash mismatch also revokes the approval, sets `Draft` and raises an admin alert (R11.10). Temporary failures (cap reached, outside window, assistant disabled, campaign paused, policy Draft or Suspended, platform host withdrawn) leave `Queued` and record the check names (R15.3, R6.6). A held message gets `NextAttemptAtUtc = now + 5 minutes` (a reached daily limit: the next local midnight), so it goes behind the account's other messages and one blocked campaign never stops the account. When the only permanent failure is a changed text, the approval is revoked and the message returns to Draft; any other permanent failure cancels it and wins over temporary ones (R15.4). Alerts decided inside the transaction are raised after it commits, so no email is sent while rows are locked.
 3. Reserve quota atomically, account and campaign counters in the same transaction. A message that returns to `Queued` after a transient failure or a decryption failure keeps `HasQuotaReserved = 1` and its `LocalSendDate`; the next claim skips the reservation while `LocalSendDate` is still the current local day, and otherwise releases the old unit and reserves a new one. Dry-run messages skip this step, the go-live items and the policy check, and are limited to the suppression, status, sender and test-mailbox checks:
 
 ```sql
@@ -337,7 +348,7 @@ After the commit, outside any transaction:
 
 1. Load and decrypt the account password. A decryption failure sets the account to Failing, writes an error without secrets, alerts admins, and returns the message to `Queued` without sending (R3.10, R30.7).
 2. Render and build the message. A rendering error sets `Failed` with the reason and sends nothing (R30.6). A missing List-Unsubscribe value also sets `Failed` (R19.6).
-3. Phase 1, connect and authenticate: `SmtpClient` with `Timeout = 30 s`, `CheckCertificateRevocation = true`, standard certificate validation (no callback override), `SecureSocketOptions.SslOnConnect` or `StartTls` exactly as configured, no fallback. Failures here are provably unaccepted.
+3. Phase 1, connect and authenticate: `SmtpClient` with `Timeout = 30 s`, `CheckCertificateRevocation = true`, standard certificate validation (no callback override), `SecureSocketOptions.SslOnConnect` or `StartTls` exactly as configured, no fallback, EHLO with the sender's domain. Failures here are provably unaccepted. The 30 seconds are a constant in `OutreachMailSender` and the connection tester; `SenderConnectTimeoutSeconds` is used only to validate that `LeaseSeconds` covers four timeouts.
 4. Phase 2, `SendAsync`. Success returns the server response; the message becomes `Accepted` in one atomic `UPDATE` that stores the response (redacted, max 500), the Message-ID, the UTC time and the attempt count (R16.1).
 
 Classification:
@@ -365,7 +376,7 @@ Unknown reconciliation (`AxPostResolveUnknown`): the Operator records "confirmed
 `OutreachMessageBuilder` uses MimeKit:
 
 - `multipart/alternative` with one `text/plain` part and at most one very simple `text/html` part (paragraphs, line breaks, anchors only). Both carry the same product link, Signature, opt-out link and footer. No images, attachments, tracking pixels or shorteners.
-- From, display name and Reply-To from the Sender_Account (Reply-To is the reply address when the phase D mode is Add new). Subject as stored. Follow-up (sequence 2): same subject as sequence 1, `In-Reply-To` and `References` set to the initial message's stored Message-ID; if the initial has none, neither header is set (R19.3, R19.4).
+- From, display name and Reply-To from the Sender_Account (Reply-To is the reply address when the phase D mode is Separate mailbox). Subject as stored. Follow-up (sequence 2): same subject as sequence 1, `In-Reply-To` and `References` set to the initial message's stored Message-ID; if the initial has none, neither header is set (R19.3, R19.4).
 - `Message-ID` is generated with `MimeUtils.GenerateMessageId(senderDomain)`, where the domain is taken from the account's from address, never from the machine name. The generated value is stored on the row before and after sending and is identical to the header.
 - `List-Unsubscribe: <https://.../o/{token}>, <mailto:contact?subject=unsubscribe>` and `List-Unsubscribe-Post: List-Unsubscribe=One-Click`. The footer link remains the primary mechanism because the mail server's DKIM signature may not cover these headers (R19.7); `DKIM_Header_Verification` (checklist key 101) is recorded separately and does not gate sending (R19.8 to R19.10, R24.9).
 - Assembly order (R18.4): stored subject and body, one product link line built from `ProductUrl`, the Sender_Account Signature, then the footer. Nothing except subject and body comes from the import or the AI.
@@ -386,7 +397,8 @@ Suppression semantics: address entries match the normalised address; domain entr
 
 ### 6. Sender accounts (R2, R3, R31)
 
-- Create sets `Pending approval`. A Super_Admin approves. Editing host, port, security mode, username, password or from address sets the account back to `Pending approval` and clears the approver (R2.14). Pause and resume require a reason.
+- Create sets `Pending approval`. A Super_Admin approves, and only when `IsLastTestPassed = 1` (R2.19). Editing host, port, security mode, username, password or from address sets the account back to `Pending approval`, clears the approver and clears `IsLastTestPassed`, `LastTestResult` and `LastTestAtUtc`, so the new settings must be tested before the next approval (R2.14). Pause and resume require a reason.
+- Verified on the pilot server: `mail.3inventors.com` uses implicit TLS on both 587 and 465, so the account must use `SslOnConnect`. `StartTls` on either port waits for a greeting that never comes and fails after 30 seconds. This differs from the platform `EmailSender`, which falls back between modes and relaxes certificate checks; the outreach sender does neither on purpose.
 - Validation rejects: username equal (case-insensitive) to any `Platform_Email_Account` username from configuration, the platform SMTP host unless the grant has `IsPlatformSmtpAllowed`, `DailyCap` outside 1 to `MaxDailyCap`, more than `MaxActiveAccountsPerBusiness` Active or Pending accounts, invalid IANA timezone (checked with `TimeZoneInfo.TryFindSystemTimeZoneById`), end not later than start, no send day selected.
 - The password is write-only. The edit form never receives it; an empty password field keeps the stored ciphertext. Controllers and views never see plaintext; only `OutreachMailSender` and the connection test call the protector's decrypt method.
 - Test connection (`AxPostTestSenderConnection`) connects, validates the certificate, authenticates and disconnects without sending anything, with a 30 second overall timeout. It reports the cause category (certificate, security mode, authentication, connectivity, timeout) without echoing credentials, stores the result and time, and never falls back to a weaker mode (R3.4 to R3.9).
@@ -429,6 +441,7 @@ Four gating items, each recorded at the level where it applies. `ReadinessServic
 - Follow-up review screen: shows the draft, the prospect's outcomes and the warning that automatic stop-on-reply does not exist. The Operator must tick two confirmations (mailbox synchronised, replies/bounces/opt-outs recorded) before approving. Approval stores reviewer, time and content hash and sets `FollowUpApprovalExpiresAtUtc` to 23:59:59 of the recipient-local day; an expired approval returns the follow-up to `DueForReview` (R22.10 to R22.15).
 - Recording an Outcome (one per action, note up to 1000 characters) writes `OutcomeRecord` and a `ProspectActivity` in one transaction, then applies cascades: replies cancel unsent follow-ups; negative reply and opt-out cancel all unsent messages for the prospect across campaigns and block further outreach; opt-out and hard bounce create suppression entries; out-of-office changes nothing automatically (R22.4 to R22.8).
 - Converting a prospect to a lead or disqualifying it cancels pending follow-ups (R22.16). Convert to Lead itself is untouched.
+- Done ahead of this flow (R12.13, R12.14): `ProspectService` cancels every unsent message of a prospect at once when it becomes Converted or Disqualified by any path (status action, activity form, Convert to Lead), and the working list has Exclude (Disqualified) and Restore (Research) actions. The dispatcher re-check of R12.10 stays as the safeguard.
 
 ### 10. Reporting (Phase B, R27)
 
@@ -451,9 +464,9 @@ Extend the existing client-side Ask AI modal on `Views/Prospecting/Import.cshtml
 |--------|----------------------|----------------------------|
 | No reply mailbox | Nothing is read. Replies and bounces are recorded by hand as today. | Unchanged |
 | Same as the sender | The sender's own mailbox: sender username and password, plus an IMAP host, port and security mode | Unchanged (the sender address) |
-| Add new | A separate mailbox with its own IMAP host, port, security, username, encrypted write-only password and reply address; optionally also the bounce address | The reply address |
+| Separate mailbox | A separate mailbox with its own IMAP host, port, security, username, encrypted write-only password and reply address; optionally also the bounce address | The reply address |
 
-Every change puts the reply mailbox back to Pending approval, and the reader only runs once a Super_Admin approves it (R34.7). Test connection opens the folder read-only and reports the cause category only. With "Add new", the dispatcher can submit with a different envelope sender when the bounce option is on; the connection test cannot prove that MailEnable accepts it, so the first dry run is the check (R34.5).
+Every change puts the reply mailbox back to Pending approval, and the reader only runs once a Super_Admin approves it (R34.7). Test connection opens the folder read-only and reports the cause category only. With "Separate mailbox", the dispatcher can submit with a different envelope sender when the bounce option is on; the connection test cannot prove that MailEnable accepts it, so the first dry run is the check (R34.5).
 
 **Reading.** Per approved mailbox, each poll lists UIDs above the last processed one for the stored UID validity, fetches headers and the structure with `BODY.PEEK`, and records an `InboundMessage` for every message it looks at. Nothing is moved, deleted or marked read, which matters most for "Same as the sender" where the folder is the founder's real inbox. Messages that match nothing are noted as Unmatched and left alone; their content is never stored (R34.9, R34.17). A UID processed twice is impossible because of the unique keys.
 
@@ -477,13 +490,43 @@ Every change puts the reply mailbox back to Pending approval, and the reader onl
 
 Phases A to C do not read any mailbox. The `ReplyMailbox` table and the sender screen section can be added at the start of phase D without touching the send path, because the only link into earlier phases is `DeliveryFailureService.Classify` and `OutcomeService`, which already exist.
 
+### 14. Super_Admin administration and database-managed grants (R1.8 to R1.18, R2.6, R2.19, R32, R36)
+
+**Grants are records, not a screen.** The founder creates and changes rows in `[outreach].[BusinessEnhancedModule]` directly (IsEnabled, terms acceptance, `IsPlatformSmtpAllowed`). Nothing in the Portal writes them, and no code names a particular business. A row counts as enabled only with terms acceptance recorded (R1.9). Every gate check reads the row, so a change applies on the next request and the next dispatcher cycle without a restart (R1.10). The Portal reacts to a changed row in the dispatcher cycle (flow 3):
+
+- **Grant disabled or removed** (or plan lost): the business's Draft, Approved and Queued messages are cancelled within one cycle; Sending finishes (R1.13, R1.14).
+- **Platform host withdrawn** (`IsPlatformSmtpAllowed = 0`): each sender of the business on the platform host (Pending approval, Active or Failing) is paused with the reason "Platform mail host no longer allowed" through `SenderAccountService.PauseAsync`, which cancels its unsent messages and writes the audit in one transaction per sender; a failure rolls that sender back, is logged, and is retried in the next cycle (R1.16). While withdrawn, saving or resuming a sender on the host is rejected, and `DispatchChecks` holds any message through it (temporary, R1.17). Setting it back to 1 resumes and restores nothing (R1.18).
+
+**The page.** `/Admin/Outreach` (`OutreachAdminController`, Super_Admin only, mockup tab 10) never runs under a tenant filter: every query names the business explicitly. It shows no grants (R1.15). Its sections:
+
+- **Senders waiting for approval.** Cross-business list of Pending approval senders with the last test result; Approve is rejected until the last connection test passed after the last connection change (R2.19). `SenderAccountService.ApproveAsync` checks the Super_Admin rule again.
+- **Compliance_Policies** (task 14.4). Per business and Market: create Draft (a "new version" is a new Draft with the next version number), edit document references and note, approve with non-empty references and the launch-gate confirmation (the page shows it as three ticks: legal opinion, privacy notice, legitimate interests assessment, all required, passed to `ApproveAsync` as one confirmed flag, R32.4), suspend; approving supersedes the previous Approved version in the same transaction (R32.2). Audit per change (R32.9).
+- **Outreach_Settings and the Platform_Pause** (task 14.5, flow 16).
+- **Go-live items 2 to 4** are recorded on the campaign settings page (mockup tab 3), with Record and Clear buttons shown only to a Super_Admin or the `FounderUserId` (R24.4).
+### 15. Email log (R35)
+
+- `OutreachMessageRepository.GetLogPageAsync(businessId, filters, page, pageSize)`: one parameterised query over `[outreach].[OutreachMessage]` joined to `[sales].[Prospect]`, `[sales].[ProspectCampaign]` and `[outreach].[SenderAccount]` by full table names, ordered by `COALESCE([UpdatedAtUtc], [CreatedAtUtc]) DESC`, with `OFFSET/FETCH` and a count. The "last change" column is that same expression. Filters: campaign, status, sender, `IsDryRun`, date range on the last change, and a `LIKE` search on the prospect name or `RecipientAddress` (parameter, escaped wildcards).
+- An index supports it: `IX_OutreachMessage_Business_LastChange` on (`BusinessId`, `UpdatedAtUtc`) is not needed for the pilot volume (tens of messages a day); add it only if the page is slow.
+- Details (`AxGetEmailLogDetail`): the message, its `SendAttempt` rows ordered by attempt number, the approval user name, and for Dry_Run the campaign's test mailboxes. The opt-out token and the password are never selected; server responses are stored only in redacted form, so the page can only show the redacted text.
+- Summary figures: Accepted today real and Dry_Run counted per sender local day (the same local-day logic as the quota), Approved plus Queued, Failed plus Unknown.
+- Navigation: an "Email log" entry in the Opportunities section of the menu, below Prospect Activity, rendered only when the business is an Entitled_Business. The entitlement result is cached per business for 60 seconds so the menu does not query the grant and plan on every page load.
+
+### 16. Live Outreach_Settings and Platform_Pause (R36)
+
+- Storage reuses the existing `[dbo].[PlatformConfig]` key-value table (admin-editable settings such as `OrphanedFileGraceDays` already live there), with keys prefixed `Outreach.` (for example `Outreach.MaxDailyCap`, `Outreach.FreeMailDomains` as one value per line, `Outreach.IsSendingPaused`). No new table and no migration: a missing key means "use the configuration value".
+- `OutreachSettingsProvider` (singleton, Infrastructure) returns an effective `OutreachOptions` snapshot: configuration values, overridden by valid stored values, cached for 60 seconds. The dispatcher takes one snapshot per cycle and passes it down, so one cycle never mixes two versions; request paths (eligibility, approval checks, sender validation) take the cached snapshot. Services that today receive the singleton `OutreachOptions` receive the provider instead; the fields that stay in configuration (R36.2) are always read from configuration. The opt-out rate limit stays in configuration because the ASP.NET Core rate limiter policy is built at startup.
+- Validation reuses `OutreachOptions.Validate()` on the merged snapshot, plus the safe-bound rule: a stored value may not exceed the configuration value of an upper-bound setting, and `MinSpacingSeconds` may not go below its configuration value (R36.3). So the live page can tighten or relax within the configured envelope (for example the cap ramp 5, 8, 10 with a configured ceiling of 10), and widening the envelope needs a configuration change. A save that fails is rejected whole. A stored value that fails at read time falls back to configuration for that key and raises a throttled alert (R36.6).
+- The lists (free webmail domains, role-based local parts, eligible legal statuses) have no bound. Adding a legal status needs legal confirmation first (Open Point 22); the page says so and the change is audited.
+- Audit: one `AuditEntry` per changed key with old and new values (R36.4).
+- Platform_Pause: `Outreach.IsSendingPaused` plus `Outreach.SendingPausedReason`, `...ByUserId`, `...AtUtc`. `PrepareCycleAsync` returns no accounts while it is on, so nothing is claimed and nothing is cancelled (R36.7). `EnableDispatcher` stays in configuration as the hard switch: with it off the hosted service never starts its loop, whatever is stored (R36.9).
+
 ## UI and coding standards (R29, R30)
 
 - MyChair design system: `glass card-pad` sections, filter card with `margin-bottom:22px` above the table card, lists 15 per page, empty states inside the card, consistent pagination block.
 - All Ajax uses vanilla `fetch` with the antiforgery header, `BlockUI.show` before, `BlockUI.hide` on success and error before any `Swal.fire`; destructive actions (cancel, revoke, delete, erase, pause) use a SweetAlert2 confirmation. No `alert`, `confirm` or `prompt`. Controllers return `Json(new { success, message })`. Requests that fail at the network level, time out after 30 seconds or return `success = false` always show a SweetAlert2 error.
 - Antiforgery failure on a POST returns JSON `success = false` with a message.
 - A stale `RowVersion` on a message save returns a SweetAlert2 warning asking the user to reload.
-- Migrations: `235_CreateOutreachSchemaAndTables.sql`, `236_AlterProspectCampaignAndProspectForOutreach.sql`, `237_SeedColdOutreachModuleAndAssistant.sql` (Enterprise PlanFeature for `cold_outreach` following `Seed_PlanFeature_Sales.sql`, grant for the 3 Inventors Limited business found by name, `AssistantType` row, disabled `BusinessAssistantSetting` row, first Outreach_Profile for Chaplin Pro and 3 Inventors Limited, jurisdiction Republic of Cyprus, registered office 18 Michael Karaoli, 2108 Aglantzia, Nicosia, Cyprus, privacy URL empty until the Business Prospecting Privacy Notice is published, and a Draft UK `CompliancePolicy`; no policy is ever approved by a script). Each script starts with `USE [Portal]` and `GO`, is idempotent, and is also reflected in `FullSchema_Deploy.sql`. If a later phase needs more scripts they continue consecutively from 238.
+- Migrations: `235_CreateOutreachSchemaAndTables.sql`, `236_AlterProspectCampaignAndProspectForOutreach.sql`, `237_SeedColdOutreachModuleAndAssistant.sql` (Enterprise PlanFeature for `cold_outreach` following `Seed_PlanFeature_Sales.sql`, grant for the 3 Inventors Limited business found by name, `AssistantType` row, disabled `BusinessAssistantSetting` row, first Outreach_Profile for Chaplin Pro and 3 Inventors Limited, jurisdiction Republic of Cyprus, registered office 18 Michael Karaoli, 2108 Aglantzia, Nicosia, Cyprus, privacy URL empty until the Business Prospecting Privacy Notice is published, and a Draft UK `CompliancePolicy`; no policy is ever approved by a script). `238_CreateOutreachLookupTables.sql` adds the static reference tables and renames the coded columns to `<ReferenceTable>Id`. Numbers 239 (phase B) and 240 (phase D) are reserved; `241_AddSenderAccountLastTestPassed.sql` (task 14.1) adds `IsLastTestPassed`. Each script starts with `USE [Portal]` and `GO`, is idempotent, and is also reflected in `FullSchema_Deploy.sql`. Further scripts continue from 242. Migrations 235 to 238 must be applied to Production before the first deploy that contains this feature.
 
 ## Error handling summary
 
@@ -498,6 +541,9 @@ Phases A to C do not read any mailbox. The `ReplyMailbox` table and the sender s
 | Opt-out save failure | Rolled back, error page, no confirmation text |
 | Kill switch transaction failure | Rolled back, previous state in force, error shown |
 | Gate lost while a message is Sending | In-flight send finishes and is recorded, nothing new starts |
+| Pausing a sender for a withdrawn platform host fails | That sender's pause and cancellations roll back, the failure is logged, the business is skipped for the cycle and retried next cycle; the claim re-check still holds its messages |
+| Stored Outreach_Setting unreadable or invalid | Configuration value used for that key, throttled admin alert, sending continues (R36.6) |
+| Platform_Pause on | No account processed, nothing cancelled, Queued messages wait (R36.7) |
 
 Secrets are never logged: passwords and ciphertext, Data Protection material, SMTP response text is redacted before it is stored.
 
@@ -514,7 +560,8 @@ The founder asked for automated tests of the crucial operations only: the places
 | Time, window, limits, backoff | Local day across daylight saving, window edges, effective limit is the minimum, backoff cap | Unit and property tests |
 | Eligibility and approval checks | Each condition reported; webmail, legal status, suppression (not subdomains), disclosures and links block approval; follow-ups cannot be approved manually | Unit tests with Moq |
 | Message builder | Message-ID domain, threading headers, List-Unsubscribe, dry-run recipients | Unit tests |
-| Dispatcher guarantees | One claim per message under concurrency, quota never exceeded, unique Dispatch_Key, restart to Unknown, activity written once, suppression after queueing cancels, ambiguous outcome never retried | Integration tests against SQL Server, skippable when no server is available, own test database with migrations 235 to 237, fake SMTP sender |
+| Dispatcher guarantees | One claim per message under concurrency, quota never exceeded, unique Dispatch_Key, restart to Unknown, activity written once, suppression after queueing cancels, ambiguous outcome never retried | Integration tests against SQL Server, skippable when no server is available, own test database with migrations 235 to 238, fake SMTP sender |
+| Database-managed grants, administration and settings | The gate needs an enabled row (with terms) and the plan; after a row is changed by SQL, the dispatcher cycle cancels a disabled grant's unsent messages and pauses only the senders on a withdrawn platform host (rollback per sender); the import creates no email data without the gate; sender approval needs a passed test; a stored setting past its safe bound is rejected on save and ignored on read; the Platform_Pause processes nothing and cancels nothing | Skippable SQL integration tests and unit tests |
 | Opt-out | GET never writes, POST idempotent, dry-run writes nothing, uniform invalid-token result, rollback on failure | Unit tests with Moq |
 | Go-live and policy, outcomes, stop trigger, Auto_Approve | The rules of R24, R32, R22, R25.11 and R11.11 to R11.15 | Unit tests with Moq |
 | Phases B to D | Follow-up timing and expiry, report figures, retention keeps suppression, inbound classifier never infers a reply meaning, review reject removes only its own suppression | Unit, property and skippable integration tests |
@@ -564,6 +611,10 @@ Acceptance for what the tests do not cover is shown through Dry_Run and the manu
 | 28 Assistant card | Flow 7 |
 | 29, 30 UI, coding and errors | UI and coding standards, error handling |
 | 31 Data Protection key ring | Flow 6, no persistence change |
+| 1.8 to 1.18 Database-managed grants, gate coverage, administration page, platform host withdrawal | Access gating, flows 3 and 14, read-only `OutreachGateService`, `OutreachImportExtension`, `OutreachAdminController`, `DispatchChecks` |
+| 12.13, 12.14 Cancellation on close, Exclude and Restore | Flow 9 note, `ProspectService` |
+| 35 Email log | Flow 15, `OutreachMessageRepository.GetLogPageAsync` |
+| 36 Live settings and Platform_Pause | Flow 16, `OutreachSettingsProvider`, `[dbo].[PlatformConfig]` |
 
 ## Design decisions and risks to confirm
 
@@ -585,7 +636,7 @@ Acceptance for what the tests do not cover is shown through Dry_Run and the manu
 13. **Spacing is persisted.** A stored `NextSendAtUtc` replaces sleeping between sends, so cycles stay short, and kill switches, restarts and leases stay simple.
 14. **Review before policy.** Messages can be approved while the legal review is open; nothing is sent until the Compliance_Policy of the Market is Approved. This lets the first 30 emails be read now.
 15. **Automatic outcomes act first and are reviewed after.** Only three obvious cases are automatic (failed report, delayed report, automatic reply). Their safe effects (suppress a bad address, cancel a follow-up) apply at once, so an absent founder cannot cause a repeat mailing; review by the founder, designated reviewers and escalation catches mistakes. Reject undoes the suppression, not the cancellations.
-16. **The reply mailbox is a setting per sender with three modes.** "Same as the sender" gives the reader the founder's whole inbox, so it only ever reads headers, never changes flags and stores no bodies. "Add new" isolates replies and bounces and can set Reply-To and the bounce address.
+16. **The reply mailbox is a setting per sender with three modes.** "Same as the sender" gives the reader the founder's whole inbox, so it only ever reads headers, never changes flags and stores no bodies. "Separate mailbox" isolates replies and bounces and can set Reply-To and the bounce address.
 17. **Preview equals send.** `OutreachMessageComposer` builds the bodies for both the preview and the sender, so what the Operator approves is byte for byte what is sent.
 18. **One action service for failure rules.** The dispatcher, a manual hard bounce and the phase D reader all apply a rule through `DeliveryFailureActionService`, so suppression, sender pause and the stop trigger behave the same on every path.
 19. **Crucial operations are tested.** Pure decision logic sits in small classes without I/O (`OutreachMessageComposer`, `DeliveryFailureService.Classify`, `SmtpOutcomeClassifier`, `MessageStateGuard`, the time helpers) so it can be tested directly, and the dispatcher guarantees are tested against a real SQL Server because they depend on locking that an in-memory database cannot reproduce.
@@ -600,3 +651,4 @@ These facts shaped flow 12 and the phase D decisions.
 - Not verified and not relied on: reading mailbox files directly from disk and the MTA pickup event. Neither can work from another server.
 - To be tested in a dry run before relying on it: that MailEnable keeps a different envelope sender (the optional bounce address of the separate reply mailbox) and delivers bounces to it.
 - Bounces mostly arrive later as an email, not as the SMTP reply, which is why phase D exists and why, until then, the Operator records them by hand with a reason picked from the failure rules (R33.16).
+- Verified on 15 Dec 2026 (first dry run): ports 587 and 465 both use implicit TLS (`SslOnConnect`); the certificate matches `mail.3inventors.com`; Gmail and Outlook report SPF, DKIM (d=chaplin.events) and DMARC pass for the chaplin.events sender, and the DKIM signature covers `List-Unsubscribe` and `List-Unsubscribe-Post`, which answers Open Point 11 for this domain. Outlook gave the message SCL 5 and delivered it only because the test mailbox trusts the domain, so inbox placement of a new sending domain is a go-live observation for item 4 (dry run passed), to be repeated with an Outlook mailbox that does not trust the domain.

@@ -13,7 +13,7 @@ namespace Portal.Infrastructure.Repositories.Outreach;
 public class ReadinessItemRepository : OutreachRepositoryBase<ReadinessItem>
 {
     public const string SelectColumns = @"
-        [Id], [BusinessId], [ScopeType], [SenderAccountId], [ProspectCampaignId], [ItemKey], [IsCompleted],
+        [Id], [BusinessId], [ReadinessScopeTypeId], [SenderAccountId], [ProspectCampaignId], [ReadinessItemKeyTypeId], [IsCompleted],
         [CompletedByUserId], [CompletedAtUtc], [Note], [ClearedByUserId], [ClearedAtUtc], [ClearReason],
         [UpdatedAtUtc], [CreatedAtUtc]";
 
@@ -27,7 +27,7 @@ public class ReadinessItemRepository : OutreachRepositoryBase<ReadinessItem>
                 SELECT {SelectColumns}
                 FROM [outreach].[ReadinessItem]
                 WHERE [outreach].[ReadinessItem].[BusinessId] = @BusinessId
-                  AND [outreach].[ReadinessItem].[ScopeType] = @Sender
+                  AND [outreach].[ReadinessItem].[ReadinessScopeTypeId] = @Sender
                   AND [outreach].[ReadinessItem].[SenderAccountId] = @SenderAccountId";
 
             return await QueryListAsync(query,
@@ -49,7 +49,7 @@ public class ReadinessItemRepository : OutreachRepositoryBase<ReadinessItem>
                 SELECT {SelectColumns}
                 FROM [outreach].[ReadinessItem]
                 WHERE [outreach].[ReadinessItem].[BusinessId] = @BusinessId
-                  AND [outreach].[ReadinessItem].[ScopeType] = @Campaign
+                  AND [outreach].[ReadinessItem].[ReadinessScopeTypeId] = @Campaign
                   AND [outreach].[ReadinessItem].[ProspectCampaignId] = @CampaignId";
 
             return await QueryListAsync(query,
@@ -88,19 +88,19 @@ public class ReadinessItemRepository : OutreachRepositoryBase<ReadinessItem>
         {
             const string query = @"
                 MERGE [outreach].[ReadinessItem] WITH (HOLDLOCK) AS target
-                USING (SELECT @ScopeType AS [ScopeType], @SenderAccountId AS [SenderAccountId],
-                              @CampaignId AS [ProspectCampaignId], @ItemKey AS [ItemKey]) AS source
-                ON target.[ScopeType] = source.[ScopeType]
+                USING (SELECT @ScopeType AS [ReadinessScopeTypeId], @SenderAccountId AS [SenderAccountId],
+                              @CampaignId AS [ProspectCampaignId], @ItemKey AS [ReadinessItemKeyTypeId]) AS source
+                ON target.[ReadinessScopeTypeId] = source.[ReadinessScopeTypeId]
                    AND ISNULL(target.[SenderAccountId], 0) = ISNULL(source.[SenderAccountId], 0)
                    AND ISNULL(target.[ProspectCampaignId], 0) = ISNULL(source.[ProspectCampaignId], 0)
-                   AND target.[ItemKey] = source.[ItemKey]
+                   AND target.[ReadinessItemKeyTypeId] = source.[ReadinessItemKeyTypeId]
                    AND target.[BusinessId] = @BusinessId
                 WHEN MATCHED THEN
                     UPDATE SET [IsCompleted] = 1, [CompletedByUserId] = @UserId, [CompletedAtUtc] = GETUTCDATE(),
                                [Note] = @Note, [ClearedByUserId] = NULL, [ClearedAtUtc] = NULL, [ClearReason] = NULL,
                                [UpdatedAtUtc] = GETUTCDATE()
                 WHEN NOT MATCHED THEN
-                    INSERT ([BusinessId], [ScopeType], [SenderAccountId], [ProspectCampaignId], [ItemKey], [IsCompleted],
+                    INSERT ([BusinessId], [ReadinessScopeTypeId], [SenderAccountId], [ProspectCampaignId], [ReadinessItemKeyTypeId], [IsCompleted],
                             [CompletedByUserId], [CompletedAtUtc], [Note])
                     VALUES (@BusinessId, @ScopeType, @SenderAccountId, @CampaignId, @ItemKey, 1,
                             @UserId, GETUTCDATE(), @Note);";
@@ -131,10 +131,10 @@ public class ReadinessItemRepository : OutreachRepositoryBase<ReadinessItem>
                     [ClearedByUserId] = @UserId, [ClearedAtUtc] = GETUTCDATE(), [ClearReason] = @Reason,
                     [UpdatedAtUtc] = GETUTCDATE()
                 WHERE [BusinessId] = @BusinessId
-                  AND [ScopeType] = @ScopeType
+                  AND [ReadinessScopeTypeId] = @ScopeType
                   AND ISNULL([SenderAccountId], 0) = ISNULL(@SenderAccountId, 0)
                   AND ISNULL([ProspectCampaignId], 0) = ISNULL(@CampaignId, 0)
-                  AND [ItemKey] = @ItemKey
+                  AND [ReadinessItemKeyTypeId] = @ItemKey
                   AND [IsCompleted] = 1";
 
             var rows = await ExecuteAsync(query,

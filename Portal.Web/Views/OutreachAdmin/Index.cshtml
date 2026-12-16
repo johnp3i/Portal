@@ -1,0 +1,195 @@
+@using Portal.Infrastructure.Entities.Outreach
+@using Portal.Infrastructure.Services.Outreach
+@model OutreachAdminOverview
+@{
+    ViewData["Title"] = "Cold outreach administration";
+
+    string Utc(DateTime? value) => value.HasValue ? value.Value.ToString("d MMM yyyy HH:mm") + " UTC" : "—";
+    string Security(SmtpSecurityMode mode) => mode == SmtpSecurityMode.SslOnConnect ? "SSL on connect" : "STARTTLS";
+}
+
+@section Head {
+    <link rel="stylesheet" href="~/css/outreach.css?v=2" />
+}
+
+@Html.AntiForgeryToken()
+
+<div class="topbar">
+    <div>
+        <div class="eyebrow"><span class="dot"></span> Administration · Cold outreach</div>
+        <h1 class="topbar-heading">Cold outreach administration</h1>
+        <p class="topbar-subtitle">Sender accounts that wait for your approval, the compliance policy of each market and the platform settings of outreach sending. Only Super Admins see this page. Every change is recorded with your name and the time. Business grants are records in [outreach].[BusinessEnhancedModule], maintained in the database.</p>
+    </div>
+    <div style="display:flex;gap:8px;flex-shrink:0;">
+        <button type="button" class="btn btn-secondary" style="white-space:nowrap;" onclick="oxOpenHelp('oxHelpSenders')">? How email outreach works</button>
+    </div>
+</div>
+
+<section class="glass card-pad">
+    <div class="ox-section-label">Sender accounts waiting for approval</div>
+    @if (Model.PendingSenders.Count == 0)
+    {
+        <div class="empty-state"><p>No sender account is waiting for approval.</p></div>
+    }
+    else
+    {
+        <div class="ox-table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr><th>Business</th><th>From</th><th>Connection</th><th>Last test</th><th>Changed</th><th></th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in Model.PendingSenders)
+                    {
+                        var sender = row.Sender;
+                        <tr>
+                            <td><b>@row.BusinessName</b></td>
+                            <td>@sender.DisplayName<div class="ox-small ox-muted">@sender.FromAddress</div></td>
+                            <td class="ox-small">@sender.Host:@sender.Port<div class="ox-muted">@Security(sender.SecurityMode)</div></td>
+                            <td class="ox-small">
+                                @if (sender.IsLastTestPassed)
+                                {
+                                    <span class="pill pill-sm pill-green">Passed</span>
+                                }
+                                else if (sender.LastTestAtUtc.HasValue)
+                                {
+                                    <span class="pill pill-sm pill-red">Failed</span>
+                                }
+                                else
+                                {
+                                    <span class="pill pill-sm pill-amber">Not tested</span>
+                                }
+                                @if (sender.LastTestAtUtc.HasValue)
+                                {
+                                    <div class="ox-muted" style="margin-top:3px;">@Utc(sender.LastTestAtUtc)</div>
+                                }
+                            </td>
+                            <td class="ox-small">@Utc(sender.UpdatedAtUtc ?? sender.CreatedAtUtc)<div class="ox-muted">@(sender.UpdatedAtUtc == null ? "New account" : "Settings changed")</div></td>
+                            <td style="white-space:nowrap;text-align:right;">
+                                @if (sender.IsLastTestPassed)
+                                {
+                                    <button type="button" class="btn btn-primary btn-sm" onclick="oxAdmin.approveSender(@sender.BusinessId, @sender.Id)">Approve</button>
+                                }
+                                else
+                                {
+                                    <button type="button" class="btn btn-secondary btn-sm" onclick="oxAdmin.cannotApprove()">Approve</button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    <div class="ox-note">An account is approved only after a passed connection test with its current settings. Changing its connection settings sends it back here and clears the test result, so the business runs Test connection on its Email senders page again.</div>
+</section>
+
+<!-- Compliance policies (R32) -->
+<section class="glass card-pad" style="margin-top:24px;">
+    <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;">
+        <div class="ox-section-label">Compliance policies <span class="ox-muted" style="text-transform:none;letter-spacing:0;font-weight:600;">(one per business and market; real emails to a market need an Approved policy)</span></div>
+    </div>
+    @if (Model.PolicyGroups.Count == 0)
+    {
+        <div class="empty-state"><p>No business has a cold outreach grant yet, so there is no policy to manage.</p></div>
+    }
+    @foreach (var group in Model.PolicyGroups)
+    {
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin:@(group == Model.PolicyGroups[0] ? "0" : "22px") 0 10px;flex-wrap:wrap;">
+            <div>
+                <b>@group.BusinessName</b>
+                <span class="pill pill-sm @(group.IsGrantEnabled ? "pill-green" : "pill-grey")">@(group.IsGrantEnabled ? "GRANT ENABLED" : "GRANT DISABLED")</span>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                <button type="button" class="btn btn-secondary btn-sm" style="white-space:nowrap;" onclick="oxOpenHelp('oxHelpPolicy')">? What the policy documents must cover</button>
+                <button type="button" class="btn btn-primary btn-sm" style="white-space:nowrap;"
+                        onclick="oxAdmin.newPolicy(@group.BusinessId, this)" data-business-name="@group.BusinessName">+ New policy</button>
+            </div>
+        </div>
+        @if (group.Policies.Count == 0)
+        {
+            <div class="ox-small ox-muted">No policy yet. Without an Approved policy only dry runs to the test mailboxes are possible.</div>
+        }
+        else
+        {
+            <div class="ox-table-wrap">
+                <table class="data-table">
+                    <thead>
+                        <tr><th>Market</th><th style="text-align:right;">Version</th><th>Status</th><th>Document references</th><th>Note</th><th>Approved</th><th></th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var policy in group.Policies)
+                        {
+                            var isSuperseded = policy.Status == CompliancePolicyStatus.Superseded;
+                            var pill = policy.Status switch
+                            {
+                                CompliancePolicyStatus.Approved => "pill-green",
+                                CompliancePolicyStatus.Suspended => "pill-red",
+                                CompliancePolicyStatus.Draft => "pill-amber",
+                                _ => "pill-grey"
+                            };
+                            <tr style="@(isSuperseded ? "opacity:.6;" : "")"
+                                data-policy-id="@policy.Id" data-business-id="@group.BusinessId" data-market="@policy.MarketCode"
+                                data-version="@policy.VersionNumber" data-refs="@policy.DocumentRefs" data-note="@policy.Note">
+                                <td><b>@policy.MarketCode</b></td>
+                                <td style="text-align:right;">@policy.VersionNumber</td>
+                                <td><span class="pill pill-sm @pill">@policy.Status</span></td>
+                                <td class="ox-small" style="white-space:pre-line;max-width:320px;">@(string.IsNullOrWhiteSpace(policy.DocumentRefs) ? "—" : policy.DocumentRefs)</td>
+                                <td class="ox-small ox-muted" style="white-space:pre-line;max-width:220px;">@(string.IsNullOrWhiteSpace(policy.Note) ? "—" : policy.Note)</td>
+                                <td class="ox-small">
+                                    @if (policy.ApprovedAtUtc.HasValue)
+                                    {
+                                        @Utc(policy.ApprovedAtUtc)
+                                        <div class="ox-muted">@(policy.ApprovedByUserId != null && Model.UserNames.TryGetValue(policy.ApprovedByUserId, out var approver) ? approver : "Unknown user")</div>
+                                    }
+                                    else
+                                    {
+                                        <span class="ox-muted">—</span>
+                                    }
+                                </td>
+                                <td style="white-space:nowrap;text-align:right;">
+                                    @if (policy.Status == CompliancePolicyStatus.Draft)
+                                    {
+                                        <button type="button" class="btn btn-secondary btn-sm" onclick="oxAdmin.editPolicy(this)">Edit</button>
+                                    }
+                                    @if (policy.Status is CompliancePolicyStatus.Draft or CompliancePolicyStatus.Suspended)
+                                    {
+                                        <button type="button" class="btn btn-primary btn-sm" onclick="oxAdmin.approvePolicy(this)">Approve</button>
+                                        <button type="button" class="btn btn-secondary btn-sm" onclick="oxAdmin.retirePolicy(this)">Retire</button>
+                                    }
+                                    @if (policy.Status == CompliancePolicyStatus.Approved)
+                                    {
+                                        <button type="button" class="btn btn-danger btn-sm" onclick="oxAdmin.suspendPolicy(this)">Suspend</button>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    }
+    <div class="ox-note">
+        Approve needs the document references and your confirmation that the legal opinion, the Business Prospecting Privacy Notice and the legitimate interests assessment are in place.
+        Approving a version supersedes the market's previous Approved version. Suspend stops real emails to the market from the next dispatcher cycle; queued emails wait and nothing is cancelled.
+        To change the wording of an approved policy, create a new policy for the same market: it becomes the next version. Every change is recorded with your name and the time.
+    </div>
+</section>
+
+@if (ViewData["OutreachSettings"] is OutreachSettingsPage settingsPage)
+{
+    @await Html.PartialAsync("_OutreachSettings", settingsPage)
+}
+else
+{
+    <section class="glass card-pad" style="margin-top:24px;">
+        <div class="ox-section-label">Platform settings</div>
+        <div class="ox-note bad" style="margin-top:0;">The live settings could not be loaded. Reload the page to try again.</div>
+    </section>
+}
+
+@await Html.PartialAsync("_OutreachHelp")
+
+@section Scripts {
+    <script src="~/js/outreach/outreach-admin.js?v=5"></script>
+}

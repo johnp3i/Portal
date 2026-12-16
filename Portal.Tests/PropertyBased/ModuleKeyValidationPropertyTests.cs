@@ -72,6 +72,7 @@ public class ModuleKeyValidationPropertyTests
     [Fact]
     public void All_Contains_23_Modules()
     {
-        Assert.Equal(34, PortalModules.All.Length);
+        // 35 since cold_outreach (cold email outreach pilot). The method name predates later modules.
+        Assert.Equal(35, PortalModules.All.Length);
     }
 }

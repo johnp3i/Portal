@@ -51,6 +51,12 @@ public class SenderAccount
 
     public DateTime? LastTestAtUtc { get; set; }
 
+    /// <summary>
+    /// True when the last connection test passed with the current connection settings (R2.19).
+    /// Cleared, with the test result and time, by any connection change. Migration 241.
+    /// </summary>
+    public bool IsLastTestPassed { get; set; }
+
     public string? ApprovedByUserId { get; set; }
 
     public DateTime? ApprovedAtUtc { get; set; }

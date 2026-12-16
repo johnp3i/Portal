@@ -1,0 +1,1053 @@
+using System.Globalization;
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Portal.Infrastructure.Constants;
+using Portal.Infrastructure.Entities.Outreach;
+using Portal.Infrastructure.Models;
+using Portal.Infrastructure.Services;
+using Portal.Infrastructure.Services.Outreach;
+using Portal.Web.Models.Outreach;
+using Portal.Web.Security;
+
+namespace Portal.Web.Controllers;
+
+/// <summary>
+/// Cold email outreach operator pages (task 11). Gated by the Sales module and the outreach
+/// Plan_Gate plus Business_Grant (R1.4 to R1.7). Controllers handle HTTP only; every rule lives in
+/// the outreach services. Passwords are write-only: no action returns one (R3.3).
+/// </summary>
+[Authorize]
+[ModuleAccess(PortalModules.Sales)]
+[OutreachAccess]
+public class OutreachController : Controller
+{
+    private readonly SenderAccountService _senderService;
+    private readonly OutreachProfileService _profileService;
+    private readonly CampaignOutreachService _campaignService;
+    private readonly CompliancePolicyService _policyService;
+    private readonly ReadinessService _readinessService;
+    private readonly OutreachMessageService _messageService;
+    private readonly EligibilityService _eligibilityService;
+    private readonly ColdOutreachAssistantService _assistantService;
+    private readonly ICurrentTenantService _tenantService;
+    private readonly OutreachOptions _options;
+    private readonly UserNameResolver _userNameResolver;
+    private readonly Portal.Web.Services.Outreach.EmailLogService _emailLogService;
+    private readonly SuppressionListService _suppressionListService;
+    private readonly SuppressionService _suppressionService;
+    private readonly ILogger<OutreachController> _logger;
+
+    public OutreachController(
+        SenderAccountService senderService,
+        OutreachProfileService profileService,
+        CampaignOutreachService campaignService,
+        CompliancePolicyService policyService,
+        ReadinessService readinessService,
+        OutreachMessageService messageService,
+        EligibilityService eligibilityService,
+        ColdOutreachAssistantService assistantService,
+        ICurrentTenantService tenantService,
+        OutreachOptions options,
+        UserNameResolver userNameResolver,
+        Portal.Web.Services.Outreach.EmailLogService emailLogService,
+        SuppressionListService suppressionListService,
+        SuppressionService suppressionService,
+        ILogger<OutreachController> logger)
+    {
+        _emailLogService = emailLogService;
+        _suppressionListService = suppressionListService;
+        _suppressionService = suppressionService;
+        _userNameResolver = userNameResolver;
+        _assistantService = assistantService;
+        _messageService = messageService;
+        _eligibilityService = eligibilityService;
+        _senderService = senderService;
+        _profileService = profileService;
+        _campaignService = campaignService;
+        _policyService = policyService;
+        _readinessService = readinessService;
+        _tenantService = tenantService;
+        _options = options;
+        _logger = logger;
+    }
+
+    private int BusinessId => _tenantService.CurrentBusinessId;
+
+    private string UserId => User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
+
+    private bool IsSuperAdmin => User.IsInRole("SuperAdmin");
+
+    // ================================================================== senders and profiles (mockup tab 1)
+
+    [HttpGet]
+    public async Task<IActionResult> Senders()
+    {
+        var senders = await _senderService.GetAllAsync(BusinessId);
+        var profiles = await _profileService.GetAllAsync(BusinessId);
+
+        var profileRows = new List<OutreachProfileRow>();
+        foreach (var profile in profiles)
+        {
+            var (senderCount, campaignCount) = await _profileService.GetUsageAsync(BusinessId, profile.Id);
+            profileRows.Add(new OutreachProfileRow(profile, senderCount, campaignCount, OutreachProfileService.FindMissingForActivation(profile)));
+        }
+
+        return View(new OutreachSendersViewModel
+        {
+            Senders = senders.Select(sender => new SenderAccountRow(sender)).ToList(),
+            Profiles = profileRows,
+            RegistrationNumber = await _profileService.GetRegistrationNumberAsync(BusinessId),
+            IsSuperAdmin = IsSuperAdmin,
+            MaxDailyCap = _options.MaxDailyCap
+        });
+    }
+
+    /// <summary>One sender account for the edit form. The password is never returned (R3.3).</summary>
+    [HttpGet]
+    public async Task<IActionResult> AxGetSenderAccount(int id)
+    {
+        try
+        {
+            var sender = await _senderService.GetAsync(BusinessId, id);
+            if (sender == null)
+                return Json(new { success = false, message = "Sender account not found." });
+
+            return Json(new
+            {
+                success = true,
+                data = new
+                {
+                    sender.Id,
+                    sender.DisplayName,
+                    sender.FromAddress,
+                    sender.ReplyToAddress,
+                    sender.Host,
+                    sender.Port,
+                    SecurityMode = (byte)sender.SecurityMode,
+                    sender.Username,
+                    HasPassword = !string.IsNullOrEmpty(sender.PasswordCipher),
+                    sender.TimeZoneId,
+                    sender.SendDaysMask,
+                    WindowStart = sender.SendWindowStartLocal.ToString("HH:mm", CultureInfo.InvariantCulture),
+                    WindowEnd = sender.SendWindowEndLocal.ToString("HH:mm", CultureInfo.InvariantCulture),
+                    sender.DailyCap,
+                    sender.Signature
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to load sender account {SenderAccountId}", id);
+            return Json(new { success = false, message = "The sender account could not be loaded." });
+        }
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AxPostSaveSenderAccount([FromBody] SaveSenderAccountRequest request)
+    {
+        try
+        {
+            if (request == null)
+                return Json(new { success = false, message = "Nothing to save." });
+
+            if (!TryParseTime(request.WindowStart, out var start) || !TryParseTime(request.WindowEnd, out var end))
+                return Json(new { success = false, message = "Enter the send window as HH:mm, for example 09:00." });
+
+            var input = new SenderAccountInput
+            {
+                Host = request.Host,
+                Port = request.Port,
+                SecurityMode = (SmtpSecurityMode)request.SecurityMode,
+                Username = request.Username,
+                Password = request.Password,
+                FromAddress = request.FromAddress,
+                DisplayName = request.DisplayName,
+                ReplyToAddress = request.ReplyToAddress,
+                DailyCap = request.DailyCap,
+                SendDaysMask = request.SendDaysMask,
+                SendWindowStartLocal = start,
+                SendWindowEndLocal = end,
+                TimeZoneId = request.TimeZoneId,
+                Signature = request.Signature
+            };
+
+            var result = request.Id.HasValue
+                ? await _senderService.UpdateAsync(BusinessId, request.Id.Value, input, UserId)
+                : await _senderService.CreateAsync(BusinessId, input, UserId);
+
+            return Json(new
+            {
+                success = result.Success,
+                message = result.Success
+                    ? (request.Id.HasValue ? "Sender account saved." : "Sender account created. It needs Super Admin approval before it can send.")
+                    : result.Message
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to save sender account {SenderAccountId}", request?.Id);
+            return Json(new { success = false, message = "The sender account could not be saved. Please try again." });
+        }
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AxPostTestSenderAccount([FromBody] SenderAccountActionRequest request)
+    {
+        try
+        {
+            var result = await _senderService.TestConnectionAsync(BusinessId, request.Id);
+            return Json(new
+            {
+                success = result.Success,
+                message = result.Success
+                    ? "Connected, the certificate is valid and the login was accepted. Nothing was sent."
+                    : result.Message
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Connection test of sender account {SenderAccountId} failed unexpectedly", request?.Id);
+            return Json(new { success = false, message = "The connection test could not be run. Please try again." });
+        }
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AxPostApproveSenderAccount([FromBody] SenderAccountActionRequest request)
+    {
+        try
+        {
+            var result = await _senderService.ApproveAsync(BusinessId, request.Id, UserId, IsSuperAdmin);
+            return Json(new { success = result.Success, message = result.Success ? "Sender account approved." : result.Message });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to approve sender account {SenderAccountId}", request?.Id);
+            return Json(new { success = false, message = "The sender account could not be approved. Please try again." });
+        }
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AxPostPauseSenderAccount([FromBody] SenderAccountActionRequest request)
+    {
+        try
+        {
+            var result = await _senderService.PauseAsync(BusinessId, request.Id, request.Reason, UserId);
+            return Json(new { success = result.Success, message = result.Success ? "Sender account paused. Its unsent emails were cancelled." : result.Message });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to pause sender account {SenderAccountId}", request?.Id);
+            return Json(new { success = false, message = "The sender account could not be paused. Please try again." });
+        }
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AxPostResumeSenderAccount([FromBody] SenderAccountActionRequest request)
+    {
+        try
+        {
+            var result = await _senderService.ResumeAsync(BusinessId, request.Id, request.Reason, UserId);
+            return Json(new { success = result.Success, message = result.Success ? "Sender account resumed." : result.Message });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to resume sender account {SenderAccountId}", request?.Id);
+            return Json(new { success = false, message = "The sender account could not be resumed. Please try again." });
+        }
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> AxGetOutreachProfile(int id)
+    {
+        try
+        {
+            var profile = await _profileService.GetAsync(BusinessId, id);
+            if (profile == null)
+                return Json(new { success = false, message = "Profile not found." });
+
+            return Json(new
+            {
+                success = true,
+                data = new
+                {
+                    profile.Id,
+                    profile.ProfileName,
+                    profile.PlatformName,
+                    profile.ProductUrl,
+                    profile.LegalEntityName,
+                    profile.RegistrationJurisdiction,
+                    profile.RegisteredOfficeAddress,
+                    profile.PrivacyNoticeUrl,
+                    profile.ContactEmail,
+                    profile.OptOutWording,
+                    profile.OptOutBaseUrl
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to load outreach profile {ProfileId}", id);
+            return Json(new { success = false, message = "The profile could not be loaded." });
+        }
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AxPostSaveOutreachProfile([FromBody] SaveOutreachProfileRequest request)
+    {
+        try
+        {
+            if (request == null)
+                return Json(new { success = false, message = "Nothing to save." });
+
+            var input = new OutreachProfileInput
+            {
+                ProfileName = request.ProfileName,
+                PlatformName = request.PlatformName,
+                ProductUrl = request.ProductUrl,
+                LegalEntityName = request.LegalEntityName,
+                RegistrationJurisdiction = request.RegistrationJurisdiction,
+                RegisteredOfficeAddress = request.RegisteredOfficeAddress,
+                PrivacyNoticeUrl = request.PrivacyNoticeUrl,
+                ContactEmail = request.ContactEmail,
+                OptOutWording = request.OptOutWording,
+                OptOutBaseUrl = request.OptOutBaseUrl
+            };
+
+            if (!request.Id.HasValue)
+            {
+                var created = await _profileService.CreateAsync(BusinessId, input, UserId);
+                return Json(new { success = created.Success, message = created.Success ? "Profile created." : created.Message });
+            }
+
+            var updated = await _profileService.UpdateAsync(BusinessId, request.Id.Value, input, UserId);
+            if (!updated.Success)
+                return Json(new { success = false, message = updated.Message });
+
+            var revoked = updated.Data?.RevokedApprovals ?? 0;
+            return Json(new
+            {
+                success = true,
+                message = revoked == 0
+                    ? "Profile saved."
+                    : $"Profile saved. {revoked} approval(s) of unsent emails were cancelled because their footer changed; approve them again."
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to save outreach profile {ProfileId}", request?.Id);
+            return Json(new { success = false, message = "The profile could not be saved. Please try again." });
+        }
+    }
+
+    // ================================================================== campaign email settings (mockup tab 3)
+
+    [HttpGet]
+    public async Task<IActionResult> Campaign(int id)
+    {
+        var campaign = await _campaignService.GetCampaignAsync(BusinessId, id);
+        if (campaign == null)
+            return NotFound();
+
+        var senders = await _senderService.GetAllAsync(BusinessId);
+        var profiles = await _profileService.GetAllAsync(BusinessId);
+        var limits = await _campaignService.GetLimitsAsync(BusinessId, id);
+        var sender = senders.FirstOrDefault(s => s.Id == campaign.SenderAccountId);
+        var policies = await _policyService.GetAllAsync(BusinessId);
+        var marketPolicy = policies
+            .Where(p => p.MarketCode == campaign.MarketCode)
+            .OrderByDescending(p => p.Status == CompliancePolicyStatus.Approved)
+            .ThenByDescending(p => p.VersionNumber)
+            .FirstOrDefault();
+
+        var checklist = await _readinessService.GetChecklistAsync(BusinessId, id);
+        var goLiveUserNames = checklist == null
+            ? new Dictionary<string, string>()
+            : await _userNameResolver.ResolveNamesAsync(checklist.Items.Append(checklist.DkimNote).Select(item => item.CompletedByUserId));
+
+        return View(new CampaignEmailSettingsViewModel
+        {
+            Campaign = campaign,
+            Senders = senders.Where(s => s.Status != SenderAccountStatus.Paused || s.Id == campaign.SenderAccountId).ToList(),
+            Profiles = profiles,
+            Limits = limits,
+            EffectiveDailyLimit = OutreachSchedule.EffectiveDailyLimit(sender?.DailyCap ?? _options.MaxDailyCap, limits.EmailDailyLimit, _options.MaxDailyCap),
+            SenderDailyCap = sender?.DailyCap,
+            MarketPolicy = marketPolicy,
+            TestMailboxes = (await _campaignService.GetTestMailboxesAsync(BusinessId, id)).Select(m => m.EmailAddress).ToList(),
+            ActivationProblems = campaign.OutreachChannel == OutreachChannel.Email
+                ? await _campaignService.FindActivationProblemsAsync(BusinessId, campaign)
+                : new List<string> { "Set the channel to Email and save first." },
+            Checklist = checklist,
+            CanRecordGoLive = _readinessService.CanRecord(UserId, IsSuperAdmin),
+            GoLiveUserNames = goLiveUserNames,
+            RegistrationNumber = await _profileService.GetRegistrationNumberAsync(BusinessId),
+            MaxDailyCap = _options.MaxDailyCap,
+            MaxTestMailboxes = CampaignOutreachService.MaxTestMailboxes,
+            OptOutStats = await TryGetOptOutStatsAsync(id)
+        });
+    }
+
+    /// <summary>The campaign opt-out figure; a failure here never hides the rest of the page.</summary>
+    private async Task<Portal.Infrastructure.Repositories.Outreach.CampaignOptOutStats?> TryGetOptOutStatsAsync(int campaignId)
+    {
+        try
+        {
+            return await _suppressionListService.GetCampaignOptOutStatsAsync(BusinessId, campaignId);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to load the opt-out figure of campaign {CampaignId}", campaignId);
+            return null;
+        }
+    }
+
+    // ================================================================== Suppression list (task 18.2, mockup tab 12)
+
+    /// <summary>
+    /// Every suppressed address and domain of the business, newest first, 15 per page, with the
+    /// prospect and campaign it came from. Filters come from the query string (bookmarkable) and are
+    /// all parameterised.
+    /// </summary>
+    [HttpGet]
+    public async Task<IActionResult> Suppressions(string? source, string? keyType, int? campaignId,
+        DateOnly? from, DateOnly? to, string? search, int page = 1)
+    {
+        try
+        {
+            var filter = new Portal.Infrastructure.Repositories.Outreach.SuppressionListFilter
+            {
+                Source = Enum.TryParse<Portal.Infrastructure.Repositories.Outreach.SuppressionSourceGroup>(source, true, out var group)
+                    ? group : Portal.Infrastructure.Repositories.Outreach.SuppressionSourceGroup.All,
+                KeyType = keyType switch { "address" => SuppressionKeyType.Address, "domain" => SuppressionKeyType.Domain, _ => null },
+                CampaignId = campaignId,
+                FromDate = from,
+                ToDate = to,
+                Search = string.IsNullOrWhiteSpace(search) ? null : search.Trim()[..Math.Min(search.Trim().Length, 100)]
+            };
+
+            var result = await _suppressionListService.GetPageAsync(BusinessId, filter, Math.Max(page, 1), DateTime.UtcNow);
+            var names = await _userNameResolver.ResolveNamesAsync(result.Rows.Select(row => row.CreatedByUserId));
+            return View(new SuppressionListViewModel
+            {
+                Result = result,
+                Filter = filter,
+                Source = filter.Source == Portal.Infrastructure.Repositories.Outreach.SuppressionSourceGroup.All ? "" : filter.Source.ToString().ToLowerInvariant(),
+                KeyType = keyType is "address" or "domain" ? keyType : "",
+                UserNames = names,
+                IsSuperAdmin = IsSuperAdmin
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to load the suppression list");
+            TempData["Error"] = "The suppression list could not be loaded. Please try again.";
+            return RedirectToAction("Campaigns", "Prospecting");
+        }
+    }
+
+    /// <summary>Super_Admin removal with a required reason and an audit entry (R21.12, R21.13).</summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AxPostRemoveSuppression([FromBody] RemoveSuppressionRequest request)
+    {
+        try
+        {
+            var result = await _suppressionService.RemoveAsync(BusinessId, request.Id, request.Reason, UserId, IsSuperAdmin);
+            return Json(new
+            {
+                success = result.Success,
+                message = result.Success
+                    ? "The entry was removed. Your name, the time and the reason are recorded. Emails cancelled because of it stay cancelled."
+                    : result.Message
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to remove suppression entry {SuppressionId}", request?.Id);
+            return Json(new { success = false, message = "The entry could not be removed. Please try again." });
+        }
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AxPostSaveCampaignEmailSettings([FromBody] SaveCampaignEmailSettingsRequest request)
+    {
+        try
+        {
+            if (request == null)
+                return Json(new { success = false, message = "Nothing to save." });
+
+            var result = await _campaignService.SaveEmailSettingsAsync(BusinessId, request.CampaignId, new CampaignEmailSettingsInput
+            {
+                Channel = (OutreachChannel)request.Channel,
+                SenderAccountId = request.SenderAccountId,
+                OutreachProfileId = request.OutreachProfileId,
+                MarketCode = request.MarketCode,
+                RegionLabel = request.RegionLabel,
+                WeeklyTarget = request.WeeklyTarget
+            }, UserId);
+
+            return Json(new { success = result.Success, message = result.Success ? "Email settings saved." : result.Message });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to save email settings of campaign {CampaignId}", request?.CampaignId);
+            return Json(new { success = false, message = "The email settings could not be saved. Please try again." });
+        }
+    }
+
+    // ================================================================== Email log (R35, mockup tab 11)
+
+    /// <summary>
+    /// Read-only list of every campaign email of the business, newest change first, 15 per page.
+    /// Filters come from the query string so a filtered view can be bookmarked; all are parameterised.
+    /// </summary>
+    [HttpGet]
+    public async Task<IActionResult> EmailLog(int? campaignId, string? status, int? senderId, string? type,
+        DateOnly? from, DateOnly? to, string? search, int page = 1)
+    {
+        try
+        {
+            var filter = new Portal.Infrastructure.Repositories.Outreach.EmailLogFilter
+            {
+                CampaignId = campaignId,
+                Status = Enum.TryParse<Portal.Infrastructure.Repositories.Outreach.EmailLogStatusGroup>(status, true, out var group)
+                    ? group : Portal.Infrastructure.Repositories.Outreach.EmailLogStatusGroup.All,
+                SenderAccountId = senderId,
+                IsDryRun = type switch { "real" => false, "dryrun" => true, _ => null },
+                FromDate = from,
+                ToDate = to,
+                Search = string.IsNullOrWhiteSpace(search) ? null : search.Trim()
+            };
+
+            var result = await _emailLogService.GetPageAsync(BusinessId, filter, Math.Max(page, 1), DateTime.UtcNow);
+            return View(new EmailLogViewModel
+            {
+                Result = result,
+                Filter = filter,
+                Status = filter.Status == Portal.Infrastructure.Repositories.Outreach.EmailLogStatusGroup.All ? "" : filter.Status.ToString().ToLowerInvariant(),
+                Type = type is "real" or "dryrun" ? type : ""
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to load the email log");
+            TempData["Error"] = "The email log could not be loaded. Please try again.";
+            return RedirectToAction("Campaigns", "Prospecting");
+        }
+    }
+
+    /// <summary>Details of one email (R35.5): recipients, Message-ID, approval, history and every send attempt.</summary>
+    [HttpGet]
+    public async Task<IActionResult> AxGetEmailLogDetail(int messageId)
+    {
+        try
+        {
+            var detail = await _emailLogService.GetDetailAsync(BusinessId, messageId, DateTime.UtcNow);
+            if (detail == null)
+                return Json(new { success = false, message = "Email not found." });
+
+            return Json(new
+            {
+                success = true,
+                data = new
+                {
+                    detail.MessageId,
+                    detail.ProspectId,
+                    detail.Status,
+                    detail.StatusReason,
+                    detail.From,
+                    detail.To,
+                    detail.IsDryRun,
+                    detail.Subject,
+                    detail.MessageIdHeader,
+                    detail.ApprovedBy,
+                    detail.ApprovedAtUtc,
+                    detail.ApprovalKind,
+                    detail.ApprovedPolicyVersion,
+                    detail.LastServerResponse,
+                    detail.AttemptCount,
+                    waiting = detail.Waiting?.Lines,
+                    history = detail.History.Select(step => new { step.Label, step.AtUtc, step.Detail }),
+                    attempts = detail.Attempts.Select(attempt => new
+                    {
+                        attempt.AttemptNumber,
+                        attempt.AttemptedAtUtc,
+                        step = attempt.Step.ToString(),
+                        attempt.SmtpReplyCode,
+                        attempt.EnhancedStatusCode,
+                        attempt.ResponseText,
+                        rule = attempt.IsUnclassified ? "Unclassified" : attempt.DeliveryFailureRuleId.HasValue ? "Rule " + attempt.DeliveryFailureRuleId : null,
+                        decision = attempt.Decision.ToString()
+                    })
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to load email log detail {MessageId}", messageId);
+            return Json(new { success = false, message = "The details could not be loaded. Please try again." });
+        }
+    }
+
+    /// <summary>
+    /// Records a go-live item (R24.3): items 2 and 3 and the DKIM note on the campaign's current
+    /// sender, item 4 on the campaign. Super_Admin or founder user only (checked in the service).
+    /// </summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AxPostRecordGoLiveItem([FromBody] GoLiveItemRequest request)
+    {
+        try
+        {
+            if (request == null || !Enum.IsDefined(typeof(ReadinessItemKey), request.ItemKey))
+                return Json(new { success = false, message = "Unknown go-live item." });
+
+            var key = (ReadinessItemKey)request.ItemKey;
+            var campaign = await _campaignService.GetCampaignAsync(BusinessId, request.CampaignId);
+            if (campaign == null)
+                return Json(new { success = false, message = "Campaign not found." });
+
+            ServiceResult result;
+            if (key == ReadinessItemKey.DryRunPassed)
+                result = await _readinessService.CompleteDryRunItemAsync(BusinessId, campaign.Id, request.Note, UserId, IsSuperAdmin);
+            else if (campaign.SenderAccountId is not int senderId)
+                return Json(new { success = false, message = "Choose a sender account for this campaign first." });
+            else
+                result = await _readinessService.CompleteSenderItemAsync(BusinessId, senderId, key, request.Note, UserId, IsSuperAdmin);
+
+            return Json(new
+            {
+                success = result.Success,
+                message = result.Success
+                    ? (key == ReadinessItemKey.DryRunPassed
+                        ? "Recorded with your name and the time, for this campaign."
+                        : "Recorded with your name and the time. It applies to every campaign that uses this sender.")
+                    : result.Message
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to record go-live item {ItemKey} of campaign {CampaignId}", request?.ItemKey, request?.CampaignId);
+            return Json(new { success = false, message = "The item could not be recorded. Please try again." });
+        }
+    }
+
+    /// <summary>
+    /// Clears a completed go-live item with a 1 to 500 character reason (R24.7, R24.8). Real sends
+    /// that depend on it stop before their next attempt, because the claim re-reads the checklist.
+    /// </summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AxPostClearGoLiveItem([FromBody] GoLiveItemRequest request)
+    {
+        try
+        {
+            if (request == null || !Enum.IsDefined(typeof(ReadinessItemKey), request.ItemKey))
+                return Json(new { success = false, message = "Unknown go-live item." });
+
+            var key = (ReadinessItemKey)request.ItemKey;
+            var campaign = await _campaignService.GetCampaignAsync(BusinessId, request.CampaignId);
+            if (campaign == null)
+                return Json(new { success = false, message = "Campaign not found." });
+
+            ServiceResult result;
+            if (key == ReadinessItemKey.DryRunPassed)
+                result = await _readinessService.ClearDryRunItemAsync(BusinessId, campaign.Id, request.Reason, UserId, IsSuperAdmin);
+            else if (campaign.SenderAccountId is not int senderId)
+                return Json(new { success = false, message = "This campaign has no sender account." });
+            else
+                result = await _readinessService.ClearSenderItemAsync(BusinessId, senderId, key, request.Reason, UserId, IsSuperAdmin);
+
+            return Json(new
+            {
+                success = result.Success,
+                message = result.Success ? "Item cleared. The reason, your name and the time are recorded." : result.Message
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to clear go-live item {ItemKey} of campaign {CampaignId}", request?.ItemKey, request?.CampaignId);
+            return Json(new { success = false, message = "The item could not be cleared. Please try again." });
+        }
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AxPostActivateCampaign([FromBody] CampaignActionRequest request)
+    {
+        try
+        {
+            var result = await _campaignService.ActivateAsync(BusinessId, request.CampaignId, UserId);
+            if (!result.Success)
+                return Json(new { success = false, message = result.Message });
+
+            return Json(new
+            {
+                success = true,
+                message = result.Data?.IsRegistrationNumberMissing == true
+                    ? "Campaign activated. Note: the company registration number is empty in My Business, so it is left out of the footer."
+                    : "Campaign activated for email. Approved emails can now be picked by the dispatcher."
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to activate campaign {CampaignId}", request?.CampaignId);
+            return Json(new { success = false, message = "The campaign could not be activated. Please try again." });
+        }
+    }
+
+    /// <summary>Kill switch (R25): stops this campaign's email and cancels its unsent emails.</summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AxPostPauseCampaignEmail([FromBody] CampaignPauseRequest request)
+    {
+        try
+        {
+            var result = await _campaignService.PauseCampaignAsync(BusinessId, request.CampaignId, request.Reason, UserId);
+            if (!result.Success)
+                return Json(new { success = false, message = result.Message });
+
+            return Json(new
+            {
+                success = true,
+                message = $"Campaign email paused. {result.Data} unsent email(s) were cancelled. Mail already submitted to the mail server cannot be recalled."
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to pause the email of campaign {CampaignId}", request?.CampaignId);
+            return Json(new { success = false, message = "The campaign could not be paused. Nothing was changed. Please try again." });
+        }
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AxPostResumeCampaignEmail([FromBody] CampaignPauseRequest request)
+    {
+        try
+        {
+            var result = await _campaignService.ResumeCampaignAsync(BusinessId, request.CampaignId, request.Reason, UserId);
+            return Json(new
+            {
+                success = result.Success,
+                message = result.Success
+                    ? "Campaign email resumed. Emails cancelled by the pause stay cancelled; import the workbook again to create new drafts for them, then approve them."
+                    : result.Message
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to resume the email of campaign {CampaignId}", request?.CampaignId);
+            return Json(new { success = false, message = "The campaign could not be resumed. Please try again." });
+        }
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AxPostSaveTestMailboxes([FromBody] SaveTestMailboxesRequest request)
+    {
+        try
+        {
+            if (request == null)
+                return Json(new { success = false, message = "Nothing to save." });
+
+            var addresses = (request.Addresses ?? new List<string?>()).Where(a => !string.IsNullOrWhiteSpace(a)).ToList();
+            var result = await _campaignService.SaveTestMailboxesAsync(BusinessId, request.CampaignId, addresses, UserId);
+            return Json(new { success = result.Success, message = result.Success ? $"{addresses.Count} test mailbox(es) saved." : result.Message });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to save test mailboxes of campaign {CampaignId}", request?.CampaignId);
+            return Json(new { success = false, message = "The test mailboxes could not be saved. Please try again." });
+        }
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AxPostEnableDryRun([FromBody] CampaignActionRequest request)
+    {
+        try
+        {
+            var result = await _campaignService.EnableDryRunAsync(BusinessId, request.CampaignId, UserId);
+            return Json(new { success = result.Success, message = result.Success ? "Dry run is on. Emails go only to the test mailboxes." : result.Message });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to switch dry run on for campaign {CampaignId}", request?.CampaignId);
+            return Json(new { success = false, message = "Dry run could not be switched on. Please try again." });
+        }
+    }
+
+    /// <summary>What switching dry run off would do, shown before the confirmation (R23.9, R23.11).</summary>
+    [HttpGet]
+    public async Task<IActionResult> AxGetDryRunOffPreview(int campaignId)
+    {
+        try
+        {
+            var result = await _campaignService.PreviewDryRunOffAsync(BusinessId, campaignId);
+            if (!result.Success || result.Data == null)
+                return Json(new { success = false, message = result.Message });
+
+            return Json(new
+            {
+                success = true,
+                data = new
+                {
+                    result.Data.CanSwitch,
+                    result.Data.IncompleteItems,
+                    result.Data.RealMessagesToCreate,
+                    result.Data.ApprovalsToCarryOver
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to preview the dry-run switch of campaign {CampaignId}", campaignId);
+            return Json(new { success = false, message = "The switch could not be checked. Please try again." });
+        }
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AxPostDisableDryRun([FromBody] CampaignActionRequest request)
+    {
+        try
+        {
+            var result = await _campaignService.DisableDryRunAsync(BusinessId, request.CampaignId, UserId);
+            if (!result.Success || result.Data == null)
+                return Json(new { success = false, message = result.Message });
+
+            return Json(new
+            {
+                success = true,
+                message = $"Dry run is off. {result.Data.RealMessagesCreated} real email(s) created, " +
+                          $"{result.Data.ApprovalsCarriedOver} approval(s) carried over, {result.Data.DryRunMessagesCancelled} unsent dry-run email(s) cancelled."
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to switch dry run off for campaign {CampaignId}", request?.CampaignId);
+            return Json(new { success = false, message = "Dry run could not be switched off. Please try again." });
+        }
+    }
+
+    // ================================================================== Cold Outreach assistant card (task 11.3)
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AxPostEnableColdOutreachAssistant()
+    {
+        try
+        {
+            var result = await _assistantService.EnableAsync(BusinessId, UserId);
+            return Json(new { success = result.Success, message = result.Success ? "Cold Outreach assistant enabled. Approved emails can now be sent within the limits." : result.Message });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to enable the Cold Outreach assistant");
+            return Json(new { success = false, message = "The assistant could not be enabled. Please try again." });
+        }
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AxPostDisableColdOutreachAssistant()
+    {
+        try
+        {
+            var result = await _assistantService.DisableAsync(BusinessId, UserId);
+            return Json(new
+            {
+                success = result.Success,
+                message = result.Success
+                    ? $"Cold Outreach assistant disabled. {result.Data} unsent email(s) were cancelled. Mail already submitted is not recalled."
+                    : result.Message
+            });
+        }
+        catch (Exception ex)
+        {
+            // The switch and the cancellations are one transaction, so nothing changed (R28.8).
+            _logger.LogError(ex, "Failed to disable the Cold Outreach assistant");
+            return Json(new { success = false, message = "The assistant was not disabled and no email was changed. Please try again." });
+        }
+    }
+
+    // ================================================================== prospect email section (mockup tab 4)
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AxPostSaveProspectEligibility([FromBody] ProspectEligibilityRequest request)
+    {
+        try
+        {
+            var result = await _eligibilityService.SaveEligibilityFieldsAsync(BusinessId, request.ProspectId, request.CorporateLegalStatus, request.EvidenceUrl);
+            return Json(new { success = result.Success, message = result.Success ? "Legal status saved." : result.Message });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to save eligibility fields of prospect {ProspectId}", request?.ProspectId);
+            return Json(new { success = false, message = "The legal status could not be saved. Please try again." });
+        }
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AxPostVerifyProspectEmail([FromBody] ProspectEligibilityRequest request)
+    {
+        try
+        {
+            var result = await _eligibilityService.VerifyAsync(BusinessId, request.ProspectId, request.VerifiedPageUrl, UserId);
+            return Json(new { success = result.Success, message = result.Success ? "Address verified. Recorded with your name, the time and the page." : result.Message });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to verify the address of prospect {ProspectId}", request?.ProspectId);
+            return Json(new { success = false, message = "The verification could not be recorded. Please try again." });
+        }
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AxPostSaveOutreachDraft([FromBody] OutreachMessageActionRequest request)
+    {
+        try
+        {
+            if (!TryReadRowVersion(request?.RowVersion, out var rowVersion))
+                return Json(new { success = false, message = "Please reload the page and try again." });
+
+            var result = await _messageService.EditAsync(BusinessId, request!.MessageId, request.Subject, request.Body, rowVersion, UserId);
+            return Json(new { success = result.Success, message = result.Success ? "Email saved. Any approval was cleared; approve it again when ready." : result.Message });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to save outreach message {MessageId}", request?.MessageId);
+            return Json(new { success = false, message = "The email could not be saved. Please try again." });
+        }
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AxPostApproveOutreachMessage([FromBody] OutreachMessageActionRequest request)
+    {
+        try
+        {
+            if (!TryReadRowVersion(request?.RowVersion, out var rowVersion))
+                return Json(new { success = false, message = "Please reload the page and try again." });
+
+            var result = await _messageService.ApproveAsync(BusinessId, request!.MessageId, rowVersion, UserId);
+            return Json(new { success = result.Success, message = result.Success ? "Email approved. It is queued once every sending condition holds." : result.Message });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to approve outreach message {MessageId}", request?.MessageId);
+            return Json(new { success = false, message = "The email could not be approved. Please try again." });
+        }
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AxPostRevokeOutreachMessage([FromBody] OutreachMessageActionRequest request)
+    {
+        try
+        {
+            var result = await _messageService.RevokeAsync(BusinessId, request.MessageId, request.Reason, UserId);
+            return Json(new { success = result.Success, message = result.Success ? "Approval revoked. The email is a Draft again." : result.Message });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to revoke outreach message {MessageId}", request?.MessageId);
+            return Json(new { success = false, message = "The approval could not be revoked. Please try again." });
+        }
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AxPostResolveUnknownMessage([FromBody] OutreachMessageActionRequest request)
+    {
+        try
+        {
+            var result = await _messageService.ResolveUnknownAsync(BusinessId, request.MessageId, (UnknownResolution)request.Resolution, UserId);
+            return Json(new { success = result.Success, message = result.Success ? "Resolution recorded." : result.Message });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to resolve outreach message {MessageId}", request?.MessageId);
+            return Json(new { success = false, message = "The resolution could not be recorded. Please try again." });
+        }
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AxPostRetryOutreachMessage([FromBody] OutreachMessageActionRequest request)
+    {
+        try
+        {
+            var result = await _messageService.RetryAsync(BusinessId, request.MessageId, UserId);
+            return Json(new { success = result.Success, message = result.Success ? "The email is back in the queue with its approval." : result.Message });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to retry outreach message {MessageId}", request?.MessageId);
+            return Json(new { success = false, message = "The email could not be retried. Please try again." });
+        }
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AxPostCorrectOutreachAddress([FromBody] OutreachMessageActionRequest request)
+    {
+        try
+        {
+            var result = await _messageService.CorrectAddressAsync(BusinessId, request.MessageId, request.Address, UserId);
+            return Json(new { success = result.Success, message = result.Success ? "Address corrected. The email is a Draft again and needs a new approval; verify the new address first." : result.Message });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to correct the address of outreach message {MessageId}", request?.MessageId);
+            return Json(new { success = false, message = "The address could not be corrected. Please try again." });
+        }
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AxPostResendOutreachMessage([FromBody] OutreachMessageActionRequest request)
+    {
+        try
+        {
+            var result = await _messageService.ResendAsync(BusinessId, request.MessageId, UserId);
+            return Json(new { success = result.Success, message = result.Success ? "The email is a Draft again and needs a new approval." : result.Message });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to re-send outreach message {MessageId}", request?.MessageId);
+            return Json(new { success = false, message = "The email could not be moved back to Draft. Please try again." });
+        }
+    }
+
+    private static bool TryReadRowVersion(string? value, out byte[] rowVersion)
+    {
+        rowVersion = Array.Empty<byte>();
+        if (string.IsNullOrWhiteSpace(value))
+            return false;
+        try
+        {
+            rowVersion = Convert.FromBase64String(value);
+            return rowVersion.Length == 8;
+        }
+        catch (FormatException ex)
+        {
+            return false;
+        }
+    }
+
+    private static bool TryParseTime(string? value, out TimeOnly time) =>
+        TimeOnly.TryParseExact(value?.Trim(), new[] { "HH:mm", "H:mm", "HH:mm:ss" }, CultureInfo.InvariantCulture, DateTimeStyles.None, out time);
+}

@@ -1,0 +1,250 @@
+@* Shared help for the cold email outreach pages. Include once per page; open with oxOpenHelp('section-id'). *@
+<style>
+    .ox-help-body { max-height: 68vh; overflow-y: auto; padding-right: 6px; }
+    .ox-help-body details { border: 1px solid rgba(13,94,166,.10); border-radius: 14px; margin-bottom: 10px; background: #fff; }
+    .ox-help-body summary { cursor: pointer; padding: 13px 16px; font-weight: 800; font-size: 14px; color: #0B1B28; list-style: none; display: flex; justify-content: space-between; align-items: center; }
+    .ox-help-body summary::-webkit-details-marker { display: none; }
+    .ox-help-body summary::after { content: "+"; font-size: 18px; color: #0D5EA6; font-weight: 700; }
+    .ox-help-body details[open] summary::after { content: "–"; }
+    .ox-help-body summary:focus-visible { outline: 2px solid #0D5EA6; outline-offset: 2px; border-radius: 14px; }
+    .ox-help-body .ox-help-content { padding: 0 16px 14px; font-size: 13px; line-height: 1.6; color: #334155; }
+    .ox-help-body .ox-help-content p { margin: 0 0 8px; }
+    .ox-help-body .ox-help-content ol, .ox-help-body .ox-help-content ul { margin: 0 0 8px 20px; padding: 0; }
+    .ox-help-body .ox-help-content li { margin-bottom: 4px; }
+    .ox-help-body code { background: #F0F4F8; border-radius: 6px; padding: 1px 6px; font-size: 12px; }
+    .ox-help-link { color: #0D5EA6; font-weight: 700; text-decoration: underline; white-space: nowrap; }
+    .ox-help-link:focus-visible { outline: 2px solid #0D5EA6; outline-offset: 2px; border-radius: 4px; }
+    .ox-help-body pre { background: #F0F4F8; border-radius: 10px; padding: 10px 12px; font-size: 12px; overflow-x: auto; margin: 0 0 8px; }
+</style>
+
+<div id="oxHelpModal" class="modal-overlay" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="oxHelpTitle">
+    <div class="modal-content" style="max-width:820px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px;">
+            <h3 id="oxHelpTitle" style="margin:0;">How email outreach works</h3>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="oxCloseHelp()" aria-label="Close help">Close</button>
+        </div>
+
+        <div class="ox-help-body">
+
+            <details id="oxHelpConditions" open>
+                <summary>When does an email leave?</summary>
+                <div class="ox-help-content">
+                    <p>An email is sent only when every one of these holds. If one is missing, it waits and the reason is shown on the prospect page.</p>
+                    <ol>
+                        <li>The <b>Cold Outreach assistant</b> is enabled (Digital Assistants page).</li>
+                        <li>The campaign <b>status is Active</b> (campaign Edit dialog). Draft campaigns never send.</li>
+                        <li>The campaign is <b>activated for email</b> and <b>not paused</b>.</li>
+                        <li>The <b>sender account</b> is approved by a Super Admin and Active.</li>
+                        <li>The email itself is <b>approved</b>, and its text has not changed since.</li>
+                        <li>It is inside the sender's <b>send window</b> and under the <b>daily limit</b>.</li>
+                        <li>Either <b>dry run</b> is on (test mailboxes only), or the market's <b>compliance policy</b> is approved and the <b>go-live checklist</b> is complete (real prospects).</li>
+                    </ol>
+                    <p>Everything is checked again just before sending. "Accepted" means the mail server took the email; it does not prove it reached the inbox.</p>
+                </div>
+            </details>
+
+            <details id="oxHelpSetup">
+                <summary>Setting up, step by step</summary>
+                <div class="ox-help-content">
+                    <ol>
+                        <li><b>Sender account</b> (Email senders): your outreach mailbox, never a platform mailbox such as sales&#64; or invoices&#64;. Run <b>Test connection</b>, then a Super Admin approves it.</li>
+                        <li><b>Outreach profile</b>: product name and URL, legal entity, jurisdiction, registered office, privacy notice URL and contact email. The list shows what is still missing.</li>
+                        <li><b>Campaign email settings</b>: channel Email, market, sender and profile, then Save.</li>
+                        <li><b>Test mailboxes</b> (1 to 5) and <b>dry run on</b>.</li>
+                        <li><b>Activate for email</b>.</li>
+                        <li><b>Import</b> the research workbook with the outreach columns, so every row gets an email draft.</li>
+                        <li>On each prospect: set the legal status, <b>verify the address</b>, check the preview and <b>approve</b>.</li>
+                        <li>Enable the <b>Cold Outreach assistant</b>.</li>
+                    </ol>
+                </div>
+            </details>
+
+            <details id="oxHelpActivation">
+                <summary>What is "Email activation"?</summary>
+                <div class="ox-help-content">
+                    <p>A deliberate "go" switch per campaign. It checks once that the campaign can send at all (channel Email, sender approved and active, profile complete, market policy approved unless dry run is on), and records who activated it and when.</p>
+                    <p>Without it, no email of the campaign is picked, even approved ones. It is cleared automatically when the channel, sender, profile or market changes. It sends nothing by itself, and it is separate from the campaign status (your organising label) and from dry run.</p>
+                </div>
+            </details>
+
+            <details id="oxHelpDrafts">
+                <summary>Where do email drafts come from?</summary>
+                <div class="ox-help-content">
+                    <p>From the import. A row gets a draft when it has <code>Outreach Subject</code> and <code>Outreach Body</code>; <code>Follow-up Subject</code> and <code>Follow-up Body</code> add the follow-up. Re-importing the same file updates drafts that are still Draft and never duplicates a prospect.</p>
+                    <p>A prospect added by hand has no draft. A prospect can be emailed only when it has:</p>
+                    <ul>
+                        <li>a <b>company</b> email address (free webmail such as gmail.com or outlook.com is blocked), which is not one of your test mailboxes;</li>
+                        <li>an eligible <b>legal status</b> (limited company or LLP);</li>
+                        <li>a <b>research source URL</b> (it appears in the footer);</li>
+                        <li>an address <b>verified</b> by you on a public page of the company.</li>
+                    </ul>
+                </div>
+            </details>
+
+            <details id="oxHelpTestEmail">
+                <summary>Sending a test (dry-run) email</summary>
+                <div class="ox-help-content">
+                    <p>The test emails are the dry-run emails themselves, so you check exactly what a prospect would receive.</p>
+                    <ol>
+                        <li>Campaign status <b>Active</b>, dry run <b>on</b>, test mailboxes saved, campaign <b>activated</b>.</li>
+                        <li>One prospect with an <b>approved</b> email (see "Where do email drafts come from?").</li>
+                        <li>The <b>Cold Outreach assistant</b> enabled.</li>
+                        <li>The <b>dispatcher</b> switched on. It is off by default; an administrator sets this in the application settings and restarts the application:
+                            <pre>"OutreachOptions": { "EnableDispatcher": true }</pre></li>
+                        <li>Wait for a cycle: every 30 seconds, inside the sender's send window (for example Monday to Friday, 09:00 to 16:00 Europe/London). One email goes to all test mailboxes together, and the prospect page shows <b>Accepted by the mail server</b>.</li>
+                    </ol>
+                    <p>Dry-run emails use no daily quota, create no activity, never suppress anyone, and never reach the prospect.</p>
+                </div>
+            </details>
+
+            <details id="oxHelpHeaders">
+                <summary>Checking the received email (SPF, DKIM, DMARC)</summary>
+                <div class="ox-help-content">
+                    <ul>
+                        <li><b>Gmail:</b> open the email, ⋮ menu → <b>Show original</b>. The summary shows SPF, DKIM and DMARC as PASS or FAIL.</li>
+                        <li><b>Outlook.com:</b> open the email, … menu → <b>View</b> → <b>View message source</b>, and find <code>Authentication-Results</code> (spf, dkim, dmarc).</li>
+                    </ul>
+                    <p>Also check: it arrived in the <b>inbox</b>, not spam; <code>Message-ID</code> ends with the sender's domain; <code>List-Unsubscribe</code> has one https link and one mailto; the subject, text, signature and footer match the preview.</p>
+                    <p>A failing SPF, DKIM or DMARC usually means a DNS record of the sending domain needs fixing. This is go-live item 2, "Mail authentication verified".</p>
+                </div>
+            </details>
+
+            <details id="oxHelpGoLive">
+                <summary>The go-live checklist</summary>
+                <div class="ox-help-content">
+                    <p>Four items, all needed before dry run can be switched off and real prospects receive email:</p>
+                    <ol>
+                        <li><b>Compliance policy approved</b> for the market. A Super Admin approves it once the legal opinion, the Business Prospecting Privacy Notice and the legitimate interests assessment are in place.</li>
+                        <li><b>Mail authentication verified</b> (per sender): SPF, DKIM, DMARC, reverse DNS and blocklists, checked on a dry-run email.</li>
+                        <li><b>Opt-out tested</b> (per sender): the opt-out link of a dry-run email works, and a reply "unsubscribe" reaches you.</li>
+                        <li><b>Dry run passed</b> (per campaign): inbox placement and layout checked in Gmail and Outlook.</li>
+                    </ol>
+                    <p>Items 2 to 4 are recorded by a Super Admin or the founder, with their name and the time. Changing the sender's connection or the profile's opt-out details clears the affected item.</p>
+                </div>
+            </details>
+
+            <details id="oxHelpPolicy">
+                <summary>What the compliance policy documents must cover</summary>
+                <div class="ox-help-content">
+                    <p>A market's policy is approved only when three documents exist and say the things below. This is a checklist of what to look for, <b>not legal advice</b>: the lawyer confirms the content for each market.</p>
+
+                    <p><b>1. Legal opinion</b> (from a lawyer, per market). It should confirm in writing:</p>
+                    <ul>
+                        <li>that the sending business may email <b>corporate subscribers</b> (limited companies, LLPs) of the market without prior consent, and under which law (for the pilot: the Cyprus law on electronic communications for 3 Inventors Limited as sender, and the UK rules for corporate recipients);</li>
+                        <li>which recipients are excluded (for example sole traders and some partnerships in the UK, who count as individuals);</li>
+                        <li>what every email must contain: the sender's identity, a valid contact address and a working way to opt out;</li>
+                        <li>whether a representative in the market is required, and any registration or notification duty;</li>
+                        <li>the date, the lawyer's name and any conditions or limits.</li>
+                    </ul>
+
+                    <p><b>2. Business Prospecting Privacy Notice</b> (published at the privacy URL of the outreach profile). Because the details come from public sources and not from the person, it should state:</p>
+                    <ul>
+                        <li>who the controller is and how to contact them;</li>
+                        <li>which data is used (business email, name and role where given, company information) and where it comes from (public business websites; the source page is named in every email);</li>
+                        <li>the purpose (introducing the product to businesses) and the lawful basis (legitimate interests);</li>
+                        <li>how long data is kept (uncontacted and contacted periods), and that a suppression record is kept so the person is not contacted again;</li>
+                        <li>who else handles the data (hosting, mail server) and any transfer outside the market;</li>
+                        <li>the person's rights: to object at any time (always honoured for marketing), access, erasure, and to complain to the data protection authority;</li>
+                        <li>how to opt out: the link in the email or a simple reply.</li>
+                    </ul>
+
+                    <p><b>3. Legitimate interests assessment</b> (internal, per market). It should record the three tests and the decision:</p>
+                    <ul>
+                        <li><b>Purpose:</b> why contacting businesses is a legitimate interest;</li>
+                        <li><b>Necessity:</b> why email to a verified business address is a reasonable way to do it;</li>
+                        <li><b>Balance:</b> why recipients would reasonably expect it, and the safeguards that protect them: low daily volume, verified company addresses (role-based preferred), no free webmail, no tracking, opt-out honoured at once, a suppression list, and the retention periods;</li>
+                        <li>the outcome, who signed it off, and a review date.</li>
+                    </ul>
+
+                    <p><b>What to enter as "Document references".</b> For each document: its name, version or date, where it is stored, and who signed it off. For example:</p>
+                    <pre>LIA UK v1, 2027-01-10, Drive /Legal/Outreach, signed J. P.
+Legal opinion O-2027-03, Harper &amp; Co., 2027-01-08
+Business Prospecting Privacy Notice v1, published 2027-01-12</pre>
+
+                    <p><b>What you commit to when you approve.</b> You confirm all three are in place for this market and match how the Portal sends. If any of them changes, create a new policy (the next version) and approve it again. If a lawyer objects, or a document is withdrawn, <b>suspend</b> the policy: real emails to the market stop from the next dispatcher cycle.</p>
+                </div>
+            </details>
+
+            <details id="oxHelpSenders">
+                <summary>Sender accounts and connection problems</summary>
+                <div class="ox-help-content">
+                    <ul>
+                        <li>Platform mailboxes (sales&#64;, invoices&#64;, noreply&#64; and so on) can never be used, so a cold-email complaint cannot hurt invoices and password emails.</li>
+                        <li>The security mode is used exactly as chosen, with no fallback, and the certificate must be valid for the host name.</li>
+                        <li><b>Port and security must match the server.</b> On mail.3inventors.com, port 587 and port 465 both expect <b>SSL on connect</b>. With STARTTLS on such a port the test waits 30 seconds and fails.</li>
+                        <li>Changing host, port, security, username, password or from address sends the account back to Pending approval.</li>
+                        <li>After repeated failures the account pauses itself and its unsent emails are cancelled; resume it with a reason once fixed.</li>
+                    </ul>
+                </div>
+            </details>
+
+            <details id="oxHelpStatuses">
+                <summary>Email statuses</summary>
+                <div class="ox-help-content">
+                    <ul>
+                        <li><b>Draft</b>: imported or edited, waiting for your approval.</li>
+                        <li><b>Approved / Queued</b>: waiting for every sending condition; the reason is shown when something holds it.</li>
+                        <li><b>Accepted</b>: the mail server took it.</li>
+                        <li><b>Failed</b>: refused. Retry, correct the address, or move it back to Draft.</li>
+                        <li><b>Unknown</b>: the connection dropped while sending, so it may have arrived. It is never retried automatically; check the sent folder and record "Confirmed sent" or "Confirmed not sent".</li>
+                        <li><b>Cancelled</b>: stopped for good, for example the address was suppressed, the campaign ended or the assistant was disabled.</li>
+                    </ul>
+                </div>
+            </details>
+
+            <details id="oxHelpNothingSent">
+                <summary>Nothing was sent: what to check</summary>
+                <div class="ox-help-content">
+                    <ol>
+                        <li>Open the prospect: the email's status and "Waiting:" reason name the exact condition.</li>
+                        <li>Campaign status Active, activated, not paused?</li>
+                        <li>Cold Outreach assistant enabled?</li>
+                        <li>Inside the send window, and today's daily limit not reached?</li>
+                        <li>Dispatcher switched on in the application settings?</li>
+                        <li>Sender account Active (not Paused or Failing)?</li>
+                    </ol>
+                </div>
+            </details>
+
+        </div>
+    </div>
+</div>
+
+<script>
+    (function () {
+        var lastFocus = null;
+
+        window.oxOpenHelp = function (sectionId) {
+            var modal = document.getElementById('oxHelpModal');
+            if (!modal) return;
+            lastFocus = document.activeElement;
+            modal.style.display = 'flex';
+            var section = sectionId ? document.getElementById(sectionId) : null;
+            if (section) {
+                section.open = true;
+                section.scrollIntoView({ block: 'start' });
+                var summary = section.querySelector('summary');
+                if (summary) summary.focus();
+            } else {
+                var close = modal.querySelector('button');
+                if (close) close.focus();
+            }
+        };
+
+        window.oxCloseHelp = function () {
+            var modal = document.getElementById('oxHelpModal');
+            if (modal) modal.style.display = 'none';
+            if (lastFocus && lastFocus.focus) lastFocus.focus();
+        };
+
+        document.addEventListener('keydown', function (event) {
+            var modal = document.getElementById('oxHelpModal');
+            if (event.key === 'Escape' && modal && modal.style.display === 'flex') window.oxCloseHelp();
+        });
+
+        document.addEventListener('click', function (event) {
+            var modal = document.getElementById('oxHelpModal');
+            if (event.target === modal) window.oxCloseHelp();
+        });
+    })();
+</script>

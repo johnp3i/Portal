@@ -1,0 +1,329 @@
+@using Portal.Infrastructure.Entities.Outreach
+@using Portal.Web.Models.Outreach
+@model CampaignEmailSettingsViewModel
+@{
+    var campaign = Model.Campaign;
+    ViewData["Title"] = campaign.Name + " · Email settings";
+    var testMailboxSlots = Enumerable.Range(0, Model.MaxTestMailboxes)
+        .Select(index => index < Model.TestMailboxes.Count ? Model.TestMailboxes[index] : string.Empty).ToList();
+
+    // How to complete each open go-live item (fixed text, no user data).
+    string GoLiveHowTo(int number) => number switch
+    {
+        1 => "<b>How:</b> a Super Admin approves the compliance policy for this market, after the legal opinion, the Business Prospecting Privacy Notice and the legitimate interests assessment are in place. It is computed from the policy; nobody ticks it here.",
+        2 => "<b>How:</b> check the sender's domain: SPF includes the mail server, DKIM signs with the from-address domain, DMARC aligns, the server's reverse DNS (PTR) matches, and the server is on no blocklist. A dry-run email's headers in Gmail (Show original) show SPF, DKIM and DMARC results. Recorded once per sender.",
+        3 => "<b>How:</b> open the opt-out link in a dry-run email and confirm the page works, then reply \"unsubscribe\" to a dry-run email and check the reply reaches you. Recorded once per sender. A dry-run link shows the normal page but records nothing.",
+        4 => "<b>How:</b> send dry-run emails to the Gmail and Outlook test mailboxes, then check they arrive in the inbox (not spam), and that the subject, text, signature, footer and opt-out link look right. Recorded for this campaign.",
+        _ => string.Empty
+    };
+
+    // Stop-trigger action: opens the campaign pause dialog with the trigger as the suggested reason.
+    Func<string, object> PauseLink;
+    if (campaign.IsOutreachPaused)
+    {
+        PauseLink = @<b class="ox-muted">Paused</b>;
+    }
+    else
+    {
+        PauseLink = @<a href="#" class="ox-help-link" data-trigger="@item" onclick="pauseCampaignEmail(this.getAttribute('data-trigger')); return false;">Pause now</a>;
+    }
+}
+
+@section Head {
+    <link rel="stylesheet" href="~/css/outreach.css?v=2" />
+}
+
+@Html.AntiForgeryToken()
+<input type="hidden" id="campaignId" value="@campaign.Id" />
+
+<div class="topbar">
+    <div>
+        <div class="eyebrow"><span class="dot"></span> Campaign · Email outreach</div>
+        <h1 class="topbar-heading">@campaign.Name &mdash; Email settings</h1>
+        <p class="topbar-subtitle">Channel, sender, profile, market and launch checks for this campaign. Limits are read-only here.</p>
+    </div>
+    <div style="display:flex;gap:8px;flex-shrink:0;">
+        <button type="button" class="btn btn-secondary" style="white-space:nowrap;" onclick="oxOpenHelp()">? How email outreach works</button>
+        <a class="btn btn-secondary" style="white-space:nowrap;" href="/Prospecting/Campaigns">&larr; Back to Campaigns</a>
+        <a class="btn btn-secondary" style="white-space:nowrap;" href="/Prospecting/Prospects?campaignId=@campaign.Id">Work list</a>
+    </div>
+</div>
+
+@if (Model.IsEmail && campaign.IsDryRun)
+{
+    <div class="ox-note dry" style="margin:0 0 22px;">
+        Dry run is ON. Emails are delivered only to the @Model.TestMailboxes.Count test mailbox(es). No prospect receives anything.
+    </div>
+}
+
+<section class="glass card-pad" style="margin-bottom:22px;">
+    <div class="ox-section-label">Where this campaign stands</div>
+    <div class="ox-grid2">
+        <div>
+            <div class="ox-kv"><span>Campaign status <span class="ox-small ox-muted">(your organising label)</span></span>
+                <b><span class="pill pill-sm @(campaign.Status == 2 ? "pill-green" : campaign.Status == 3 ? "pill-red" : "pill-amber")">@Model.CampaignStatusLabel</span></b></div>
+            <div class="ox-kv"><span>Email activation</span>
+                <b>
+                    @if (Model.IsActivated)
+                    {
+                        <span class="pill pill-sm pill-green">Activated</span> <span class="ox-small ox-muted">@campaign.ActivatedAtUtc!.Value.ToString("dd MMM yyyy")</span>
+                    }
+                    else
+                    {
+                        <span class="pill pill-sm pill-grey">Not activated</span>
+                    }
+                </b></div>
+        </div>
+        <div>
+            <div class="ox-kv"><span>Dry run <span class="ox-small ox-muted">(test mailboxes only)</span></span>
+                <b><span class="pill pill-sm @(campaign.IsDryRun ? "pill-cyan" : "pill-grey")">@(campaign.IsDryRun ? "On" : "Off")</span></b></div>
+            <div class="ox-kv"><span>Campaign pause <span class="ox-small ox-muted">(kill switch)</span></span>
+                <b><span class="pill pill-sm @(campaign.IsOutreachPaused ? "pill-red" : "pill-grey")">@(campaign.IsOutreachPaused ? "Paused" : "Not paused")</span></b></div>
+        </div>
+    </div>
+    <p class="ox-small ox-muted" style="margin-top:10px;">
+        Emails leave only when all of these agree: status Active, activated, not paused, and either dry run (test mailboxes) or an approved
+        compliance policy with a complete go-live checklist (real prospects). A Closed campaign, or one past its end date, cancels its unsent emails.
+    </p>
+</section>
+
+<section class="glass card-pad" style="margin-bottom:22px;">
+    <div class="ox-section-label">Configuration</div>
+    <div class="ox-grid3 ox-form" id="emailConfig">
+        <div class="field">
+            <label for="emailChannel">Channel</label>
+            <select id="emailChannel">
+                <option value="1" selected="@(!Model.IsEmail)">Call</option>
+                <option value="2" selected="@Model.IsEmail">Email</option>
+            </select>
+        </div>
+        <div class="field">
+            <label for="emailMarket">Market</label>
+            <select id="emailMarket">
+                <option value="">— Select —</option>
+                @foreach (var market in OutreachMarkets.All)
+                {
+                    <option value="@market" selected="@(campaign.MarketCode == market)">@market</option>
+                }
+            </select>
+        </div>
+        <div class="field"><label for="emailRegion">Region label (optional)</label><input id="emailRegion" maxlength="100" value="@campaign.RegionLabel" /></div>
+        <div class="field">
+            <label for="emailSender">Sender account</label>
+            <select id="emailSender">
+                <option value="">— Select —</option>
+                @foreach (var sender in Model.Senders)
+                {
+                    var label = sender.Status == SenderAccountStatus.Active ? "" : $" ({sender.Status})";
+                    <option value="@sender.Id" selected="@(campaign.SenderAccountId == sender.Id)">@sender.DisplayName (@sender.FromAddress)@label</option>
+                }
+            </select>
+            <div class="ox-hint"><a href="/Outreach/Senders" style="color:#0D5EA6;">Manage sender accounts</a></div>
+        </div>
+        <div class="field">
+            <label for="emailProfile">Outreach profile</label>
+            <select id="emailProfile">
+                <option value="">— Select —</option>
+                @foreach (var profile in Model.Profiles)
+                {
+                    <option value="@profile.Id" selected="@(campaign.OutreachProfileId == profile.Id)">@profile.ProfileName / @profile.LegalEntityName</option>
+                }
+            </select>
+        </div>
+        <div class="field">
+            <label for="emailWeeklyTarget">Weekly outreach target (planning only)</label>
+            <input id="emailWeeklyTarget" type="number" min="0" max="1000" value="@campaign.WeeklyCallTarget" />
+            <div class="ox-hint">For your planning. It never raises a daily limit.</div>
+        </div>
+    </div>
+    <div class="ox-grid3 ox-summary">
+        <div><div class="ox-small ox-muted">Campaign daily limit</div><b>@Model.Limits.EmailDailyLimit</b></div>
+        <div><div class="ox-small ox-muted">Follow-up delay</div><b>@Model.Limits.FollowUpDelayBusinessDays business days</b> (@campaign.MaxFollowUps follow-up)</div>
+        @if (Model.OptOutStats is { } optOuts)
+        {
+            <div>
+                <div class="ox-small ox-muted">Opt-outs</div>
+                <b>@optOuts.OptOuts</b> of @optOuts.Contacted contacted@(optOuts.Rate.HasValue ? $" ({optOuts.Rate.Value.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)}%)" : "")
+                <a href="/Outreach/Suppressions?source=optouts&amp;campaignId=@campaign.Id" style="color:#0D5EA6;font-weight:800;font-size:12px;">View</a>
+                <div class="ox-small ox-muted">@optOuts.OptOutsPage from the page, @optOuts.OptOutsReply by reply; real emails only</div>
+            </div>
+        }
+        <div>
+            <div class="ox-small ox-muted">Effective daily limit</div><b>@Model.EffectiveDailyLimit</b>
+            @if (Model.SenderDailyCap.HasValue && Model.SenderDailyCap < Model.Limits.EmailDailyLimit)
+            {
+                <span class="pill pill-sm pill-amber">limited by account cap</span>
+            }
+        </div>
+    </div>
+    @if (Model.RegistrationNumber == null)
+    {
+        <div class="ox-note warn">The company registration number is empty in My Business, so it is left out of the footer. <a href="/MyBusiness" style="color:#0D5EA6;font-weight:800;">Open My Business</a></div>
+    }
+    <div class="ox-note">Choosing Email needs a market, a sender account and an outreach profile. Changing the channel, sender, profile or market cancels the approvals of unsent emails, moves the drafts to the new sender and profile, and clears the email activation.</div>
+    <div class="ox-actions"><button class="btn btn-primary" onclick="saveEmailSettings()">Save</button></div>
+</section>
+
+@if (Model.IsEmail)
+{
+    <section class="glass card-pad" style="margin-bottom:22px;">
+        <div class="ox-section-label">Email activation</div>
+        @if (Model.ActivationProblems.Count == 0)
+        {
+            <div class="ox-check"><span class="ox-tick ok">&check;</span><div><b>Every activation check passes</b><div class="ox-small ox-muted">Sender approved and active, profile complete@(campaign.IsDryRun ? "; the market policy is not needed while dry run is on" : ", market policy approved").</div></div></div>
+        }
+        else
+        {
+            @foreach (var problem in Model.ActivationProblems)
+            {
+                <div class="ox-check"><span class="ox-tick"></span><div><b>@problem</b></div></div>
+            }
+        }
+        @if (campaign.IsOutreachPaused)
+        {
+            <div class="ox-note bad" style="margin-bottom:4px;"><b>Campaign email is paused.</b> The dispatcher sends nothing for this campaign until you resume it. Unsent emails were cancelled when it was paused.</div>
+        }
+        <div class="ox-actions">
+            @* Always clickable: when a check fails, the click explains what to do instead of doing nothing. *@
+            <button class="btn btn-primary" onclick="activateCampaign()"
+                    data-problems="@System.Text.Json.JsonSerializer.Serialize(Model.ActivationProblems)">@(Model.IsActivated ? "Activate again" : "Activate for email")</button>
+            @if (campaign.IsOutreachPaused)
+            {
+                <button type="button" class="btn btn-secondary" onclick="resumeCampaignEmail()">Resume campaign email</button>
+            }
+            else
+            {
+                <button type="button" class="btn btn-danger" onclick="pauseCampaignEmail()">Pause this campaign's email</button>
+            }
+        </div>
+        <p class="ox-small ox-muted" style="margin-top:8px;">Activation never sends anything by itself. It lets the dispatcher pick the approved emails of this campaign.
+            <a href="#" class="ox-help-link" onclick="oxOpenHelp('oxHelpActivation'); return false;">What is email activation?</a></p>
+    </section>
+
+    <section class="glass card-pad" style="margin-bottom:22px;">
+        <div class="ox-section-label">Compliance policy for market @(campaign.MarketCode ?? "(none)") <span class="ox-muted" style="text-transform:none;letter-spacing:0;font-weight:600;">(managed by a Super Admin; one policy covers all campaigns of the market)</span></div>
+        <div class="ox-two">
+            <div>
+                <div class="ox-kv"><span>Status</span><b><span class="pill pill-sm @(Model.MarketPolicy?.Status == CompliancePolicyStatus.Approved ? "pill-green" : "pill-amber")">@Model.PolicyStatusLabel</span></b></div>
+                <div class="ox-kv"><span>Version</span><b>@(Model.MarketPolicy?.VersionNumber.ToString() ?? "—")</b></div>
+                <div class="ox-kv"><span>Document references</span><b>@(string.IsNullOrWhiteSpace(Model.MarketPolicy?.DocumentRefs) ? "(none yet)" : Model.MarketPolicy!.DocumentRefs)</b></div>
+            </div>
+            @if (Model.MarketPolicy?.Status != CompliancePolicyStatus.Approved)
+            {
+                <div class="ox-note warn" style="margin-top:0;">Real emails cannot leave until a Super Admin approves the policy for this market. Dry run to your own test mailboxes works now.</div>
+            }
+        </div>
+    </section>
+
+    <section class="glass card-pad" style="margin-bottom:22px;">
+        <div class="ox-section-label">Dry run test mailboxes (1 to @Model.MaxTestMailboxes)</div>
+        <div class="ox-grid3 ox-form" id="testMailboxes">
+            @for (var index = 0; index < testMailboxSlots.Count; index++)
+            {
+                <div class="field"><label for="testMailbox@(index)">Mailbox @(index + 1)</label><input id="testMailbox@(index)" type="email" maxlength="254" value="@testMailboxSlots[index]" /></div>
+            }
+        </div>
+        <p class="ox-small ox-muted" style="margin-top:8px;">Dry-run emails go only here, with the same footer and headers as real ones. They use no daily quota, create no activity and never suppress anyone. A prospect's address cannot be a test mailbox.
+            <a href="#" class="ox-help-link" onclick="oxOpenHelp('oxHelpTestEmail'); return false;">How to send a test email</a></p>
+        <div class="ox-actions">
+            <button class="btn btn-secondary btn-sm" onclick="saveTestMailboxes()">Save test mailboxes</button>
+            @if (campaign.IsDryRun)
+            {
+                <button class="btn btn-secondary btn-sm" onclick="switchDryRunOff()">Switch dry run off</button>
+            }
+            else
+            {
+                <button class="btn btn-secondary btn-sm" onclick="switchDryRunOn()">Switch dry run on</button>
+            }
+        </div>
+    </section>
+
+    @if (Model.Checklist != null)
+    {
+        <section class="glass card-pad">
+            <div class="ox-section-label">Go-live checklist <span class="ox-muted" style="text-transform:none;letter-spacing:0;font-weight:600;">(all four are needed before dry run can be switched off)</span></div>
+            @foreach (var item in Model.Checklist.Items.Append(Model.Checklist.DkimNote))
+            {
+                var isDkim = item.ItemKey == ReadinessItemKey.DkimHeaderVerification;
+                var canAct = Model.CanRecordGoLive && item.IsRecordable && item.ItemKey.HasValue
+                             && (item.Scope != Portal.Infrastructure.Services.Outreach.GoLiveScope.Sender || campaign.SenderAccountId.HasValue);
+                <div class="ox-check" style="@(isDkim ? "margin-top:12px;border-top:1px dashed rgba(13,94,166,.18);" : "")">
+                    <span class="ox-tick @(item.IsComplete ? "ok" : "")">@(item.IsComplete ? "✓" : "")</span>
+                    <div style="flex:1;">
+                        <b>@(isDkim ? "" : item.Number + ". ")@item.Name</b>
+                        <span class="pill pill-sm pill-grey">@(isDkim ? "NOT A GATE" : item.Scope.ToString().ToUpperInvariant() + (item.IsRecordable ? "" : " · COMPUTED"))</span>
+                        <div class="ox-small ox-muted">
+                            @if (item.IsComplete)
+                            {
+                                @((item.CompletedAtUtc.HasValue ? item.CompletedAtUtc.Value.ToString("dd MMM yyyy HH:mm") + " UTC" : "Complete")
+                                  + (item.IsRecordable ? " · " + Model.GoLiveUserName(item.CompletedByUserId) : "")
+                                  + (string.IsNullOrWhiteSpace(item.Note) ? "" : " · " + item.Note))
+                            }
+                            else
+                            {
+                                @(string.IsNullOrWhiteSpace(item.ClearReason) ? "Not completed" : "Cleared: " + item.ClearReason)
+                            }
+                            @if (item.Scope == Portal.Infrastructure.Services.Outreach.GoLiveScope.Sender)
+                            {
+                                <text> · applies to every campaign on this sender</text>
+                            }
+                        </div>
+                        @if (!item.IsComplete && !isDkim)
+                        {
+                            <div class="ox-howto">@Html.Raw(GoLiveHowTo(item.Number))</div>
+                        }
+                        @if (isDkim && !item.IsComplete)
+                        {
+                            <div class="ox-howto">Check the <b>h=</b> list of the DKIM-Signature in a received dry-run email (Gmail: Show original). Until this is recorded, the footer opt-out link is the main opt-out route.</div>
+                        }
+                    </div>
+                    @if (canAct)
+                    {
+                        <div style="flex-shrink:0;">
+                            @if (item.IsComplete)
+                            {
+                                <button type="button" class="btn btn-secondary btn-sm" style="white-space:nowrap;"
+                                        onclick="clearGoLiveItem(@((byte)item.ItemKey!.Value), this)" data-name="@item.Name">Clear</button>
+                            }
+                            else
+                            {
+                                <button type="button" class="btn btn-primary btn-sm" style="white-space:nowrap;"
+                                        onclick="recordGoLiveItem(@((byte)item.ItemKey!.Value), this)" data-name="@item.Name"
+                                        data-scope="@item.Scope">Mark complete</button>
+                            }
+                        </div>
+                    }
+                </div>
+            }
+            <div class="ox-note">Overall: <span class="pill pill-sm @(Model.Checklist.IsComplete ? "pill-green" : "pill-amber")">@(Model.Checklist.IsComplete ? "Complete" : Model.Checklist.Items.Count(i => !i.IsComplete) + " item(s) open")</span>
+                Real sending stays blocked until all four items are complete. Item 1 follows the market's compliance policy and is never ticked here.
+                @(Model.CanRecordGoLive
+                    ? "You can record and clear items 2 to 4; each change is saved with your name and the time."
+                    : "Items 2 to 4 are recorded by a Super Admin or the founder, with their name and the time.")
+                A new campaign on an already verified sender needs only item 4.
+                <a href="#" class="ox-help-link" onclick="oxOpenHelp('oxHelpGoLive'); return false;">About the go-live checklist</a></div>
+        </section>
+
+        <section class="glass card-pad" style="margin-top:24px;">
+            <div class="ox-section-label">Stop triggers <span class="ox-muted" style="text-transform:none;letter-spacing:0;font-weight:600;">(check before every batch)</span></div>
+            <div class="ox-grid2" style="row-gap:0;">
+                <div>
+                    <div class="ox-kv"><span>Any spam complaint</span>@PauseLink("A spam complaint")</div>
+                    <div class="ox-kv"><span>2 hard bounces in the first 20 sends</span><b>Automatic pause</b></div>
+                    <div class="ox-kv"><span>A provider block message</span>@PauseLink("A provider block message")</div>
+                </div>
+                <div>
+                    <div class="ox-kv"><span>A blocklist listing</span>@PauseLink("A blocklist listing")</div>
+                    <div class="ox-kv"><span>A lawyer objection</span>@PauseLink("A lawyer objection")</div>
+                </div>
+            </div>
+            <p class="ox-small ox-muted" style="margin-top:10px;">Mail already submitted to the mail server cannot be recalled.</p>
+        </section>
+    }
+}
+
+@await Html.PartialAsync("_OutreachHelp")
+
+@section Scripts {
+    <script src="~/js/outreach/outreach-campaign.js?v=5"></script>
+}

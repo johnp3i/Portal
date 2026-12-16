@@ -1,0 +1,40 @@
+/* Cold email outreach screens. Helpers from the approved mockup (.kiro/docs/mockups/cold-email-outreach.html),
+   prefixed ox- so they never collide with site.css. */
+.ox-section-label{font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:#73889A;margin-bottom:12px}
+.ox-note{font-size:13px;color:#5E7385;background:rgba(13,94,166,.04);border:1px solid rgba(13,94,166,.08);border-radius:12px;padding:12px 14px;margin-top:14px;line-height:1.5}
+.ox-note.warn{background:rgba(200,145,46,.08);border-color:rgba(200,145,46,.25);color:#7a5410}
+.ox-note.dry{background:rgba(87,184,232,.1);border-color:rgba(87,184,232,.4);color:#0B4E89;font-weight:700}
+.ox-note.bad{background:rgba(194,74,74,.06);border-color:rgba(194,74,74,.2);color:#8E3434}
+.ox-grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.ox-grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+/* Form grids: clear space between rows, and between each label and its input. */
+.ox-form{row-gap:22px;column-gap:20px}
+.ox-form .field label{margin-bottom:8px}
+.ox-form .ox-hint{margin-top:6px}
+.ox-summary{margin-top:22px;padding-top:16px;border-top:1px solid rgba(13,94,166,.08);row-gap:6px}
+.ox-summary .ox-small{margin-bottom:2px}
+.ox-howto{font-size:12px;color:#5E7385;margin-top:6px;line-height:1.5}
+.ox-howto b{color:#0B1B28}
+.ox-two{display:grid;grid-template-columns:1.4fr 1fr;gap:22px}
+.ox-kv{display:flex;justify-content:space-between;gap:12px;padding:7px 0;font-size:13px;border-bottom:1px solid rgba(13,94,166,.05)}
+.ox-kv:last-child{border-bottom:0}
+.ox-kv b{font-weight:800;text-align:right}
+.ox-check{display:flex;gap:12px;align-items:flex-start;padding:11px 0;border-bottom:1px solid rgba(13,94,166,.06)}
+.ox-check:last-child{border-bottom:0}
+.ox-tick{width:22px;height:22px;border-radius:7px;border:2px solid rgba(13,94,166,.25);flex:none;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;color:#fff}
+.ox-tick.ok{background:#129867;border-color:#129867}
+.ox-small{font-size:12px}
+.ox-muted{color:#5E7385}
+.ox-hint{font-size:11px;color:#73889A;margin-top:4px}
+.ox-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+.ox-days{display:flex;gap:10px;flex-wrap:wrap;padding-top:4px}
+.ox-days label{display:inline-flex;gap:6px;align-items:center;font-size:13px;font-weight:600;color:#0B1B28;text-transform:none;letter-spacing:0;margin:0}
+.ox-mail{border:1px solid rgba(13,94,166,.11);border-radius:16px;overflow:hidden;background:#fff}
+.ox-mail .hd{background:#F7FAFC;padding:12px 16px;font-size:12px;color:#5E7385;border-bottom:1px solid rgba(13,94,166,.11);line-height:1.6}
+.ox-mail .hd b{color:#0B1B28}
+.ox-mail .bd{padding:18px 20px;font-size:14px;line-height:1.6;color:#0B1B28}
+.ox-mail .bd p{margin:0 0 12px}
+.ox-mail .bd a{color:#0D5EA6}
+.ox-table-wrap{overflow-x:auto}
+.btn-sm{padding:7px 12px;font-size:12px;border-radius:10px}
+@media(max-width:900px){.ox-grid2,.ox-grid3,.ox-two{grid-template-columns:1fr}}

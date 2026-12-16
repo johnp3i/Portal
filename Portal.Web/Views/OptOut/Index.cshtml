@@ -1,0 +1,130 @@
+@using Portal.Web.Models.Outreach
+@model OptOutViewModel
+@{
+    // Standalone page (R20.1): no site layout, no scripts, no analytics, no external fonts, no cookies.
+    Layout = null;
+    var info = Model.Info;
+    var platform = string.IsNullOrWhiteSpace(info.PlatformName) ? "us" : info.PlatformName;
+    var title = Model.State switch
+    {
+        OptOutPageState.Done => "You will not be contacted again",
+        OptOutPageState.Invalid => "This link is not valid",
+        OptOutPageState.Error => "Your request could not be saved",
+        _ => "Stop emails from us?"
+    };
+    var identity = string.Join(", ", new[] { info.LegalEntityName, info.RegisteredOfficeAddress }
+        .Where(part => !string.IsNullOrWhiteSpace(part)));
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="referrer" content="no-referrer" />
+    <title>@title</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { margin: 0; min-height: 100vh; background: #F7FAFC; color: #0B1B28; font-family: Inter, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; font-size: 15px; line-height: 1.6; display: flex; align-items: flex-start; justify-content: center; padding: 48px 16px; }
+        main { width: 100%; max-width: 560px; background: #fff; border: 1px solid rgba(13,94,166,.10); border-radius: 24px; box-shadow: 0 14px 30px rgba(13,94,166,.06); padding: 32px; }
+        .eyebrow { display: inline-flex; align-items: center; gap: 8px; font-size: 11px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: #0B4E89; background: rgba(13,94,166,.06); border-radius: 999px; padding: 6px 12px; }
+        .dot { width: 7px; height: 7px; border-radius: 50%; background: #57B8E8; }
+        h1 { font-family: Manrope, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; font-size: 26px; line-height: 1.25; margin: 16px 0 10px; letter-spacing: -.01em; }
+        p { margin: 0 0 14px; color: #334155; }
+        .check { display: flex; gap: 10px; align-items: flex-start; margin: 18px 0 14px; font-weight: 600; cursor: pointer; }
+        .check input { width: 18px; height: 18px; margin-top: 3px; accent-color: #0D5EA6; }
+        label.field { display: block; font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: #5E7385; margin-bottom: 6px; }
+        textarea { width: 100%; min-height: 80px; padding: 12px 14px; border: 1px solid rgba(13,94,166,.18); border-radius: 14px; font: inherit; color: inherit; resize: vertical; }
+        textarea:focus, input:focus-visible, button:focus-visible, a:focus-visible { outline: 3px solid rgba(13,94,166,.35); outline-offset: 2px; }
+        .hint { font-size: 12px; color: #5E7385; margin-top: 4px; }
+        button { margin-top: 20px; width: 100%; border: 0; border-radius: 14px; padding: 14px 18px; font: inherit; font-weight: 800; color: #fff; background: #0D5EA6; cursor: pointer; }
+        button:hover { background: #0B4E89; }
+        .notice { background: rgba(200,145,46,.08); border: 1px solid rgba(200,145,46,.25); color: #7a5410; border-radius: 12px; padding: 10px 14px; margin-bottom: 14px; font-size: 14px; }
+        .test { background: rgba(87,184,232,.1); border: 1px solid rgba(87,184,232,.4); color: #0B4E89; border-radius: 12px; padding: 10px 14px; margin-bottom: 14px; font-size: 13px; font-weight: 700; }
+        .ft { margin-top: 24px; padding-top: 16px; border-top: 1px solid rgba(13,94,166,.08); font-size: 12px; color: #5E7385; }
+        a { color: #0D5EA6; font-weight: 700; }
+    </style>
+</head>
+<body>
+<main>
+    @if (Model.State == OptOutPageState.Confirm)
+    {
+        @if (!string.IsNullOrWhiteSpace(info.PlatformName))
+        {
+            <div class="eyebrow"><span class="dot" aria-hidden="true"></span> @info.PlatformName</div>
+        }
+        <h1>@title</h1>
+        @if (Model.Notice != null)
+        {
+            <div class="notice" role="status">@Model.Notice</div>
+        }
+        @if (info.IsDryRun)
+        {
+            <div class="test">This link comes from a test email. The page works as usual, but nothing is recorded.</div>
+        }
+        <p>We sent you a short message about @platform. If you would rather not hear from us, confirm below and we will not contact you again.</p>
+
+        <form method="post" action="/o/@Model.Token" asp-antiforgery="false">
+            <input type="hidden" name="nonce" value="@Model.Nonce" />
+            <label class="check">
+                <input type="checkbox" name="includeDomain" value="true" />
+                <span>Please do not contact anyone else at my company either</span>
+            </label>
+            <label class="field" for="reason">Reason (optional)</label>
+            <textarea id="reason" name="reason" maxlength="500" placeholder="Tell us why, if you like" aria-describedby="reasonHint"></textarea>
+            <div class="hint" id="reasonHint">Up to 500 characters.</div>
+            <button type="submit">Confirm: do not contact me again</button>
+        </form>
+    }
+    else if (Model.State == OptOutPageState.Done)
+    {
+        <h1>@title</h1>
+        <p>We have recorded your request. Thank you, and sorry to have disturbed you.</p>
+    }
+    else if (Model.State == OptOutPageState.Error)
+    {
+        <h1>@title</h1>
+        <p>Nothing was recorded. Please try the link again in a few minutes.</p>
+        @if (Model.FallbackContactEmail != null)
+        {
+            <p>If it still does not work, write to <a href="mailto:@Model.FallbackContactEmail">@Model.FallbackContactEmail</a> or simply reply to the email you received, and we will handle it.</p>
+        }
+        else
+        {
+            <p>If it still does not work, simply reply to the email you received, and we will handle it.</p>
+        }
+    }
+    else
+    {
+        <h1>@title</h1>
+        <p>The link may be incomplete.</p>
+        @if (Model.FallbackContactEmail != null)
+        {
+            <p>To stop emails, write to <a href="mailto:@Model.FallbackContactEmail">@Model.FallbackContactEmail</a> or simply reply to the email you received, and we will handle it.</p>
+        }
+        else
+        {
+            <p>To stop emails, simply reply to the email you received, and we will handle it.</p>
+        }
+    }
+
+    @if (Model.State is OptOutPageState.Confirm or OptOutPageState.Done && (identity.Length > 0 || info.PrivacyNoticeUrl != null))
+    {
+        <div class="ft">
+            @if (identity.Length > 0)
+            {
+                <span>@identity@(string.IsNullOrWhiteSpace(info.RegistrationJurisdiction) ? "" : ", registered in " + info.RegistrationJurisdiction).</span>
+            }
+            @if (info.PrivacyNoticeUrl != null)
+            {
+                <span>How we handle your data: <a href="@info.PrivacyNoticeUrl" rel="noopener noreferrer">Privacy notice</a>.</span>
+            }
+            @if (info.ContactEmail != null)
+            {
+                <span>Contact: <a href="mailto:@info.ContactEmail">@info.ContactEmail</a>.</span>
+            }
+        </div>
+    }
+</main>
+</body>
+</html>

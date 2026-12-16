@@ -52,6 +52,13 @@ public class OutreachOptions
 
     public int OptOutRateLimitPerMinute { get; set; } = 20;
 
+    /// <summary>
+    /// Contact address shown on the neutral page of an invalid opt-out link (R20.11). An invalid link
+    /// names no business, so it cannot show a profile's address; every invalid link shows this one.
+    /// Empty shows only the "reply to the email" instruction.
+    /// </summary>
+    public string OptOutContactEmail { get; set; } = string.Empty;
+
     /// <summary>User id allowed, besides a Super_Admin, to record go-live items. Empty means Super_Admin only.</summary>
     public string FounderUserId { get; set; } = string.Empty;
 
@@ -69,6 +76,22 @@ public class OutreachOptions
     public int OutcomeEscalationHours { get; set; } = 24;
 
     public int OutcomeDigestMinutes { get; set; } = 60;
+
+    /// <summary>
+    /// The Platform_Pause (R36.7). Set by the live settings provider from [dbo].[PlatformConfig];
+    /// the provider always overwrites it, so a value in the configuration file has no effect.
+    /// </summary>
+    public bool IsSendingPaused { get; set; }
+
+    /// <summary>A copy whose list settings can be replaced without touching the original.</summary>
+    public OutreachOptions Clone()
+    {
+        var copy = (OutreachOptions)MemberwiseClone();
+        copy.FreeMailDomains = (string[])FreeMailDomains.Clone();
+        copy.RoleBasedLocalParts = (string[])RoleBasedLocalParts.Clone();
+        copy.EligibleLegalStatuses = (string[])EligibleLegalStatuses.Clone();
+        return copy;
+    }
 
     public static readonly string[] DefaultFreeMailDomains =
     {
@@ -127,6 +150,8 @@ public class OutreachOptions
 
         if (!Uri.TryCreate(OptOutBaseUrl, UriKind.Absolute, out var optOutUri) || optOutUri.Scheme != Uri.UriSchemeHttps)
             problems.Add($"{nameof(OptOutBaseUrl)} must be an absolute https URL.");
+        if (!string.IsNullOrWhiteSpace(OptOutContactEmail) && !EmailAddressHelper.IsValidFormat(OptOutContactEmail))
+            problems.Add($"{nameof(OptOutContactEmail)} must be a valid email address or empty.");
 
         return problems;
     }

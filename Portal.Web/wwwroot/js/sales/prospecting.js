@@ -266,6 +266,13 @@
                 var action = (p.status === 4)
                     ? '<button class="tbl-action tbl-action--primary" onclick="location.href=\'/Prospecting/ProspectDetail/' + p.id + '\'">Convert</button>'
                     : '';
+                // Exclude = Disqualified (6): never contacted again, unsent emails cancelled. Restore puts it back in Research.
+                prospectNames[p.id] = p.name;
+                if (p.status >= 1 && p.status <= 4) {
+                    action += '<button class="tbl-action tbl-action--secondary" title="Exclude this prospect from the campaign" onclick="excludeProspect(' + p.id + ')">Exclude</button>';
+                } else if (p.status === 6) {
+                    action += '<button class="tbl-action tbl-action--secondary" title="Put this prospect back in Research" onclick="restoreProspect(' + p.id + ')">Restore</button>';
+                }
                 // Stop point: the most recent activity had a negative interaction signal (sentiment 3).
                 // Surfaced so the operator can see at a glance which prospects hit a dead end
                 // (e.g. "not a fit", "do not contact", closed business) without opening each one.
@@ -283,7 +290,9 @@
                     '<td>' + lastCell + '</td>' +
                     '<td>' + next + '</td>' +
                     '<td style="white-space:nowrap;text-align:right;">' +
-                    '<a href="/Prospecting/ProspectDetail/' + p.id + '" target="_blank" rel="noopener" class="tbl-action tbl-action--secondary">Open</a>' + action + '</td>' +
+                    // The buttons sit in a flex row so they keep an even gap between them.
+                    '<div style="display:inline-flex;gap:8px;align-items:center;">' +
+                    '<a href="/Prospecting/ProspectDetail/' + p.id + '" target="_blank" rel="noopener" class="tbl-action tbl-action--secondary">Open</a>' + action + '</div></td>' +
                     '</tr>';
             });
             body.innerHTML = html;
@@ -304,6 +313,58 @@
         controls.innerHTML = html;
     }
     window.gotoProspectPage = function (page) { loadProspects(page); };
+
+    // ── Exclude / restore from the worklist ──
+    var prospectNames = {};
+
+    async function setWorklistStatus(prospectId, status) {
+        BlockUI.show('Updating...');
+        try {
+            var response = await fetch('/Prospecting/AxPostUpdateProspectStatus?prospectId=' + prospectId + '&status=' + status, {
+                method: 'POST', headers: { 'RequestVerificationToken': token() }
+            });
+            var data = await response.json();
+            BlockUI.hide();
+            if (data.success) {
+                ok('Done', data.message || 'Status updated.').then(function () { loadProspects(currentPage); });
+            } else {
+                err(data.message);
+            }
+        } catch (e) {
+            BlockUI.hide();
+            err('An unexpected error occurred.');
+        }
+    }
+
+    window.excludeProspect = function (prospectId) {
+        var name = prospectNames[prospectId] || 'this prospect';
+        Swal.fire({
+            title: 'Exclude prospect?',
+            html: 'Exclude <b>' + esc(name) + '</b> from this campaign?<br>It is marked Disqualified and is never contacted again.<br>Any email not yet sent is cancelled; you can restore the prospect, but cancelled emails stay cancelled.',
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonText: 'Exclude',
+            cancelButtonText: 'Cancel',
+            confirmButtonColor: '#C24A4A'
+        }).then(function (answer) {
+            if (answer.isConfirmed) setWorklistStatus(prospectId, 6);
+        });
+    };
+
+    window.restoreProspect = function (prospectId) {
+        var name = prospectNames[prospectId] || 'this prospect';
+        Swal.fire({
+            title: 'Restore prospect?',
+            html: 'Put <b>' + esc(name) + '</b> back in Research?',
+            icon: 'question',
+            showCancelButton: true,
+            confirmButtonText: 'Restore',
+            cancelButtonText: 'Cancel',
+            confirmButtonColor: '#0D5EA6'
+        }).then(function (answer) {
+            if (answer.isConfirmed) setWorklistStatus(prospectId, 1);
+        });
+    };
 
     // ── Add / Edit prospect ──
     window.openCreateProspectModal = function () {
@@ -375,7 +436,7 @@
             method: 'POST', headers: { 'RequestVerificationToken': token() }
         }).then(function (r) { return r.json(); }).then(function (data) {
             BlockUI.hide();
-            if (data.success) { ok('Done', 'Status updated.').then(function () { window.location.reload(); }); }
+            if (data.success) { ok('Done', data.message || 'Status updated.').then(function () { window.location.reload(); }); }
             else { err(data.message); window.location.reload(); }
         }).catch(function () { BlockUI.hide(); err('An unexpected error occurred.'); });
     };
@@ -963,7 +1024,8 @@
                     icon: 'success', title: 'Import complete',
                     text: (d.createdCount || 0) + ' created, ' + (d.updatedCount || 0) + ' updated, ' + (d.skippedInvalidCount || 0) + ' skipped' +
                         (d.skippedRecipientDuplicateCount ? ', ' + d.skippedRecipientDuplicateCount + ' already existing recipient(s) left out' : '') +
-                        ((d.draftsCreated || d.draftsUpdated) ? '. Email drafts: ' + (d.draftsCreated || 0) + ' created, ' + (d.draftsUpdated || 0) + ' updated' : '') + '.',
+                        ((d.draftsCreated || d.draftsUpdated) ? '. Email drafts: ' + (d.draftsCreated || 0) + ' created, ' + (d.draftsUpdated || 0) + ' updated' : '') +
+                        (d.contentConflicts ? '. ' + d.contentConflicts + ' message(s) already past Draft kept their text' : '') + '.',
                     confirmButtonColor: '#0D5EA6'
                 }).then(function () { window.location.href = '/Prospecting/Prospects?campaignId=' + campaignId; });
             } else { err(result.message); }

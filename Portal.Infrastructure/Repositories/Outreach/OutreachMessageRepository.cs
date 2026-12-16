@@ -22,11 +22,11 @@ public class OutreachMessageRepository : OutreachRepositoryBase<OutreachMessage>
     public const string SelectColumns = @"
         [Id], [BusinessId], [ProspectCampaignId], [ProspectId], [MessageSequence], [SenderAccountId], [OutreachProfileId],
         [IsDryRun], [RecipientAddress], [Subject], [Body], [IsManuallyEdited], [ApprovedContentHash], [ApprovedByUserId],
-        [ApprovedAtUtc], [ApprovalKind], [ApprovedPolicyVersion], [FailedConditions], [Status], [StatusReason],
+        [ApprovedAtUtc], [ApprovalKindTypeId], [ApprovedPolicyVersion], [FailedConditions], [OutreachMessageStatusTypeId], [StatusReason],
         [QueuedAtUtc], [NextAttemptAtUtc], [AttemptCount], [SendingStartedAtUtc], [AcceptedAtUtc], [MessageIdHeader],
         [SmtpResponseText], [LastDeliveryFailureRuleId], [LocalSendDate], [HasQuotaReserved], [OptOutToken],
-        [ProspectActivityId], [FollowUpReviewState], [FollowUpDueDate], [FollowUpReviewedByUserId],
-        [FollowUpReviewedAtUtc], [FollowUpApprovalExpiresAtUtc], [UnknownResolution], [ResolvedByUserId],
+        [ProspectActivityId], [FollowUpReviewStateTypeId], [FollowUpDueDate], [FollowUpReviewedByUserId],
+        [FollowUpReviewedAtUtc], [FollowUpApprovalExpiresAtUtc], [UnknownResolutionTypeId], [ResolvedByUserId],
         [ResolvedAtUtc], [UpdatedAtUtc], [CreatedAtUtc], [RowVersion]";
 
     private const string DispatchKeyIndexName = "UX_OutreachMessage_DispatchKey";
@@ -34,7 +34,7 @@ public class OutreachMessageRepository : OutreachRepositoryBase<OutreachMessage>
     /// <summary>Clears every approval field; used whenever a message returns to Draft.</summary>
     private const string ClearApprovalSet = @"
         [ApprovedContentHash] = NULL, [ApprovedByUserId] = NULL, [ApprovedAtUtc] = NULL,
-        [ApprovalKind] = NULL, [ApprovedPolicyVersion] = NULL, [QueuedAtUtc] = NULL, [NextAttemptAtUtc] = NULL";
+        [ApprovalKindTypeId] = NULL, [ApprovedPolicyVersion] = NULL, [QueuedAtUtc] = NULL, [NextAttemptAtUtc] = NULL";
 
     private static readonly OutreachMessageStatus[] Unsent = MessageStateGuard.UnsentStatuses;
 
@@ -123,7 +123,7 @@ public class OutreachMessageRepository : OutreachRepositoryBase<OutreachMessage>
                 FROM [outreach].[OutreachMessage]
                 WHERE [outreach].[OutreachMessage].[BusinessId] = @BusinessId
                   AND [outreach].[OutreachMessage].[ProspectCampaignId] = @CampaignId
-                  AND [outreach].[OutreachMessage].[Status] IN ({StatusList(statuses)})
+                  AND [outreach].[OutreachMessage].[OutreachMessageStatusTypeId] IN ({StatusList(statuses)})
                   AND (@Sequence IS NULL OR [outreach].[OutreachMessage].[MessageSequence] = @Sequence)
                   AND (@IsDryRun IS NULL OR [outreach].[OutreachMessage].[IsDryRun] = @IsDryRun)
                 ORDER BY [outreach].[OutreachMessage].[Id]";
@@ -150,7 +150,7 @@ public class OutreachMessageRepository : OutreachRepositoryBase<OutreachMessage>
                 FROM [outreach].[OutreachMessage]
                 WHERE [outreach].[OutreachMessage].[BusinessId] = @BusinessId
                   AND [outreach].[OutreachMessage].[SenderAccountId] = @SenderAccountId
-                  AND [outreach].[OutreachMessage].[Status] = @Approved
+                  AND [outreach].[OutreachMessage].[OutreachMessageStatusTypeId] = @Approved
                 ORDER BY [outreach].[OutreachMessage].[Id]";
 
             return await QueryListAsync(query,
@@ -177,7 +177,7 @@ public class OutreachMessageRepository : OutreachRepositoryBase<OutreachMessage>
                 FROM [outreach].[OutreachMessage] WITH (UPDLOCK, READPAST, ROWLOCK)
                 WHERE [outreach].[OutreachMessage].[BusinessId] = @BusinessId
                   AND [outreach].[OutreachMessage].[SenderAccountId] = @SenderAccountId
-                  AND [outreach].[OutreachMessage].[Status] = @Queued
+                  AND [outreach].[OutreachMessage].[OutreachMessageStatusTypeId] = @Queued
                   AND ([outreach].[OutreachMessage].[NextAttemptAtUtc] IS NULL
                        OR [outreach].[OutreachMessage].[NextAttemptAtUtc] <= @Now)
                 ORDER BY [outreach].[OutreachMessage].[NextAttemptAtUtc], [outreach].[OutreachMessage].[Id]";
@@ -204,7 +204,7 @@ public class OutreachMessageRepository : OutreachRepositoryBase<OutreachMessage>
                     SELECT 1 FROM [outreach].[OutreachMessage]
                     WHERE [outreach].[OutreachMessage].[BusinessId] = @BusinessId
                       AND [outreach].[OutreachMessage].[ProspectId] = @ProspectId
-                      AND [outreach].[OutreachMessage].[Status] = @Unknown) THEN CAST(1 AS BIT) ELSE CAST(0 AS BIT) END";
+                      AND [outreach].[OutreachMessage].[OutreachMessageStatusTypeId] = @Unknown) THEN CAST(1 AS BIT) ELSE CAST(0 AS BIT) END";
 
             return await ScalarAsync<bool>(query,
                 new SqlParameter("@BusinessId", businessId),
@@ -226,7 +226,7 @@ public class OutreachMessageRepository : OutreachRepositoryBase<OutreachMessage>
                 SELECT {SelectColumns}
                 FROM [outreach].[OutreachMessage]
                 WHERE [outreach].[OutreachMessage].[BusinessId] = @BusinessId
-                  AND [outreach].[OutreachMessage].[Status] = @Accepted
+                  AND [outreach].[OutreachMessage].[OutreachMessageStatusTypeId] = @Accepted
                   AND [outreach].[OutreachMessage].[IsDryRun] = 0
                   AND [outreach].[OutreachMessage].[ProspectActivityId] IS NULL
                 ORDER BY [outreach].[OutreachMessage].[Id]";
@@ -254,8 +254,8 @@ public class OutreachMessageRepository : OutreachRepositoryBase<OutreachMessage>
             const string query = @"
                 INSERT INTO [outreach].[OutreachMessage]
                     ([BusinessId], [ProspectCampaignId], [ProspectId], [MessageSequence], [SenderAccountId], [OutreachProfileId],
-                     [IsDryRun], [RecipientAddress], [Subject], [Body], [IsManuallyEdited], [Status], [OptOutToken],
-                     [FollowUpReviewState], [FollowUpDueDate])
+                     [IsDryRun], [RecipientAddress], [Subject], [Body], [IsManuallyEdited], [OutreachMessageStatusTypeId], [OptOutToken],
+                     [FollowUpReviewStateTypeId], [FollowUpDueDate])
                 VALUES
                     (@BusinessId, @CampaignId, @ProspectId, @Sequence, @SenderAccountId, @OutreachProfileId,
                      @IsDryRun, @RecipientAddress, @Subject, @Body, @IsManuallyEdited, @Draft, @OptOutToken,
@@ -349,7 +349,7 @@ public class OutreachMessageRepository : OutreachRepositoryBase<OutreachMessage>
             var rows = await TransitionAsync(where, parameters.ToArray(), businessId,
                 new[] { OutreachMessageStatus.Draft }, OutreachMessageStatus.Approved, MessageTransitionKind.Normal,
                 @"[ApprovedContentHash] = @Hash, [ApprovedByUserId] = @UserId, [ApprovedAtUtc] = GETUTCDATE(),
-                  [ApprovalKind] = @Kind, [ApprovedPolicyVersion] = @PolicyVersion, [FailedConditions] = NULL, [StatusReason] = NULL");
+                  [ApprovalKindTypeId] = @Kind, [ApprovedPolicyVersion] = @PolicyVersion, [FailedConditions] = NULL, [StatusReason] = NULL");
             return rows == 1;
         }
         catch (Exception ex)
@@ -366,7 +366,7 @@ public class OutreachMessageRepository : OutreachRepositoryBase<OutreachMessage>
             const string query = @"
                 UPDATE [outreach].[OutreachMessage]
                 SET [FailedConditions] = @FailedConditions, [UpdatedAtUtc] = GETUTCDATE()
-                WHERE [Id] = @Id AND [BusinessId] = @BusinessId AND [Status] = @Draft";
+                WHERE [Id] = @Id AND [BusinessId] = @BusinessId AND [OutreachMessageStatusTypeId] = @Draft";
 
             await ExecuteAsync(query,
                 new SqlParameter("@Id", id),
@@ -435,7 +435,7 @@ public class OutreachMessageRepository : OutreachRepositoryBase<OutreachMessage>
             const string query = @"
                 UPDATE [outreach].[OutreachMessage]
                 SET [SenderAccountId] = @SenderAccountId, [OutreachProfileId] = @OutreachProfileId, [UpdatedAtUtc] = GETUTCDATE()
-                WHERE [BusinessId] = @BusinessId AND [ProspectCampaignId] = @CampaignId AND [Status] = @Draft
+                WHERE [BusinessId] = @BusinessId AND [ProspectCampaignId] = @CampaignId AND [OutreachMessageStatusTypeId] = @Draft
                   AND (ISNULL([SenderAccountId], 0) <> ISNULL(@SenderAccountId, 0)
                        OR ISNULL([OutreachProfileId], 0) <> ISNULL(@OutreachProfileId, 0))";
 
@@ -460,7 +460,7 @@ public class OutreachMessageRepository : OutreachRepositoryBase<OutreachMessage>
             const string query = @"
                 UPDATE [outreach].[OutreachMessage]
                 SET [RecipientAddress] = @Address, [UpdatedAtUtc] = GETUTCDATE()
-                WHERE [BusinessId] = @BusinessId AND [ProspectId] = @ProspectId AND [Status] = @Draft
+                WHERE [BusinessId] = @BusinessId AND [ProspectId] = @ProspectId AND [OutreachMessageStatusTypeId] = @Draft
                   AND [RecipientAddress] <> @Address";
 
             return await ExecuteAsync(query,
@@ -486,7 +486,7 @@ public class OutreachMessageRepository : OutreachRepositoryBase<OutreachMessage>
                 WHERE [outreach].[OutreachMessage].[BusinessId] = @BusinessId
                   AND [outreach].[OutreachMessage].[MessageSequence] = 1
                   AND [outreach].[OutreachMessage].[IsDryRun] = 0
-                  AND [outreach].[OutreachMessage].[ApprovalKind] = @Manual
+                  AND [outreach].[OutreachMessage].[ApprovalKindTypeId] = @Manual
                   AND [outreach].[OutreachMessage].[ApprovedAtUtc] IS NOT NULL";
 
             return await ScalarAsync<int>(query,
@@ -511,13 +511,13 @@ public class OutreachMessageRepository : OutreachRepositoryBase<OutreachMessage>
         {
             const string query = @"
                 WITH FirstSends AS (
-                    SELECT TOP (@FirstSends) [outreach].[OutreachMessage].[Id], [outreach].[OutreachMessage].[Status],
+                    SELECT TOP (@FirstSends) [outreach].[OutreachMessage].[Id], [outreach].[OutreachMessage].[OutreachMessageStatusTypeId],
                            [outreach].[OutreachMessage].[LastDeliveryFailureRuleId]
                     FROM [outreach].[OutreachMessage]
                     WHERE [outreach].[OutreachMessage].[BusinessId] = @BusinessId
                       AND [outreach].[OutreachMessage].[ProspectCampaignId] = @CampaignId
                       AND [outreach].[OutreachMessage].[IsDryRun] = 0
-                      AND [outreach].[OutreachMessage].[Status] IN (@Accepted, @Failed)
+                      AND [outreach].[OutreachMessage].[OutreachMessageStatusTypeId] IN (@Accepted, @Failed)
                       AND [outreach].[OutreachMessage].[SendingStartedAtUtc] IS NOT NULL
                     ORDER BY [outreach].[OutreachMessage].[SendingStartedAtUtc], [outreach].[OutreachMessage].[Id]
                 )
@@ -525,13 +525,13 @@ public class OutreachMessageRepository : OutreachRepositoryBase<OutreachMessage>
                 FROM FirstSends
                 LEFT JOIN [outreach].[DeliveryFailureRule]
                     ON [outreach].[DeliveryFailureRule].[Id] = FirstSends.[LastDeliveryFailureRuleId]
-                WHERE (FirstSends.[Status] = @Failed AND [outreach].[DeliveryFailureRule].[IsHardBounce] = 1)
+                WHERE (FirstSends.[OutreachMessageStatusTypeId] = @Failed AND [outreach].[DeliveryFailureRule].[IsHardBounce] = 1)
                    OR EXISTS (
                         SELECT 1 FROM [outreach].[OutcomeRecord]
                         WHERE [outreach].[OutcomeRecord].[OutreachMessageId] = FirstSends.[Id]
                           AND [outreach].[OutcomeRecord].[BusinessId] = @BusinessId
-                          AND [outreach].[OutcomeRecord].[OutcomeType] = @HardBounce
-                          AND [outreach].[OutcomeRecord].[ReviewStatus] <> @Rejected)";
+                          AND [outreach].[OutcomeRecord].[OutcomeTypeId] = @HardBounce
+                          AND [outreach].[OutcomeRecord].[OutcomeReviewStatusTypeId] <> @Rejected)";
 
             return await ScalarAsync<int>(query,
                 new SqlParameter("@BusinessId", businessId),
@@ -645,20 +645,29 @@ public class OutreachMessageRepository : OutreachRepositoryBase<OutreachMessage>
         }
     }
 
-    /// <summary>Records the failed check names of a temporary hold; the message stays Queued (R15.3).</summary>
-    public async Task RecordHoldReasonAsync(int id, int businessId, string reason)
+    /// <summary>
+    /// Records the failed check names of a temporary hold on an Approved or Queued message, whose
+    /// status does not change (R6.6, R15.3).
+    /// <paramref name="notBeforeUtc"/>, when set, also delays the next pick (for example the next
+    /// local day after the daily limit was reached, R14.5).
+    /// </summary>
+    public async Task RecordHoldReasonAsync(int id, int businessId, string reason, DateTime? notBeforeUtc = null)
     {
         try
         {
             const string query = @"
                 UPDATE [outreach].[OutreachMessage]
-                SET [StatusReason] = @Reason, [UpdatedAtUtc] = GETUTCDATE()
-                WHERE [Id] = @Id AND [BusinessId] = @BusinessId AND [Status] = @Queued";
+                SET [StatusReason] = @Reason,
+                    [NextAttemptAtUtc] = COALESCE(@NotBefore, [NextAttemptAtUtc]),
+                    [UpdatedAtUtc] = GETUTCDATE()
+                WHERE [Id] = @Id AND [BusinessId] = @BusinessId AND [OutreachMessageStatusTypeId] IN (@Approved, @Queued)";
 
             await ExecuteAsync(query,
                 new SqlParameter("@Id", id),
                 new SqlParameter("@BusinessId", businessId),
                 new SqlParameter("@Reason", Truncate(reason, 1000)),
+                DateTimeParam("@NotBefore", notBeforeUtc),
+                new SqlParameter("@Approved", (byte)OutreachMessageStatus.Approved),
                 new SqlParameter("@Queued", (byte)OutreachMessageStatus.Queued));
         }
         catch (Exception ex)
@@ -792,9 +801,9 @@ public class OutreachMessageRepository : OutreachRepositoryBase<OutreachMessage>
 
             const string query = @"
                 UPDATE [outreach].[OutreachMessage]
-                SET [Status] = @Unknown, [StatusReason] = N'restart', [NextAttemptAtUtc] = NULL, [UpdatedAtUtc] = GETUTCDATE()
+                SET [OutreachMessageStatusTypeId] = @Unknown, [StatusReason] = N'restart', [NextAttemptAtUtc] = NULL, [UpdatedAtUtc] = GETUTCDATE()
                 OUTPUT inserted.[Id], inserted.[BusinessId], inserted.[ProspectCampaignId], inserted.[ProspectId]
-                WHERE [Status] = @Sending AND [SendingStartedAtUtc] < @ProcessStarted";
+                WHERE [OutreachMessageStatusTypeId] = @Sending AND [SendingStartedAtUtc] < @ProcessStarted";
 
             return await ReadAsync(query,
                 reader => new InterruptedOutreachMessage(reader.GetInt32(0), reader.GetInt32(1), reader.GetInt32(2), reader.GetInt32(3)),
@@ -866,6 +875,91 @@ public class OutreachMessageRepository : OutreachRepositoryBase<OutreachMessage>
         => CancelUnsentByScopeAsync(businessId, "[ProspectId] = @ProspectId", reason,
             new SqlParameter("@ProspectId", prospectId));
 
+    /// <summary>Unsent messages of the business's campaigns whose end date is before <paramref name="today"/> (R6.4).</summary>
+    public Task<int> CancelUnsentForEndedCampaignsAsync(int businessId, DateOnly today, string reason)
+        => CancelUnsentByScopeAsync(businessId,
+            @"[ProspectCampaignId] IN (
+                SELECT [sales].[ProspectCampaign].[Id] FROM [sales].[ProspectCampaign]
+                WHERE [sales].[ProspectCampaign].[BusinessId] = @BusinessId
+                  AND [sales].[ProspectCampaign].[EndDate] IS NOT NULL
+                  AND [sales].[ProspectCampaign].[EndDate] < @Today)", reason,
+            DateParam("@Today", today));
+
+    /// <summary>
+    /// Prospects with Draft, Approved or Queued messages to an address, or (when
+    /// <paramref name="normalizedDomain"/> is set) to any address at exactly that domain. Read before
+    /// an opt-out cancels them, so each affected prospect gets a timeline note (R20.9).
+    /// </summary>
+    public async Task<List<int>> GetProspectIdsWithUnsentAsync(int businessId, string normalizedAddress, string? normalizedDomain)
+    {
+        try
+        {
+            var query = $@"
+                SELECT DISTINCT [outreach].[OutreachMessage].[ProspectId]
+                FROM [outreach].[OutreachMessage]
+                WHERE [outreach].[OutreachMessage].[BusinessId] = @BusinessId
+                  AND [outreach].[OutreachMessage].[OutreachMessageStatusTypeId] IN ({StatusList(Unsent)})
+                  AND ([outreach].[OutreachMessage].[RecipientAddress] = @Address
+                       OR (@Domain IS NOT NULL
+                           AND SUBSTRING([outreach].[OutreachMessage].[RecipientAddress],
+                                         CHARINDEX(N'@', [outreach].[OutreachMessage].[RecipientAddress]) + 1, 320) = @Domain))";
+
+            return await ReadAsync(query, reader => reader.GetInt32(0),
+                new SqlParameter("@BusinessId", businessId),
+                new SqlParameter("@Address", normalizedAddress),
+                new SqlParameter("@Domain", System.Data.SqlDbType.NVarChar, 320) { Value = normalizedDomain ?? (object)DBNull.Value });
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    /// <summary>Business ids that still have Draft, Approved or Queued messages, across all businesses (dispatcher, no tenant).</summary>
+    public async Task<List<int>> GetBusinessIdsWithUnsentAsync()
+    {
+        try
+        {
+            var query = $@"
+                SELECT DISTINCT [outreach].[OutreachMessage].[BusinessId]
+                FROM [outreach].[OutreachMessage]
+                WHERE [outreach].[OutreachMessage].[OutreachMessageStatusTypeId] IN ({StatusList(Unsent)})";
+
+            return await ReadAsync(query, reader => reader.GetInt32(0));
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Stores the Message-ID on a message in Sending before submission (R19.2). Only a message
+    /// without one, or with the same value, is changed, so a stored Message-ID is never replaced.
+    /// </summary>
+    public async Task<bool> SetMessageIdHeaderAsync(int id, int businessId, string messageIdHeader)
+    {
+        try
+        {
+            const string query = @"
+                UPDATE [outreach].[OutreachMessage]
+                SET [MessageIdHeader] = @MessageIdHeader, [UpdatedAtUtc] = GETUTCDATE()
+                WHERE [Id] = @Id AND [BusinessId] = @BusinessId AND [OutreachMessageStatusTypeId] = @Sending
+                  AND ([MessageIdHeader] IS NULL OR [MessageIdHeader] = @MessageIdHeader)";
+
+            var rows = await ExecuteAsync(query,
+                new SqlParameter("@Id", id),
+                new SqlParameter("@BusinessId", businessId),
+                new SqlParameter("@MessageIdHeader", messageIdHeader),
+                new SqlParameter("@Sending", (byte)OutreachMessageStatus.Sending));
+            return rows == 1;
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
     private async Task<int> CancelUnsentByScopeAsync(int businessId, string scopeWhere, string reason, params SqlParameter[] scopeParameters)
     {
         try
@@ -901,7 +995,7 @@ public class OutreachMessageRepository : OutreachRepositoryBase<OutreachMessage>
                 new[] { new SqlParameter("@Id", id), new SqlParameter("@Resolution", (byte)resolution),
                         new SqlParameter("@UserId", resolvedByUserId), DateTimeParam("@Now", nowUtc) },
                 businessId, new[] { OutreachMessageStatus.Unknown }, target, MessageTransitionKind.Reconcile,
-                $@"{acceptedSet} [UnknownResolution] = @Resolution, [ResolvedByUserId] = @UserId, [ResolvedAtUtc] = @Now");
+                $@"{acceptedSet} [UnknownResolutionTypeId] = @Resolution, [ResolvedByUserId] = @UserId, [ResolvedAtUtc] = @Now");
             return rows == 1;
         }
         catch (Exception ex)
@@ -973,11 +1067,11 @@ public class OutreachMessageRepository : OutreachRepositoryBase<OutreachMessage>
                                   [LocalSendDate] DATE NULL, [HadQuota] BIT NOT NULL);
 
             UPDATE [outreach].[OutreachMessage]
-            SET [Status] = @ToStatus, {setClause}{quotaSet}, [UpdatedAtUtc] = GETUTCDATE()
+            SET [OutreachMessageStatusTypeId] = @ToStatus, {setClause}{quotaSet}, [UpdatedAtUtc] = GETUTCDATE()
             OUTPUT deleted.[SenderAccountId], deleted.[ProspectCampaignId], deleted.[LocalSendDate], deleted.[HasQuotaReserved]
             INTO @Moved
             WHERE [BusinessId] = @BusinessId
-              AND [Status] IN ({StatusList(from)})
+              AND [OutreachMessageStatusTypeId] IN ({StatusList(from)})
               AND ({scopeWhere});
             {(releasesQuota ? QuotaReleaseSql : string.Empty)}
             SELECT COUNT(*) FROM @Moved;";

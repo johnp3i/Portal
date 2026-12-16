@@ -18,7 +18,7 @@ public record CompliancePolicyApprovalResult(bool IsApproved, int? SupersededPol
 public class CompliancePolicyRepository : OutreachRepositoryBase<CompliancePolicy>
 {
     public const string SelectColumns = @"
-        [Id], [BusinessId], [MarketCode], [VersionNumber], [Status], [ApprovedByUserId], [ApprovedAtUtc],
+        [Id], [BusinessId], [MarketCode], [VersionNumber], [CompliancePolicyStatusTypeId], [ApprovedByUserId], [ApprovedAtUtc],
         [DocumentRefs], [Note], [UpdatedAtUtc], [CreatedAtUtc]";
 
     public CompliancePolicyRepository(DbContext context) : base(context) { }
@@ -53,7 +53,7 @@ public class CompliancePolicyRepository : OutreachRepositoryBase<CompliancePolic
                 FROM [outreach].[CompliancePolicy]
                 WHERE [outreach].[CompliancePolicy].[BusinessId] = @BusinessId
                   AND [outreach].[CompliancePolicy].[MarketCode] = @MarketCode
-                  AND [outreach].[CompliancePolicy].[Status] = @Approved";
+                  AND [outreach].[CompliancePolicy].[CompliancePolicyStatusTypeId] = @Approved";
 
             return await QuerySingleAsync(query,
                 new SqlParameter("@BusinessId", businessId),
@@ -96,7 +96,7 @@ public class CompliancePolicyRepository : OutreachRepositoryBase<CompliancePolic
                     WHERE [outreach].[CompliancePolicy].[BusinessId] = @BusinessId
                       AND [outreach].[CompliancePolicy].[MarketCode] = @MarketCode), 0);
 
-                INSERT INTO [outreach].[CompliancePolicy] ([BusinessId], [MarketCode], [VersionNumber], [Status], [DocumentRefs], [Note])
+                INSERT INTO [outreach].[CompliancePolicy] ([BusinessId], [MarketCode], [VersionNumber], [CompliancePolicyStatusTypeId], [DocumentRefs], [Note])
                 VALUES (@BusinessId, @MarketCode, @NextVersion, @Draft, @DocumentRefs, @Note);
 
                 SELECT CAST(SCOPE_IDENTITY() AS INT);";
@@ -122,7 +122,7 @@ public class CompliancePolicyRepository : OutreachRepositoryBase<CompliancePolic
             const string query = @"
                 UPDATE [outreach].[CompliancePolicy]
                 SET [DocumentRefs] = @DocumentRefs, [Note] = @Note, [UpdatedAtUtc] = GETUTCDATE()
-                WHERE [Id] = @Id AND [BusinessId] = @BusinessId AND [Status] = @Draft";
+                WHERE [Id] = @Id AND [BusinessId] = @BusinessId AND [CompliancePolicyStatusTypeId] = @Draft";
 
             var rows = await ExecuteAsync(query,
                 new SqlParameter("@Id", id),
@@ -152,7 +152,7 @@ public class CompliancePolicyRepository : OutreachRepositoryBase<CompliancePolic
                     FROM [outreach].[CompliancePolicy] WITH (UPDLOCK, HOLDLOCK)
                     WHERE [outreach].[CompliancePolicy].[Id] = @Id
                       AND [outreach].[CompliancePolicy].[BusinessId] = @BusinessId
-                      AND [outreach].[CompliancePolicy].[Status] IN (@Draft, @Suspended));
+                      AND [outreach].[CompliancePolicy].[CompliancePolicyStatusTypeId] IN (@Draft, @Suspended));
 
                 IF @MarketCode IS NULL
                 BEGIN
@@ -165,14 +165,14 @@ public class CompliancePolicyRepository : OutreachRepositoryBase<CompliancePolic
                     FROM [outreach].[CompliancePolicy] WITH (UPDLOCK, HOLDLOCK)
                     WHERE [outreach].[CompliancePolicy].[BusinessId] = @BusinessId
                       AND [outreach].[CompliancePolicy].[MarketCode] = @MarketCode
-                      AND [outreach].[CompliancePolicy].[Status] = @Approved);
+                      AND [outreach].[CompliancePolicy].[CompliancePolicyStatusTypeId] = @Approved);
 
                 UPDATE [outreach].[CompliancePolicy]
-                SET [Status] = @Superseded, [UpdatedAtUtc] = GETUTCDATE()
+                SET [CompliancePolicyStatusTypeId] = @Superseded, [UpdatedAtUtc] = GETUTCDATE()
                 WHERE [Id] = @SupersededPolicyId;
 
                 UPDATE [outreach].[CompliancePolicy]
-                SET [Status] = @Approved, [ApprovedByUserId] = @UserId, [ApprovedAtUtc] = GETUTCDATE(), [UpdatedAtUtc] = GETUTCDATE()
+                SET [CompliancePolicyStatusTypeId] = @Approved, [ApprovedByUserId] = @UserId, [ApprovedAtUtc] = GETUTCDATE(), [UpdatedAtUtc] = GETUTCDATE()
                 WHERE [Id] = @Id AND [BusinessId] = @BusinessId;
 
                 SELECT CAST(1 AS BIT) AS [IsApproved], @SupersededPolicyId AS [SupersededPolicyId];";
@@ -233,8 +233,8 @@ public class CompliancePolicyRepository : OutreachRepositoryBase<CompliancePolic
         var fromList = string.Join(", ", from.Select(status => ((byte)status).ToString()));
         var query = $@"
             UPDATE [outreach].[CompliancePolicy]
-            SET [Status] = @To, [UpdatedAtUtc] = GETUTCDATE()
-            WHERE [Id] = @Id AND [BusinessId] = @BusinessId AND [Status] IN ({fromList})";
+            SET [CompliancePolicyStatusTypeId] = @To, [UpdatedAtUtc] = GETUTCDATE()
+            WHERE [Id] = @Id AND [BusinessId] = @BusinessId AND [CompliancePolicyStatusTypeId] IN ({fromList})";
 
         var rows = await ExecuteAsync(query,
             new SqlParameter("@Id", id),

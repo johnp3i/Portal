@@ -14,6 +14,9 @@ public record CampaignEmailSettingsInput
     public int? OutreachProfileId { get; init; }
     public string? MarketCode { get; init; }
     public string? RegionLabel { get; init; }
+
+    /// <summary>Weekly outreach target, planning only; null keeps the stored value.</summary>
+    public int? WeeklyTarget { get; init; }
 }
 
 /// <summary>Result of activating a campaign for email; the registration number warning never blocks (R4.12).</summary>
@@ -36,6 +39,7 @@ public class CampaignOutreachService
     public const int DefaultFollowUpDelayBusinessDays = 7;
     public const int MaxTestMailboxes = 5;
     public const int MaxRegionLabelLength = 100;
+    public const int MaxWeeklyTarget = 1000;
     public const int MaxReasonLength = 500;
     private const string AuditEntity = "Campaign";
 
@@ -113,6 +117,9 @@ public class CampaignOutreachService
             if (market != null && !OutreachMarkets.IsValid(market))
                 errors.Add("Market must be UK, US or FR.");
 
+            if (input.WeeklyTarget is < 0 or > MaxWeeklyTarget)
+                errors.Add($"Weekly target must be between 0 and {MaxWeeklyTarget}.");
+
             if (input.Channel == OutreachChannel.Email)
             {
                 if (market == null)
@@ -137,6 +144,9 @@ public class CampaignOutreachService
 
             await _campaignRepository.UpdateOutreachSettingsAsync(campaignId, businessId, (byte)input.Channel, senderId, profileId,
                 market, string.IsNullOrWhiteSpace(region) ? null : region.Trim());
+
+            if (input.WeeklyTarget.HasValue && input.WeeklyTarget.Value != campaign.WeeklyCallTarget)
+                await _campaignRepository.SetWeeklyTargetAsync(campaignId, businessId, input.WeeklyTarget.Value);
 
             var senderOrProfileChanged = senderId != campaign.SenderAccountId || profileId != campaign.OutreachProfileId;
             var revoked = 0;

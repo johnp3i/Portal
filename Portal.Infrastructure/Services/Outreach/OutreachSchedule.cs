@@ -64,6 +64,37 @@ public static class OutreachSchedule
     }
 
     /// <summary>
+    /// The UTC time the next Send_Window opens after <paramref name="utcNow"/>, or <paramref name="utcNow"/>
+    /// itself when it is inside the window now. Null when the mask has no day or the timezone is unknown.
+    /// A start that falls in a daylight-saving gap moves to the first valid local time after it.
+    /// </summary>
+    public static DateTime? NextWindowOpeningUtc(DateTime utcNow, byte sendDaysMask, TimeOnly windowStart, TimeOnly windowEnd, string timeZoneId)
+    {
+        if ((sendDaysMask & 0b1111111) == 0 || !TryGetTimeZone(timeZoneId, out var timeZone))
+            return null;
+        if (IsInsideSendWindow(utcNow, sendDaysMask, windowStart, windowEnd, timeZoneId))
+            return utcNow;
+
+        var localNow = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utcNow, DateTimeKind.Utc), timeZone);
+        for (var dayOffset = 0; dayOffset <= 7; dayOffset++)
+        {
+            var date = localNow.Date.AddDays(dayOffset);
+            if ((sendDaysMask & DayBit(date.DayOfWeek)) == 0)
+                continue;
+
+            var localStart = DateTime.SpecifyKind(date.Add(windowStart.ToTimeSpan()), DateTimeKind.Unspecified);
+            while (timeZone.IsInvalidTime(localStart))
+                localStart = localStart.AddMinutes(30);
+            if (localStart <= localNow)
+                continue;
+
+            return TimeZoneInfo.ConvertTimeToUtc(localStart, timeZone);
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// The Effective_Daily_Limit: the lowest of the account Daily_Cap, the campaign EmailDailyLimit
     /// (when set) and the platform ceiling (R14.1, R14.15, R28.14). Never below zero.
     /// </summary>

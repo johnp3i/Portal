@@ -7,7 +7,7 @@ The implementation language is C# (ASP.NET Core MVC 8, EF Core, MailKit and Mime
 The work is split into delivery phases, in this order:
 
 - **Phase A1, first dry-run email** (tasks 1 to 13): the Ask AI prompt first, so research can start, then everything needed to send one approved email as a dry run to the founder's Gmail and Outlook mailboxes. This tests the risky parts early: TLS and certificate match, DKIM, headers, footer and the opt-out link.
-- **Phase A2, ready for the first real batch** (tasks 14 to 20): go-live checks and the compliance policy page, the review queue, manual outcomes, kill switches and the assistant limits, delivery problems and suppression pages.
+- **Phase A2, ready for the first real batch** (tasks 12, 14 to 20): the opt-out page, the Super_Admin administration page (grants, senders waiting, compliance policies, live settings and the Platform_Pause), go-live recording, the Email log, the review queue, manual outcomes, kill switches and the assistant limits, delivery problems and suppression pages.
 - **Phase A3, after the first 30 manual approvals** (task 21): Auto_Approve, Retry all eligible and the failure rules admin screen. None of these is usable or needed before the first batch.
 - **Phase B, learning loop** (tasks 22 to 24): follow-ups and their review, attribution, campaign and regional group reports.
 - **Phase C, data protection tooling** (task 25): retention job and subject access tool. Until it exists, data subject requests are handled by hand with the suppression table.
@@ -15,11 +15,11 @@ The work is split into delivery phases, in this order:
 
 Real external sending stays impossible until a Super_Admin approves a Compliance_Policy, which depends on the external legal gates in the requirements Open Points. Dry_Run to internal test mailboxes works before that.
 
-Database scripts are written by this plan and applied by the founder, as in earlier features. The checkpoints say when: 235 to 237 at task 3.4, 238 at task 23.2, 239 at task 26.2. No script approves a policy or enables the assistant.
+Database scripts are written by this plan and applied by the founder, as in earlier features. The checkpoints say when: 235 to 237 at task 3.4, 238 at task 3.6, 241 at task 14.1, 239 at task 23.2, 240 at task 26.2 (239 and 240 keep their reserved numbers although 241 is applied first). No script approves a policy or enables the assistant. Production needs 235 to 238 (and 241 once 14.1 ships) before the first deploy that contains this feature.
 
 Each task registers the components it adds in `Program.cs`, so every task builds and its screens can be opened as soon as it is done. Task 19.1 only checks that nothing is missing.
 
-Automated tests cover the crucial operations only (founder decision): the pure rules that decide what is sent, the failure classification, quota and time calculations, the message state guard, the dispatcher's claim, quota and once-only guarantees against a real SQL Server, and the opt-out, outcome and auto-approval rules. Tests live in `Portal.Tests` under `Unit/Outreach`, `PropertyBased/Outreach` (FsCheck) and `Integration/Outreach`. Integration tests follow `MigrationScriptIdempotencyTests`: they use `PORTAL_TEST_SQL_CONNECTION`, create and drop their own test database, apply migrations 235 to 237, and skip cleanly with `[SkippableFact]` when no SQL Server is available. Everything else is verified by building after each task, by code review and by the manual scenarios in `.kiro/docs/scenarios/cold-email-outreach-testing.md` (task 19.3).
+Automated tests cover the crucial operations only (founder decision): the pure rules that decide what is sent, the failure classification, quota and time calculations, the message state guard, the dispatcher's claim, quota and once-only guarantees against a real SQL Server, and the opt-out, outcome and auto-approval rules. Tests live in `Portal.Tests` under `Unit/Outreach`, `PropertyBased/Outreach` (FsCheck) and `Integration/Outreach`. Integration tests follow `MigrationScriptIdempotencyTests`: they use `PORTAL_TEST_SQL_CONNECTION`, create and drop their own test database, apply migrations 235 to 238 (and later scripts as they are added), and skip cleanly with `[SkippableFact]` when no SQL Server is available. Everything else is verified by building after each task, by code review and by the manual scenarios in `.kiro/docs/scenarios/cold-email-outreach-testing.md` (task 19.3).
 
 All new code follows the workspace rules: full table names with no aliases in SQL, parameters through `SqlParameter` with `?? (object)DBNull.Value`, `catch (Exception ex)` in every catch block (repositories rethrow with `throw;`), `AxGet` and `AxPost` prefixes on Ajax actions, BlockUI then SweetAlert2 on every fetch, no native `alert`, `confirm` or `prompt`, `CreatedAtUtc` on every table, `Is` or `Has` on every BIT column, and the MyChair layout rules (22px between filter and table cards, 15 rows per page).
 
@@ -57,6 +57,16 @@ All new code follows the workspace rules: full table names with no aliases in SQ
 
   - [x] 3.4 Checkpoint - Apply migrations 235 to 237
     - The founder applies 235, 236 and 237 to the local database and runs each a second time to confirm idempotency, before any task reads or writes the new tables
+
+  - [x] 3.5 Create migration `238_CreateOutreachLookupTables.sql` (founder review of the coded columns)
+    - Every coded column becomes `<LookupTable>Id` with a static reference table (`Id`, `Name`) seeded with the C# enum values and a foreign key, following migration 228: `[sales].[OutreachChannelType]` and 17 tables in `[outreach]`
+    - 235 to 237 use the final names, so a new database is created correctly; on a database created before, 238 renames the old columns. Every script stays re-runnable after 238
+    - The old CHECK constraints and the filtered Approved-policy index block `sp_rename`, so 238 drops them first (only where the old column still exists) and re-creates them with the current 235/236 definitions; upgraded and fresh databases end with identical constraints
+    - The C# enums and property names stay; EF maps the properties to the new column names with `HasColumnName`
+    - _Requirements: 29.11 (schema conventions)_
+
+  - [x] 3.6 Checkpoint - Apply migration 238
+    - The founder applies 238 to the local and staging databases and runs it a second time; the last line reports 0 old column names and 18 lookup foreign keys
 
 - [x] 4. Entities and EF mapping
   - [x] 4.1 Add the outreach entities and register them
@@ -153,10 +163,11 @@ All new code follows the workspace rules: full table names with no aliases in SQ
     - Auto_Approve is phase A3 (task 21.1); here the switch stays off and is rejected
     - _Requirements: 5.1 to 5.19, 23.4, 23.5, 23.9, 23.10, 23.11, 28.15, 28.16_
 
-  - [ ] 8.6 Implement eligibility and the import extension
+  - [x] 8.6 Implement eligibility and the import extension
     - `EligibilityService` (the six conditions, free webmail block, role classification, verification with page URL, clearing verification on changes) and the import extension called by `ProspectImportService`: reading the six columns, `NormalizedEmail`, recipient and company duplicates, suppression check, draft creation for sequence 1 and 2, preview columns (including link detection), re-import rules, and rejection of unreadable files
     - Preserve the existing `ExcelParser.ParseProspects` contract and the behaviour for files without the new columns
     - In Outreach Body and Follow-up Body convert `<br>` (any case, with or without a slash) to a line break before storing, because the Ask AI prompt (task 2.1) asks for `<br>` between paragraphs when the AI returns a Markdown table
+    - Preview and confirm share one per-sequence decision (create, replace, keep, conflict, none), so the confirm writes exactly what the preview showed; the confirm runs inside the import transaction. A follow-up draft needs a first email and a campaign with `MaxFollowUps` 1. Blank eligibility cells keep the stored values
     - _Requirements: 7.1 to 7.17, 8.1 to 8.11, 21.5_
 
   - [x] 8.7 Implement the failure rule action service, the campaign pause and the stop trigger
@@ -170,47 +181,53 @@ All new code follows the workspace rules: full table names with no aliases in SQ
     - Approval does not require an Approved policy; sending does
     - _Requirements: 10.1 to 10.15, 11.1 to 11.10, 12.1, 12.11, 16.8, 16.9, 33.13, 33.15_
 
-  - [ ] 8.9 Write tests for eligibility and approval checks
-    - `Unit/Outreach/EligibilityServiceTests` and `Unit/Outreach/ApprovalCheckServiceTests` with Moq repositories: each eligibility condition missing is reported by name; a free webmail address, an unlisted legal status or a suppressed address or domain (but not a subdomain) blocks approval; a missing Signature, footer element or research source blocks approval; text with a link blocks approval; approval succeeds with a Draft UK policy and stores the policy version as empty; a follow-up cannot be approved through manual approval
+  - [x] 8.9 Write tests for eligibility and approval checks
+    - The decisions are pure (`EligibilityService.Evaluate`, `ApprovalCheckService.Check`), so the tests call them directly instead of mocking repositories; the empty policy version is checked on SQL (`Approve_WithoutApprovedPolicy_StoresNoPolicyVersion`) and exact-domain suppression by the existing suppression SQL test
+    - `Unit/Outreach/EligibilityServiceTests` and `Unit/Outreach/ApprovalCheckServiceTests`: each eligibility condition missing is reported by name; a free webmail address, an unlisted legal status or a suppressed address or domain (but not a subdomain) blocks approval; a missing Signature, footer element or research source blocks approval; text with a link blocks approval; approval succeeds with a Draft UK policy and stores the policy version as empty; a follow-up cannot be approved through manual approval
     - _Requirements: 8.1, 8.3, 8.9, 8.11, 10.15, 11.1, 11.7, 11.8, 18.7, 18.8, 21.3_
 
-  - [ ] 8.10 Checkpoint - Build and run the outreach tests
+  - [x] 8.10 Checkpoint - Build and run the outreach tests
 
-- [ ] 9. Message builder, mail sender and alerts
-  - [ ] 9.1 Implement the message builder and mail sender
+- [x] 9. Message builder, mail sender and alerts
+  - [x] 9.1 Implement the message builder and mail sender
     - `OutreachMessageBuilder` in `Portal.Web/Services/Outreach`: a MimeKit message built from the bodies of `OutreachMessageComposer` (one plain text part and an optional minimal HTML part in multipart/alternative), from and Reply-To from the sender, Message-ID from the sender domain with `MimeUtils.GenerateMessageId`, follow-up In-Reply-To and References, List-Unsubscribe and List-Unsubscribe-Post, dry-run recipients and tokens
     - `OutreachMailSender` with MailKit: strict TLS and no fallback, 30 second timeouts, a connect and authenticate phase separate from the send phase, mapping every outcome through `SmtpOutcomeClassifier`, redaction of credentials from the reply text, and a `SendAttempt` for every attempt
+    - Done as: the sender decrypts the password, tracks the last step the server confirmed (sender, every recipient) so a failure is placed before or after the data, and returns `OutreachSendResult` (step, reply code, redacted text, classified outcome). The `SendAttempt` row is written by the dispatcher in 10.2, because its decision (retry scheduled, failed) and rule id come from `DeliveryFailureService`, which the sender does not know
     - Build `Portal.Web`
     - _Requirements: 16.1 to 16.7, 16.10, 18.1 to 18.9, 19.1 to 19.7, 23.1, 23.2, 33.1_
 
-  - [ ] 9.2 Implement the outreach admin alert service
+  - [x] 9.2 Implement the outreach admin alert service (done early with task 8, because Development validates DI at startup)
     - `OutreachAdminAlertService` in `Portal.Web/Services/Outreach` implementing `IOutreachAdminAlert` with the pattern of `NotificationAdminAlertService`: recipients from the PlatformConfig key `AdminNotificationRecipients`, a high-severity log entry for the SystemLogs viewer, internal email through the existing `IEmailSender` (Notifications department), and a throttle timestamp per alert key in PlatformConfig; no secret or message body in any alert
     - _Requirements: 3.10, 11.10, 14.8, 17.4, 26.13_
 
-  - [ ] 9.3 Write tests for the message builder
+  - [x] 9.3 Write tests for the message builder
     - `Unit/Outreach/OutreachMessageBuilderTests`: the Message-ID domain equals the sender's from-address domain and never the machine name; the stored Message-ID equals the header; a follow-up has In-Reply-To and References set to the initial Message-ID and the same subject, and has neither header when the initial has no Message-ID; List-Unsubscribe has exactly one https URL and one mailto and List-Unsubscribe-Post is `List-Unsubscribe=One-Click`; a dry-run message is addressed only to the test mailboxes
     - _Requirements: 19.1 to 19.5, 23.1_
 
-- [ ] 10. Dispatcher
-  - [ ] 10.1 Implement the claim transaction and quota reservation
+- [x] 10. Dispatcher
+  - [x] 10.1 Implement the claim transaction and quota reservation
+    - Done as: the re-checks are the pure `DispatchChecks.Evaluate` (Infrastructure), used for promotion and inside the claim; `OutreachDispatchService` lives in `Portal.Web` because it builds and sends with MimeKit. A held message records its check names in `StatusReason`; a reached daily limit also delays the next pick to the next local midnight
     - In `OutreachDispatchService`: lease acquire and release, send window and `NextSendAtUtc` checks, promotion of Approved messages that meet the conditions of Requirement 6, and the claim transaction: all re-checks of Requirement 15 including policy and disclosure checks, permanent versus temporary failures, quota reservation on the account and campaign counters with the kept-quota rule for requeued messages, and the atomic Queued to Sending claim, all in one transaction
     - Dry-run messages skip the quota, the go-live items and the policy check
     - _Requirements: 6.1 to 6.8, 12.10, 13.4, 13.5, 13.8, 13.9, 14.1 to 14.9, 14.14, 14.15, 15.1 to 15.9_
 
-  - [ ] 10.2 Implement sending and result handling
-    - Decrypt, build and send through `OutreachMailSender`; map the outcome: Accepted in one atomic update; demonstrably unaccepted classified by `DeliveryFailureService.Classify` with retry scheduling by the rule's backoff and kept quota; Failed with quota release; ambiguous to Unknown with quota consumed and no retry; rule actions through `DeliveryFailureActionService`; the failure counter rule that ignores Permanent recipient failures and auto-pause at the threshold; rendering and decryption failures as in the design
+  - [x] 10.2 Implement sending and result handling
+    - Build with `OutreachMessageBuilder` (an `OutreachBuildException` sets Failed with its reason and sends nothing), store the Message-ID on the row before sending, send through `OutreachMailSender` (`IsPasswordUnavailable` follows the decryption-failure path), and write one `SendAttempt` per attempt with the decision and rule id; map the outcome: Accepted in one atomic update; demonstrably unaccepted classified by `DeliveryFailureService.Classify` with retry scheduling by the rule's backoff and kept quota; Failed with quota release; ambiguous to Unknown with quota consumed and no retry; rule actions through `DeliveryFailureActionService`; the failure counter rule that ignores Permanent recipient failures and auto-pause at the threshold; rendering and decryption failures as in the design
     - _Requirements: 3.10, 14.3, 14.4, 16.1 to 16.7, 17.1 to 17.6, 30.6, 30.7, 33.4, 33.9, 33.18_
 
-  - [ ] 10.3 Implement the after-acceptance writes
+  - [x] 10.3 Implement the after-acceptance writes
+    - Done as: `OutreachAfterAcceptanceService`, retried inline 3 times and again by the restart recovery; the follow-up due date (R14.16) is left to the follow-up review of task 22, which owns sequence 2
     - In one transaction after Accepted: the `ProspectActivity` of type 3 written only while `OutreachMessage.ProspectActivityId` is empty, the column set, and `Ready` to `Contacting` for sequence 1; retries of the activity write without resending; assistant activity log entries without body or secrets; nothing for dry-run messages
     - _Requirements: 12.2 to 12.6, 23.7, 28.11_
 
-  - [ ] 10.4 Implement the hosted dispatcher service
+  - [x] 10.4 Implement the hosted dispatcher service
+    - Done as: a disabled Cold Outreach assistant holds sending (R15.3, R25.8); the cancellation on disable belongs to the assistant switch itself (R28.7, task 11). Paused accounts are not loaded, and their messages were already cancelled by the pause
     - `OutreachDispatcherBackgroundService`: disabled unless `EnableDispatcher` and valid options, restart recovery that sets `Sending` messages claimed before process start to Unknown before anything else, parallel accounts bounded by `MaxParallelAccounts` and serial per account, per-account try and catch, cancellation of unsent messages for lost entitlement, ended campaigns and paused accounts, and a clean skip when the database cannot be read
     - _Requirements: 1.13, 1.14, 2.15, 6.4, 13.1 to 13.3, 13.10, 13.11, 30.4, 30.5_
 
-  - [ ] 10.5 Write integration tests for the dispatcher guarantees
-    - `Integration/Outreach/DispatcherClaimIntegrationTests` against SQL Server (skippable, own test database with 235 to 237 applied), with the SMTP sender replaced by a fake:
+  - [x] 10.5 Write integration tests for the dispatcher guarantees
+    - Also covered: two dispatcher instances on one account send once (lease), a hard bounce at submission, a retried connection failure that keeps its quota, and a message held by a Draft market policy
+    - `Integration/Outreach/DispatcherClaimIntegrationTests` against SQL Server (skippable, own test database with 235 to 238 applied by `OutreachSqlFixture`), with the SMTP sender replaced by a fake:
       - two workers claiming the same Queued message concurrently: exactly one gets it
       - concurrent reservations never take the account or campaign counter above its limit, and the lowest limit wins
       - a second insert with the same Dispatch_Key is rejected; a dry-run row does not block the real one
@@ -220,42 +237,86 @@ All new code follows the workspace rules: full table names with no aliases in SQ
       - an ambiguous fake outcome leaves the message Unknown, the quota consumed and no retry scheduled
     - _Requirements: 12.2, 13.5, 13.6, 13.8, 13.10, 14.1, 14.3, 15.1, 16.7, 21.7_
 
-  - [ ] 10.6 Checkpoint - Build and run the outreach tests
+  - [x] 10.6 Checkpoint - Build and run the outreach tests
 
-- [ ] 11. Pages for the first dry run
-  - [ ] 11.1 Create the sender account and profile pages
+- [x] 11. Pages for the first dry run
+  - [x] 11.1 Create the sender account and profile pages
+    - Done as: `/Outreach/Senders` (senders and profiles on one page, modals for edit), linked from the Campaigns page for entitled businesses only
     - `OutreachController` with `Ax*` actions and views under `Views/Outreach/`: sender accounts list and edit (write-only password, Signature, test connection, approve, pause with reason) and outreach profile edit, following mockup tab 1 and the layout standards
     - _Requirements: 2.4, 3.1 to 3.10, 4.1 to 4.12, 29.1 to 29.10_
 
-  - [ ] 11.2 Create the campaign email settings and the prospect Email outreach section
+  - [x] 11.2 Create the campaign email settings and the prospect Email outreach section
+    - Done as: `/Outreach/Campaign/{id}` (status strip, configuration, activation, policy status, test mailboxes, dry-run switch with preview, read-only go-live checklist) and the `ProspectEmailOutreach` view component on the prospect page instead of a partial, so it loads its own data and renders nothing for call campaigns. Drafts are created by the import only; there is no "write a new email" action yet
     - Campaign email settings (channel, market, region, sender, profile, read-only limits, compliance policy status, dry run and test mailboxes) following mockup tab 3, and the prospect page partial `_EmailOutreach.cshtml` with eligibility conditions, address verification, editable draft, exact preview from the composer, approve and revoke, and delivery status, following mockup tab 4
     - _Requirements: 5.1 to 5.19, 8.4, 8.5, 8.7, 10.1 to 10.5, 11.1 to 11.7, 23.3_
 
-  - [ ] 11.3 Add the basic assistant enable and disable
+  - [x] 11.3 Add the basic assistant enable and disable
+    - Done as: `ColdOutreachAssistantService` (enable needs an approved active sender; disable and the cancellations in one transaction, audited with the count), card on the Digital Assistants page for entitled businesses
     - The Cold Outreach card on the Digital Assistants page, hidden for non-entitled businesses and disabled by default, with enable (sender check) and disable (one transaction that cancels Draft, Approved and Queued messages); the limits screen and the full metrics come in task 17.1
     - _Requirements: 28.1 to 28.9_
 
-- [ ] 12. Opt-out
-  - [ ] 12.1 Implement the opt-out service and the public page
+- [x] 12. Opt-out
+  - [x] 12.1 Implement the opt-out service and the public page
+    - Done: `OptOutService` (Infrastructure), `OptOutController` at `/o/{token}` (anonymous, no antiforgery cookie, nonce from a time-limited data protector bound to the token), standalone view `Views/OptOut/Index.cshtml` (no layout, scripts, external fonts or cookies; `no-store`, `no-referrer`, `noindex`), rate limit policy `outreach-optout` keyed on `CF-Connecting-IP` behind Cloudflare and the connection address otherwise. Decisions: the domain box never suppresses a free webmail domain; the token's own prospect always gets the timeline Note (type 6, sentiment Negative, so it shows as a stop point), plus every prospect whose unsent mail was cancelled; an expired nonce shows the form again with a fresh nonce and records nothing; the neutral page shows the configuration-only `OutreachOptions:OptOutContactEmail` (an invalid link names no business) and always the "reply to the email" instruction; a dry-run page says it records nothing
     - `OptOutService` using `SuppressionService` (token lookup, one transaction for address and optional domain suppression, cancellation of unsent messages, `ProspectActivity` notes of type 6, dry-run tokens writing nothing)
     - `OptOutController` (`[AllowAnonymous]`, no cookies), GET shows the confirmation page and records nothing, POST records, repeated POST shows the same result, neutral page for every invalid token, a cookie-less time-limited confirmation nonce, and a fixed-window rate limiter per client address; standalone layout view without analytics
     - Verify that forwarded headers give the real client address behind the proxy before relying on the rate limit
     - _Requirements: 20.1 to 20.15, 23.8_
 
-  - [ ] 12.2 Write tests for the opt-out rules
+  - [x] 12.2 Write tests for the opt-out rules
+    - Done as SQL integration tests (`Integration/Outreach/OptOutIntegrationTests`), since the cascade is SQL: GET writes nothing; POST suppresses the address, cancels unsent, leaves Sending alone and notes the prospect once; a repeat creates nothing; the domain box suppresses exactly the domain (not subdomains) and notes each affected prospect; free webmail domain refused; dry-run writes nothing; every malformed and unknown token gets the same neutral result; a reason is cut to 500 characters. Not covered by an automated test: the rollback on a failed save, the nonce and the rate limit (controller level), which are in the manual check list
     - `Unit/Outreach/OptOutServiceTests` with Moq repositories: GET never writes; POST creates one address entry and, when chosen, one domain entry; a repeated POST creates nothing new and returns the same result; a dry-run token writes nothing; an invalid or malformed token returns the same neutral result as any other invalid token; a failed save rolls back and returns the error result without the confirmation; an invalid nonce records nothing
     - _Requirements: 20.3, 20.5, 20.7, 20.11, 20.12, 20.15, 23.8_
 
-- [ ] 13. Checkpoint - Milestone: first dry-run email
+- [x] 13. Checkpoint - Milestone: first dry-run email
   - Build, run the outreach tests, then with the founder: create the sender account and approve it, record a test connection, set the profile, import one research row (or edit one prospect), approve its email, switch the campaign to dry run with Gmail and Outlook test mailboxes, enable the assistant and `EnableDispatcher` locally, and check the received email: TLS and certificate, DKIM and SPF results, Message-ID domain, List-Unsubscribe, footer text and the opt-out link and page
-- [ ] 14. Go-live and compliance pages
-  - [ ] 14.1 Create the go-live checklist, compliance policy and grant pages
-    - On the campaign settings page: the four-item go-live checklist with scope badges, record and clear with reason, the DKIM note and the stop-trigger panel, following mockup tab 3; Super_Admin pages for the Compliance_Policy (create, approve with document references and confirmation, suspend, supersede) and for Business_Grants with terms acceptance
-    - _Requirements: 1.8 to 1.12, 19.8, 19.9, 24.1 to 24.12, 25.10, 32.1 to 32.9_
+  - Done 15 Dec 2026 for the sending path: one dry-run email accepted at 12:48 UTC and received in Gmail and Outlook with SPF, DKIM and DMARC pass, Message-ID on chaplin.events, List-Unsubscribe with https and mailto plus One-Click. Outlook scored it SCL 5 (delivered only through the mailbox's trusted-sender list), so inbox placement for a new domain is an open go-live observation. The opt-out link and page remain for task 12
+  - Done alongside (R12.13, R12.14): Exclude and Restore on the prospect working list; unsent emails are cancelled at once when a prospect becomes Disqualified or Converted; the prospect page returns to the card being edited after a reload
 
-  - [ ] 14.2 Write tests for the go-live and policy rules
+- [x] 14. Go-live, administration and Email log (order decided by the founder: 14.1, 14.2, 14.3, 14.4, 14.5, 14.6)
+  - [x] 14.1 Create the Super_Admin administration page (senders waiting) and gate the email module on the grant records
+    - Founder decision: Business_Grants are records in `[outreach].[BusinessEnhancedModule]` maintained in the database; no grant screen, no write path, no code for a particular business. `IOutreachGateService` is read-only and counts a row as enabled only with terms acceptance recorded
+    - Done as: `/Admin/Outreach` (`OutreachAdminController`, `OutreachAdminService`, `Views/OutreachAdmin/Index.cshtml`, `wwwroot/js/outreach/outreach-admin.js`, "Cold Outreach" entry in the Super Admin menu) with the cross-business list of senders waiting for approval and Approve
+    - Gate coverage checked (R1.12): outreach pages and endpoints, prospect email section, Campaigns page links, assistant card and actions were already gated; added the import gate (`OutreachImportExtension` writes no drafts or eligibility fields without it)
+    - Dispatcher reacts to changed rows in `PrepareCycleAsync`: a disabled or missing grant cancels unsent messages (existing); a withdrawn platform host pauses the business's senders on that host through `SenderAccountService.PauseAsync` (one transaction per sender, retried next cycle on failure); resume is rejected while withdrawn; `DispatchChecks` holds messages through such a sender
+    - Migration `241_AddSenderAccountLastTestPassed.sql` (`IsLastTestPassed BIT NOT NULL DEFAULT 0`, back-filled to 1 for Active accounts), the connection test stores it, a connection change clears it with the test result and time, and `ApproveAsync` requires it; 241 added to `OutreachSqlFixture`. The founder applies 241 locally and runs it twice
+    - Tests: `Integration/Outreach/OutreachAdministrationIntegrationTests` (gate needs an enabled row with terms and the plan; SQL-disabled grant cancels unsent and leaves Sending; SQL-withdrawn platform host pauses only its senders, with rollback; passed-test approval), `OutreachImportSqlTests` (no email data without the gate), `Unit/Outreach/DispatchChecksPlatformHostTests`
+    - _Requirements: 1.3, 1.4, 1.8 to 1.18, 2.6, 2.9, 2.10, 2.14, 2.19_
+  - [x] 14.2 Record go-live items on the campaign settings page
+    - Done as: `AxPostRecordGoLiveItem` and `AxPostClearGoLiveItem` on `OutreachController` (the sender items use the campaign's current sender, resolved on the server), Mark complete with an optional note and Clear with a required reason on items 2 to 4 and the DKIM note, shown only when `ReadinessService.CanRecord` is true; completed-by names, scope badges ("applies to every campaign on this sender"), and the stop-trigger panel; `outreach-campaign.js?v=4`. Tests: `Integration/Outreach/GoLiveChecklistIntegrationTests` (permission and founder user, no double completion, clear needs a reason, overall complete only with all four and item 1 from the policy, a sender host change clears item 2)
+    - Record and Clear (with reason) for items 2 to 4 through the existing `ReadinessService` (task 8), shown only to a Super_Admin or `FounderUserId`, with scope badges, the DKIM note (recordable for chaplin.events, see Open Point 11) and the stop-trigger panel, following mockup tab 3; replace the "buttons come with task 14" note on the campaign page
+    - _Requirements: 19.8, 19.9, 24.1 to 24.12, 25.10_
+
+  - [x] 14.2a Show why an approved email has not been sent yet (founder decision: before 14.3)
+    - Done as: `OutreachSchedule.NextWindowOpeningUtc`, the pure `OutreachWaitingReasons.Describe` (Infrastructure), `OutreachDispatchService.DescribeWaitingAsync` (loads the same check input as the claim and runs `DispatchChecks.Evaluate`, read-only), shown in the prospect email section's Delivery status for Approved and Queued messages in place of the last recorded reason. The Platform_Pause input is in place for task 14.5. Tests: `Unit/Outreach/OutreachWaitingReasonsTests` (next window across evening, weekend, early morning, inside, British summer time and no day; order and wording of the lines; permanent blockers, changed text, pending sender, held message)
+    - On the prospect email section, for a message in Approved or Queued, a live "Waiting:" or "Ready" line computed on page load from current data, read-only: dispatcher switch, send window with the next opening time (sender local and UTC), sender status, assistant, campaign status, activation and pause, dry run without test mailboxes, and for real messages the market policy and the go-live checklist; every failing condition listed, most important first
+    - Reuse `DispatchChecks` and `OutreachSchedule` (one service method that turns the check result plus the window and dispatcher state into ordered lines), so the page and the dispatcher never disagree; the same method feeds the Reason column of the Email log in 14.3 for Approved and Queued rows
+    - Out of scope: errors that only appear while sending (they stay Failed or Unknown), and whether the dispatcher loop is actually alive (a "last cycle ran at" timestamp is a possible follow-up)
+    - Unit tests on the order and wording of the lines and the next-window calculation
+    - _Requirements: 6.6, 6.8, 14.6, 15.3_
+
+  - [x] 14.3 Create the Email log
+    - Done as: `/Outreach/EmailLog` (server-rendered list with query-string filters, so a filtered view can be bookmarked; instead of the planned `AxGetEmailLog`), `AxGetEmailLogDetail` for the details dialog, `EmailLogRepository` (page with count, filter options, open counts, accepted since), `Portal.Web/Services/Outreach/EmailLogService` (live reason from `OutreachDispatchService.DescribeWaitingAsync` for Approved and Queued rows, accepted today per sender local day, history from the stored timestamps), `Views/Outreach/EmailLog.cshtml`, `wwwroot/js/outreach/outreach-email-log.js`; menu entry "Email Log" below Prospect Activity with the entitlement cached 60 seconds in `ModuleNavigationViewComponent`, and an "Email log" button on the Campaigns page. Tests: `Integration/Outreach/EmailLogIntegrationTests` (business isolation, newest first, names and test mailbox count, status, type and date filters, literal search wildcards, paging, open counts)
+    - `OutreachController.EmailLog`, `AxGetEmailLog` (filters, 15 rows per page) and `AxGetEmailLogDetail` (attempts, approval, history), `OutreachMessageRepository.GetLogPageAsync`, the four summary figures, and the menu entry in Opportunities below Prospect Activity for Entitled_Businesses only, with the entitlement cached for 60 seconds; following mockup tab 11
+    - _Requirements: 35.1 to 35.9_
+
+  - [x] 14.4 Create the compliance policy section of the administration page
+    - Done as: a "Compliance policies" section on `/Admin/Outreach`, one table per business that has a grant row, with New policy (market, references, note; a market with a policy gets the next version), Edit (Draft), Approve (Draft or Suspended; three required ticks, checked again in `AxPostApprovePolicy`), Suspend (Approved) and Retire (Draft or Suspended, sets Superseded); `outreach-admin.js?v=3`. Approver names resolve within the Super_Admin's own business, others show "Unknown user". Test: `GoLiveChecklistIntegrationTests.PolicyRules_References_Confirmation_Supersede_AndSuspend`
+    - Page over the existing `CompliancePolicyService` (task 8): per business and Market, create Draft (a new version is a new Draft), edit references and note, approve with the three ticks (all required, sent as the one launch-gate confirmation) and non-empty references, suspend; approving supersedes the previous Approved version in the same transaction; audit per change is already in the service
+    - _Requirements: 32.1 to 32.9_
+
+  - [x] 14.5 Implement live Outreach_Settings and the Platform_Pause
+    - Done: `OutreachLiveSettings` (pure: definitions, bounds, merge, whole-save validation), `OutreachSettingsService` (Infrastructure: page data, save with one audit entry per changed key, pause and resume with a 1 to 500 character reason; audit EntityType "OutreachSettings", BusinessId NULL), `OutreachSettingsProvider` (Web singleton, implements `IOutreachSettingsCache`: 60 second cache, first use waits, later requests refresh in the background, a save or pause refreshes at once; an invalid stored value is ignored and raises one alert per distinct problem set; an unreadable table keeps the last good settings and retries after 15 seconds). `OutreachOptions` is now scoped from the provider; a dispatcher cycle reads one snapshot and passes it to every account scope through `OutreachOptionsSnapshot`; the background service reads its own switch, poll and parallelism from `IOptions`. `PrepareCycleAsync` returns no accounts and runs no cancellation sweep while paused; the waiting line shows the pause. Keys: `Outreach.<Property>`, `Outreach.IsSendingPaused`, `Outreach.SendingPaused{Reason,ByUserId,AtUtc}`, `Outreach.SendingResumed{Reason,ByUserId,AtUtc}`. Settings section and the pause switch on `/Admin/Outreach` (partial `_OutreachSettings`). Tests: `Unit/Outreach/OutreachLiveSettingsTests`, `Integration/Outreach/OutreachSettingsIntegrationTests`, and two pause tests in `OutreachAdministrationIntegrationTests`
+    - Known limit: a cycle already running when the pause is switched on finishes with its snapshot, so each of its accounts can still submit at most one message; the next cycle sends nothing
+    - `OutreachSettingsProvider` over `[dbo].[PlatformConfig]` keys `Outreach.*` (no migration; a missing key uses the configuration value), 60 second cache, one snapshot per dispatcher cycle passed down the cycle, whole-save validation with the safe bounds (upper bound, lower bound for minimum spacing), fallback plus alert for an invalid stored value, audit per changed key; the opt-out rate limit stays in configuration; the settings section and the Pause all outreach sending switch on the administration page; `PrepareCycleAsync` returns no accounts while paused
+    - _Requirements: 36.1 to 36.9_
+
+  - [x] 14.6 Write tests for the go-live, grant, policy and settings rules
+    - Done as SQL integration tests where the rule lives in SQL, instead of Moq repositories (the repositories are not mockable): `Integration/Outreach/GoLiveChecklistIntegrationTests` (record and clear permissions and reasons, founder user, all four items, item 1 follows the policy, references and confirmation, supersede, suspend, sender host change clears item 2, and `ChangingTheProfileOptOutDetails_ClearsOptOutTested_ButOtherFieldsDoNot` for item 3); `Unit/Outreach/DispatchChecksPolicyTests` (a policy that is not Approved and an incomplete checklist are temporary holds, never cancellations; dry runs ignore both); settings and the Platform_Pause in 14.5
     - `Unit/Outreach/ReadinessServiceTests` and `Unit/Outreach/CompliancePolicyServiceTests` with Moq repositories: the overall status is complete only when all four items are complete; item 1 follows the policy status and cannot be ticked; a sender change clears item 2 and a profile opt-out change clears item 3; only the Super_Admin or the founder user can record or clear an item; a second Approved policy for the same market supersedes the first; approval without document references is rejected; a suspended policy makes the dispatcher hold, not cancel
-    - _Requirements: 24.1, 24.2, 24.4, 24.9, 24.10, 32.2, 32.4, 32.5_
+    - Grants and senders: done in 14.1 (see there)
+    - Settings: a stored value past its safe bound (above an upper bound, below the minimum spacing bound) is rejected on save and ignored on read; min spacing above max spacing is rejected; the Platform_Pause makes `PrepareCycleAsync` return no accounts and cancels nothing
+    - _Requirements: 1.10, 1.13, 1.16, 1.17, 2.19, 24.1, 24.2, 24.4, 24.9, 24.10, 32.2, 32.4, 32.5, 36.3, 36.6, 36.7_
 
 - [ ] 15. Review queue
   - [ ] 15.1 Create the review queue
@@ -264,7 +325,7 @@ All new code follows the workspace rules: full table names with no aliases in SQ
 
 - [ ] 16. Outcomes (manual recording)
   - [ ] 16.1 Implement manual outcome recording
-    - `OutcomeService` and the outcome form on the prospect section: record one outcome per action with note and `ProspectActivity` in one transaction with rollback, hard bounce with the reason picked from the Permanent recipient rules and its action and stop trigger applied through `DeliveryFailureActionService`, opt-out recorded from a reply with a required reason, cascades for replies, negative replies, opt-outs and hard bounces, and cancellation of follow-ups on conversion or disqualification
+    - `OutcomeService` and the outcome form on the prospect section: record one outcome per action with note and `ProspectActivity` in one transaction with rollback, hard bounce with the reason picked from the Permanent recipient rules and its action and stop trigger applied through `DeliveryFailureActionService`, opt-out recorded from a reply with a required reason, cascades for replies, negative replies, opt-outs and hard bounces (cancellation on conversion or disqualification is already done by `ProspectService`, R12.13; reuse it, do not add a second path)
     - _Requirements: 21.9, 21.10, 21.11, 22.1 to 22.8, 22.16 to 22.19, 25.11, 33.16_
 
   - [ ] 16.2 Write tests for the outcome cascades and the stop trigger
@@ -278,7 +339,7 @@ All new code follows the workspace rules: full table names with no aliases in SQ
     - _Requirements: 14.11, 14.12, 28.10 to 28.19_
 
   - [ ] 17.2 Implement the kill switches
-    - Pause campaign (using the pause method of task 8.7), disable assistant and pause or disable sender, each with a required reason of 1 to 500 characters, one transaction that records user, time, scope and reason and cancels unsent messages in scope, rollback on failure, the "submitted mail is not recalled" statement, and resume with reason
+    - Pause campaign (using the pause method of task 8.7) and pause or disable sender (the service methods and the sender pause and resume actions exist from tasks 8 and 11; add what is missing, such as the campaign pause and resume buttons), and check that the disable-assistant switch built in task 11 (`ColdOutreachAssistantService`) meets the same rules; each with a required reason of 1 to 500 characters, one transaction that records user, time, scope and reason and cancels unsent messages in scope, rollback on failure, the "submitted mail is not recalled" statement, and resume with reason
     - _Requirements: 17.7, 17.8, 25.1 to 25.9_
 
 - [ ] 18. Delivery problems and suppression pages
@@ -286,17 +347,18 @@ All new code follows the workspace rules: full table names with no aliases in SQ
     - Delivery problems list for Failed and Unknown messages with reason, codes, response text, attempts and filters; single Retry for Temporary failures and for messages confirmed not sent; Correct address for Permanent recipient failures; Reconcile for Unknown; following mockup tab 8 (the rules table is read-only here; editing it is task 21.3)
     - _Requirements: 16.8, 16.9, 33.12, 33.13, 33.15_
 
-  - [ ] 18.2 Create the suppression list page
+  - [x] 18.2 Create the suppression list page
+    - Done (founder request, before 15 to 17, following mockup tab 12): `/Outreach/Suppressions` behind the email gate, server-rendered with query-string filters (source group including "opt-outs", type, campaign, date range, search), four summary figures, 15 rows per page, the prospect and campaign taken from the newest email to the key (real first, the filtered campaign first), colleagues at a domain, emails cancelled by the suppression, and Super_Admin removal through `SuppressionService.RemoveAsync` (`AxPostRemoveSuppression`); nav entry "Suppression List" under Email Log. Also the campaign "Opt-outs" figure (page and reply, address entries, among prospects with a real accepted email) with a View link. `SuppressionListRepository`, `SuppressionListService`; tests `Integration/Outreach/SuppressionListIntegrationTests`
     - List with search and 15 rows per page; Super_Admin removal with a required reason and an audit entry
     - _Requirements: 21.12, 21.13, 29.10_
 
 - [ ] 19. Phase A closing
   - [ ] 19.1 Check the registrations and add the navigation entry
-    - Check that every phase A component added so far is registered in `Program.cs` (options, repositories, services, the mail sender, the alert service, the opt-out rate limiter policy and the hosted dispatcher) and add anything missing; add the Cold Outreach entry to the navigation behind the gate; keep `EnableDispatcher` false by default
+    - Check that every phase A component added so far is registered in `Program.cs` (options, repositories, services, the mail sender, the alert service, the opt-out rate limiter policy and the hosted dispatcher) and add anything missing; check the navigation entries behind the gate (the Email log entry of task 14.3, the Email senders and Email settings links of task 11) and add one for Delivery problems; confirm `EnableDispatcher` is `false` in `appsettings.json` and on only in the environment file where it is wanted
     - _Requirements: 1.4, 13.1, 20.13_
 
   - [ ] 19.2 Update `FullSchema_Deploy.sql`
-    - Reflect migrations 235 to 237 in `Portal.Database/Migrations/FullSchema_Deploy.sql` the way earlier migrations are reflected
+    - Reflect migrations 235 to 238 and 241 in `Portal.Database/Migrations/FullSchema_Deploy.sql` the way earlier migrations are reflected
     - _Requirements: 29.12_
 
   - [ ] 19.3 Write the manual scenarios document
@@ -325,6 +387,8 @@ All new code follows the workspace rules: full table names with no aliases in SQ
 - [ ] 22. Phase B: follow-ups
   - [ ] 22.1 Implement follow-up due logic and review
     - Daily check that sets follow-ups to DueForReview after the delay in business days unless a blocking outcome or an Unknown message exists, the Follow_Up_Review screen with the two confirmations and the stop-on-reply warning, approval with content hash and expiry at 23:59:59 of the recipient-local day, expiry back to DueForReview, and the dispatcher check of the follow-up approval
+    - Set `FollowUpDueDate` when the first email is accepted (from the current Campaign_Limits delay, R14.16); the dispatcher does not set it yet
+    - The review preview must show the subject that will be sent: `OutreachMessageBuilder` reuses the first email's subject when it has a stored Message-ID (R19.3), so the follow-up's own subject is only sent when there is none (R19.4)
     - _Requirements: 14.16, 15.5, 22.8 to 22.15, 19.3, 19.4_
 
   - [ ] 22.2 Write tests for follow-up timing and review
@@ -332,12 +396,12 @@ All new code follows the workspace rules: full table names with no aliases in SQ
     - _Requirements: 15.5, 22.9, 22.11, 22.12, 22.13, 22.14_
 
 - [ ] 23. Phase B: reporting
-  - [ ] 23.1 Migration `238_CreateOutreachReportingTables.sql`
+  - [ ] 23.1 Migration `239_CreateOutreachReportingTables.sql`
     - Idempotent script for `ProspectAttribution`, `CampaignNote`, `EvaluationGroup` and `EvaluationGroupCampaign`, with their entities, DbSet registration and repositories
     - _Requirements: 27.2, 27.10, 27.14, 27.16_
 
-  - [ ] 23.2 Checkpoint - Apply migration 238
-    - The founder applies 238 to the local database and runs it a second time to confirm idempotency
+  - [ ] 23.2 Checkpoint - Apply migration 239
+    - The founder applies 239 to the local database and runs it a second time to confirm idempotency
 
   - [ ] 23.3 Implement reports, attribution, notes and evaluation groups
     - `OutreachReportService` (campaign figures, conversion rate with window and Not available rule, dry-run exclusion), attribution entry with Unknown handling, campaign notes, Evaluation_Group create, membership with audit and exclusion reasons, group report with the once-per-group prospect count and the side-by-side comparison, pages and navigation following mockup tab 6 and reuse of existing Prospecting reports where they apply
@@ -349,7 +413,7 @@ All new code follows the workspace rules: full table names with no aliases in SQ
 
 - [ ] 24. Phase B: closing
   - [ ] 24.1 Update scenarios and schema deploy
-    - Add the phase B scenarios (follow-up review in the browser, group report with real data) to the scenarios document and reflect migration 238 in `FullSchema_Deploy.sql`
+    - Add the phase B scenarios (follow-up review in the browser, group report with real data) to the scenarios document and reflect migration 239 in `FullSchema_Deploy.sql`
     - _Requirements: 27.22, 29.12_
 
   - [ ] 24.2 Checkpoint - Build and run all outreach tests
@@ -364,15 +428,15 @@ All new code follows the workspace rules: full table names with no aliases in SQ
     - _Requirements: 26.1, 26.3, 26.4, 26.6, 26.7, 26.8, 26.13, 26.14_
 
 - [ ] 26. Phase D: reply mailbox
-  - [ ] 26.1 Migration `239_CreateOutreachInboxTables.sql`
+  - [ ] 26.1 Migration `240_CreateOutreachInboxTables.sql`
     - Idempotent script for `ReplyMailbox`, `InboundMessage` (unique UID and message id keys) and `OutcomeReviewer`, the new `OutreachMessage` columns `IsReplyReceived`, `ReplyReceivedAtUtc` and `HasDeliveryEvidence`, and the foreign key from `OutcomeRecord.InboundMessageId` to `InboundMessage`, with entities, registration and repositories. The auto-recorded and review columns of `OutcomeRecord` already exist from migration 235
     - _Requirements: 34.9, 34.17, 34.22_
 
-  - [ ] 26.2 Checkpoint - Apply migration 239
-    - The founder applies 239 to the local database and runs it a second time to confirm idempotency
+  - [ ] 26.2 Checkpoint - Apply migration 240
+    - The founder applies 240 to the local database and runs it a second time to confirm idempotency
 
   - [ ] 26.3 Implement the reply mailbox configuration
-    - `ReplyMailboxService` with the three modes (none, same as the sender, add new), validation, own encrypted write-only secret for a separate mailbox, Reply-To and envelope sender behaviour, IMAP connection test that opens the folder read-only with no fallback, approval reset on change, decryption failure handling, and the section on the sender account screen from the mockup
+    - `ReplyMailboxService` with the three modes (none, same as the sender, separate mailbox), validation, own encrypted write-only secret for a separate mailbox, Reply-To and envelope sender behaviour, IMAP connection test that opens the folder read-only with no fallback, approval reset on change, decryption failure handling, and the section on the sender account screen from the mockup
     - _Requirements: 34.1 to 34.7, 34.27_
 
 - [ ] 27. Phase D: inbox reader and reviewed outcomes
@@ -394,8 +458,14 @@ All new code follows the workspace rules: full table names with no aliases in SQ
 
 - [ ] 28. Final closing
   - [ ] 28.1 Update scenarios, deploy script and notes
-    - Add the phase C and D scenarios (inbox reader against the real mailbox leaves foreign mail untouched, automatic hard bounce confirmed and rejected, reminder after 24 hours, retention and subject access) to the scenarios document, reflect migration 239 in `FullSchema_Deploy.sql`, and list the remaining external launch gates for the founder
+    - Add the phase C and D scenarios (inbox reader against the real mailbox leaves foreign mail untouched, automatic hard bounce confirmed and rejected, reminder after 24 hours, retention and subject access) to the scenarios document, reflect migration 240 in `FullSchema_Deploy.sql`, and list the remaining external launch gates for the founder
     - _Requirements: 29.12, 34.9, 34.21_
 
   - [ ] 28.2 Final checkpoint - Build the solution and run all outreach tests
     - Build the whole solution, run all outreach tests including the integration tests against SQL Server, and review the open points for items that need the founder's confirmation before go-live
+
+## Backlog (outside this feature)
+
+- [ ] B1. Reference tables for the older prospecting status columns
+  - `[sales].[Prospect].[Status]` (1 Research to 6 Disqualified) and `[sales].[ProspectCampaign].[Status]` (1 Draft, 2 Active, 3 Closed) are coded columns without a reference table. Add `[sales].[ProspectStatusType]` and `[sales].[ProspectCampaignStatusType]` with the same ids and foreign keys, following migrations 228 and 238, so the relation can be checked in the database
+  - The columns are read by many prospecting pages, so the column rename (to `ProspectStatusTypeId` and `ProspectCampaignStatusTypeId`) and the repository and view changes are a separate, reviewed change; the C# enums and property names can stay, as in 238

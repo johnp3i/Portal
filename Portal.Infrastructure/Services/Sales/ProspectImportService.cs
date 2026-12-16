@@ -198,27 +198,33 @@ public class ProspectImportService : IProspectImportService
             {
                 foreach (var row in importable)
                 {
-                    if (row.IsDuplicate && row.DuplicateOfId.HasValue)
+                    int prospectId;
+                    var isExistingProspect = false;
+                    string? previousNormalizedEmail = null;
+
+                    var existing = row.IsDuplicate && row.DuplicateOfId.HasValue
+                        ? await _prospectRepository.GetByIdAsync(row.DuplicateOfId.Value, businessId)
+                        : null;
+
+                    if (existing != null)
                     {
                         // Safe re-import: refresh the existing prospect's research + scores.
-                        var existing = await _prospectRepository.GetByIdAsync(row.DuplicateOfId.Value, businessId);
-                        if (existing == null)
-                        {
-                            // Was deleted since preview — treat as new instead of failing.
-                            await InsertRowAsync(row, preview.ProspectCampaignId, businessId);
-                            result.CreatedCount++;
-                            continue;
-                        }
-
+                        previousNormalizedEmail = EmailAddressHelper.Normalize(existing.Email);
                         ApplyRowToEntity(row, existing);
                         await _prospectRepository.UpdateAsync(existing);
+                        prospectId = existing.Id;
+                        isExistingProspect = true;
                         result.UpdatedCount++;
                     }
                     else
                     {
-                        await InsertRowAsync(row, preview.ProspectCampaignId, businessId);
+                        // New row, or a matched prospect deleted since the preview: insert it.
+                        prospectId = await InsertRowAsync(row, preview.ProspectCampaignId, businessId);
                         result.CreatedCount++;
                     }
+
+                    // Email side (drafts, eligibility fields, address change), in the same transaction.
+                    await _outreachImport.ApplyAsync(businessId, campaign, row, prospectId, isExistingProspect, previousNormalizedEmail, result);
                 }
 
                 await _auditLogRepository.InsertAsync(new AuditLog
@@ -227,7 +233,9 @@ public class ProspectImportService : IProspectImportService
                     Action = "ProspectBulkImport",
                     TableName = "sales.Prospect",
                     RecordId = $"Campaign:{preview.ProspectCampaignId}",
-                    NewValues = $"Imported from '{preview.FileName}': {result.CreatedCount} created, {result.UpdatedCount} updated, {result.SkippedInvalidCount} skipped.",
+                    NewValues = $"Imported from '{preview.FileName}': {result.CreatedCount} created, {result.UpdatedCount} updated, {result.SkippedInvalidCount} skipped, " +
+                                $"{result.SkippedRecipientDuplicateCount} existing recipient(s) left out; email drafts {result.DraftsCreated} created, " +
+                                $"{result.DraftsUpdated} updated, {result.ContentConflicts} kept with different text.",
                     Timestamp = DateTime.UtcNow
                 });
 
@@ -246,7 +254,7 @@ public class ProspectImportService : IProspectImportService
         }
     }
 
-    private async Task InsertRowAsync(ProspectImportRow row, int campaignId, int businessId)
+    private async Task<int> InsertRowAsync(ProspectImportRow row, int campaignId, int businessId)
     {
         var entity = new Prospect
         {
@@ -256,7 +264,7 @@ public class ProspectImportService : IProspectImportService
             ImportRowId = row.ImportRowId
         };
         ApplyRowToEntity(row, entity);
-        await _prospectRepository.InsertAsync(entity);
+        return await _prospectRepository.InsertAsync(entity);
     }
 
     private static void ApplyRowToEntity(ProspectImportRow row, Prospect entity)

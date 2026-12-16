@@ -167,6 +167,9 @@ public class SenderAccountService
                 return ServiceResult.Fail("Only an account pending approval can be approved.");
             if (string.IsNullOrEmpty(account.PasswordCipher))
                 return ServiceResult.Fail("Enter the mailbox password before approving the account.");
+            // R2.19: a connection change clears the flag, so the current settings must have passed a test.
+            if (!account.IsLastTestPassed)
+                return ServiceResult.Fail("Run a successful Test connection with the current settings before approving this account.");
 
             if (!await _senderRepository.ApproveAsync(id, businessId, actorUserId))
                 return ServiceResult.Fail("The account changed in the meantime. Please reload and try again.");
@@ -225,6 +228,8 @@ public class SenderAccountService
                 return ServiceResult.Fail("Sender account not found.");
             if (account.Status == SenderAccountStatus.Failing && string.IsNullOrEmpty(account.PasswordCipher))
                 return ServiceResult.Fail("Re-enter the mailbox password before resuming this account.");
+            if (!await IsPlatformHostPermittedAsync(businessId, account))
+                return ServiceResult.Fail("The platform mail host is not permitted for this business.");
 
             if (!await _senderRepository.ResumeAsync(id, businessId))
                 return ServiceResult.Fail("Only a paused or failing account that was approved can be resumed.");
@@ -269,9 +274,29 @@ public class SenderAccountService
             }
 
             var stored = (result.IsSuccess ? "Passed: " : "Failed: ") + (SmtpOutcomeClassifier.Redact(result.Message) ?? string.Empty);
-            await _senderRepository.RecordTestResultAsync(id, businessId, stored);
+            await _senderRepository.RecordTestResultAsync(id, businessId, stored, result.IsSuccess);
 
             return result.IsSuccess ? ServiceResult.Ok(id) : ServiceResult.Fail(stored);
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// False only for an account on the platform SMTP host whose business grant does not allow that
+    /// host (R1.17, R2.9). Used by resume and by the dispatcher re-check.
+    /// </summary>
+    public async Task<bool> IsPlatformHostPermittedAsync(int businessId, SenderAccount account)
+    {
+        try
+        {
+            if (!_platformMail.IsPlatformHost(account.Host))
+                return true;
+
+            var grant = await _grantRepository.GetAsync(businessId, PortalModules.ColdOutreach);
+            return grant is { IsPlatformSmtpAllowed: true };
         }
         catch (Exception ex)
         {
@@ -354,8 +379,7 @@ public class SenderAccountService
             _platformMail.AccountUsernames.Any(u => string.Equals(u?.Trim(), username, StringComparison.OrdinalIgnoreCase)))
             errors.Add("Platform mail accounts cannot be used for outreach.");
 
-        if (!string.IsNullOrEmpty(host) && !string.IsNullOrWhiteSpace(_platformMail.SmtpHost) &&
-            string.Equals(_platformMail.SmtpHost.Trim(), host, StringComparison.OrdinalIgnoreCase))
+        if (_platformMail.IsPlatformHost(host))
         {
             var grant = await _grantRepository.GetAsync(businessId, PortalModules.ColdOutreach);
             if (grant is not { IsPlatformSmtpAllowed: true })

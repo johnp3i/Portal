@@ -13,6 +13,46 @@
     </div>
 </div>
 
+@if (ViewBag.ColdOutreach is Portal.Infrastructure.Services.Outreach.ColdOutreachAssistantStatus coldOutreach)
+{
+    <section class="glass card-pad" style="margin-bottom:22px;" data-assistant="cold_outreach">
+        <div style="display:flex;gap:18px;align-items:flex-start;">
+            <div style="width:56px;height:56px;border-radius:16px;flex-shrink:0;background:linear-gradient(135deg,rgba(13,94,166,.10),rgba(87,184,232,.14));display:flex;align-items:center;justify-content:center;">
+                <svg width="26" height="26" fill="none" stroke="#0D5EA6" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>
+            </div>
+            <div style="flex:1;min-width:0;">
+                <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;">
+                    <div style="min-width:0;">
+                        <div style="font-family:'Manrope',sans-serif;font-size:19px;font-weight:700;">Cold Outreach</div>
+                        <div style="font-size:14px;color:#5E7385;margin-top:3px;">Sends approved, low-volume B2B outreach emails to researched prospects from your own mailbox. Off by default.</div>
+                        <div style="font-size:12px;font-weight:700;margin-top:8px;display:inline-flex;align-items:center;gap:6px;color:@(coldOutreach.IsEnabled ? "#129867" : "#5E7385");">
+                            <span style="width:8px;height:8px;border-radius:50%;background:@(coldOutreach.IsEnabled ? "#129867" : "#b6c2ce");"></span>
+                            <span>@(coldOutreach.IsEnabled ? "Enabled — approved emails are sent within the limits" : "Disabled — nothing is sent")</span>
+                        </div>
+                    </div>
+                    <div style="display:flex;gap:8px;">
+                        @if (coldOutreach.IsEnabled)
+                        {
+                            <button class="btn btn-danger" onclick="disableColdOutreach()">Disable and cancel unsent</button>
+                        }
+                        else
+                        {
+                            <button class="btn btn-primary" onclick="enableColdOutreach()" disabled="@(coldOutreach.ActiveSenderCount == 0)">Enable</button>
+                        }
+                    </div>
+                </div>
+                <p style="font-size:12px;color:#5E7385;margin-top:12px;">
+                    @(coldOutreach.ActiveSenderCount == 0
+                        ? "Enabling needs at least one approved, active sender account. "
+                        : $"{coldOutreach.ActiveSenderCount} approved sender account(s). ")
+                    Disabling cancels every Draft, Approved and Queued email of the business. Mail already being submitted is not recalled.
+                    <a href="/Outreach/Senders" style="color:#0D5EA6;font-weight:700;">Sender accounts</a>
+                </p>
+            </div>
+        </div>
+    </section>
+}
+
 @if (!Model.Assistants.Any())
 {
     <section class="glass card-pad">
@@ -381,6 +421,43 @@
 
         function assistantSection(key) {
             return document.querySelector('section[data-assistant="' + key + '"]');
+        }
+
+        // Cold Outreach: its own gated endpoints, never the generic toggle.
+        async function postColdOutreach(url, busyText) {
+            BlockUI.show(busyText);
+            try {
+                var resp = await fetch(url, { method: 'POST', headers: { 'RequestVerificationToken': antiForgery() } });
+                var data = await resp.json();
+                BlockUI.hide();
+                if (data.success) {
+                    Swal.fire({ icon: 'success', title: 'Done', text: data.message, confirmButtonColor: '#0D5EA6' })
+                        .then(function () { window.location.reload(); });
+                } else {
+                    Swal.fire({ icon: 'error', title: 'Error', text: data.message, confirmButtonColor: '#0D5EA6' });
+                }
+            } catch (e) {
+                BlockUI.hide();
+                Swal.fire({ icon: 'error', title: 'Error', text: 'An unexpected error occurred.', confirmButtonColor: '#0D5EA6' });
+            }
+        }
+
+        async function enableColdOutreach() {
+            var answer = await Swal.fire({
+                title: 'Enable the Cold Outreach assistant?',
+                text: 'Approved emails of activated campaigns can then be sent within the daily limits and send windows.',
+                icon: 'question', showCancelButton: true, confirmButtonText: 'Enable', cancelButtonText: 'Cancel', confirmButtonColor: '#0D5EA6'
+            });
+            if (answer.isConfirmed) postColdOutreach('/Outreach/AxPostEnableColdOutreachAssistant', 'Enabling...');
+        }
+
+        async function disableColdOutreach() {
+            var answer = await Swal.fire({
+                title: 'Disable the Cold Outreach assistant?',
+                text: 'Every Draft, Approved and Queued email of the business is cancelled. Mail already submitted to the mail server is not recalled.',
+                icon: 'warning', showCancelButton: true, confirmButtonText: 'Disable and cancel unsent', cancelButtonText: 'Cancel', confirmButtonColor: '#C24A4A'
+            });
+            if (answer.isConfirmed) postColdOutreach('/Outreach/AxPostDisableColdOutreachAssistant', 'Disabling...');
         }
 
         async function toggleAssistant(key, checkbox) {

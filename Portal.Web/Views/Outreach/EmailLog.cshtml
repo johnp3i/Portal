@@ -1,0 +1,225 @@
+@using Portal.Infrastructure.Entities.Outreach
+@using Portal.Infrastructure.Services.Outreach
+@using Portal.Web.Models.Outreach
+@model EmailLogViewModel
+@{
+    ViewData["Title"] = "Email log";
+    var result = Model.Result;
+    var filter = Model.Filter;
+    var culture = System.Globalization.CultureInfo.InvariantCulture;
+
+    string PageUrl(int page)
+    {
+        var query = new List<string>();
+        void Add(string key, string? value) { if (!string.IsNullOrEmpty(value)) query.Add(key + "=" + Uri.EscapeDataString(value)); }
+        Add("campaignId", filter.CampaignId?.ToString(culture));
+        Add("status", Model.Status);
+        Add("senderId", filter.SenderAccountId?.ToString(culture));
+        Add("type", Model.Type);
+        Add("from", filter.FromDate?.ToString("yyyy-MM-dd", culture));
+        Add("to", filter.ToDate?.ToString("yyyy-MM-dd", culture));
+        Add("search", filter.Search);
+        Add("page", page.ToString(culture));
+        return "/Outreach/EmailLog?" + string.Join("&", query);
+    }
+
+    // UTC, plus the sender's local time when it differs (R35.3).
+    string LocalSuffix(DateTime utc, string? timeZoneId)
+    {
+        if (string.IsNullOrWhiteSpace(timeZoneId) || !OutreachSchedule.IsValidTimeZone(timeZoneId))
+            return string.Empty;
+        var local = OutreachSchedule.ToLocal(utc, timeZoneId);
+        return local.ToString("HH:mm", culture) == utc.ToString("HH:mm", culture) && local.Date == utc.Date
+            ? string.Empty
+            : local.ToString("HH:mm", culture) + " sender time";
+    }
+
+    var first = result.TotalCount == 0 ? 0 : (result.Page - 1) * result.PageSize + 1;
+    var last = Math.Min(result.Page * result.PageSize, result.TotalCount);
+    var statuses = new (string Value, string Label)[]
+    {
+        ("", "All"), ("draft", "Draft"), ("waiting", "Approved / Queued"), ("sending", "Sending"),
+        ("accepted", "Accepted"), ("failed", "Failed"), ("unknown", "Unknown"), ("cancelled", "Cancelled")
+    };
+}
+
+@section Head {
+    <link rel="stylesheet" href="~/css/outreach.css?v=2" />
+}
+
+<div class="topbar">
+    <div>
+        <div class="eyebrow"><span class="dot"></span> Prospecting · Email outreach</div>
+        <h1 class="topbar-heading">Email log</h1>
+        <p class="topbar-subtitle">Every campaign email and what happened to it: approved, queued, accepted by the mail server, failed or cancelled. Read-only. Approve, retry, correct and reconcile stay on the prospect page.</p>
+    </div>
+    <div style="display:flex;gap:8px;flex-shrink:0;">
+        <button type="button" class="btn btn-secondary" style="white-space:nowrap;" onclick="oxOpenHelp('oxHelpStatuses')">? How email outreach works</button>
+        <a class="btn btn-secondary" style="white-space:nowrap;" href="/Prospecting/Campaigns">&larr; Back to Campaigns</a>
+    </div>
+</div>
+
+<!-- Summary -->
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:18px;margin-bottom:22px;">
+    <div class="glass" style="padding:20px 22px;border-radius:16px;">
+        <div style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.8px;color:#8a9bac;">Accepted today</div>
+        <div style="font-family:'Manrope',sans-serif;font-size:30px;font-weight:800;color:#129867;letter-spacing:-1px;margin-top:4px;">@result.AcceptedTodayReal</div>
+        <div style="font-size:13px;color:#5a6b7c;">real emails, sender's local day</div>
+    </div>
+    <div class="glass" style="padding:20px 22px;border-radius:16px;">
+        <div style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.8px;color:#8a9bac;">Dry run today</div>
+        <div style="font-family:'Manrope',sans-serif;font-size:30px;font-weight:800;color:#0D5EA6;letter-spacing:-1px;margin-top:4px;">@result.AcceptedTodayDryRun</div>
+        <div style="font-size:13px;color:#5a6b7c;">to the test mailboxes</div>
+    </div>
+    <div class="glass" style="padding:20px 22px;border-radius:16px;">
+        <div style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.8px;color:#8a9bac;">Waiting</div>
+        <div style="font-family:'Manrope',sans-serif;font-size:30px;font-weight:800;color:#C8912E;letter-spacing:-1px;margin-top:4px;">@result.Waiting</div>
+        <div style="font-size:13px;color:#5a6b7c;">approved or queued</div>
+    </div>
+    <div class="glass" style="padding:20px 22px;border-radius:16px;">
+        <div style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.8px;color:#8a9bac;">Problems</div>
+        <div style="font-family:'Manrope',sans-serif;font-size:30px;font-weight:800;color:@(result.Problems > 0 ? "#C24A4A" : "#5a6b7c");letter-spacing:-1px;margin-top:4px;">@result.Problems</div>
+        <div style="font-size:13px;color:#5a6b7c;">failed or unknown</div>
+    </div>
+</div>
+
+<!-- Filters -->
+<section class="glass card-pad" style="margin-bottom:22px;">
+    <form method="get" action="/Outreach/EmailLog" style="display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap;">
+        <div class="field" style="min-width:180px;">
+            <label for="logCampaign">Campaign</label>
+            <select id="logCampaign" name="campaignId">
+                <option value="">All campaigns</option>
+                @foreach (var option in result.Campaigns)
+                {
+                    <option value="@option.Id" selected="@(filter.CampaignId == option.Id)">@option.Name</option>
+                }
+            </select>
+        </div>
+        <div class="field" style="min-width:180px;">
+            <label for="logStatus">Status</label>
+            <select id="logStatus" name="status">
+                @foreach (var option in statuses)
+                {
+                    <option value="@option.Value" selected="@(Model.Status == option.Value)">@option.Label</option>
+                }
+            </select>
+        </div>
+        <div class="field" style="min-width:180px;">
+            <label for="logSender">Sender</label>
+            <select id="logSender" name="senderId">
+                <option value="">All senders</option>
+                @foreach (var option in result.Senders)
+                {
+                    <option value="@option.Id" selected="@(filter.SenderAccountId == option.Id)">@option.Name</option>
+                }
+            </select>
+        </div>
+        <div class="field" style="min-width:180px;">
+            <label for="logType">Type</label>
+            <select id="logType" name="type">
+                <option value="" selected="@(Model.Type == "")">Real and dry run</option>
+                <option value="real" selected="@(Model.Type == "real")">Real only</option>
+                <option value="dryrun" selected="@(Model.Type == "dryrun")">Dry run only</option>
+            </select>
+        </div>
+        <div class="field" style="min-width:180px;">
+            <label for="logFrom">Changed from (UTC)</label>
+            <input id="logFrom" type="date" name="from" value="@filter.FromDate?.ToString("yyyy-MM-dd", culture)" />
+        </div>
+        <div class="field" style="min-width:180px;">
+            <label for="logTo">Changed to (UTC)</label>
+            <input id="logTo" type="date" name="to" value="@filter.ToDate?.ToString("yyyy-MM-dd", culture)" />
+        </div>
+        <div class="field" style="min-width:180px;">
+            <label for="logSearch">Prospect or address</label>
+            <input id="logSearch" name="search" maxlength="100" value="@filter.Search" placeholder="Search" />
+        </div>
+        <div style="padding-bottom:2px;">
+            <button type="submit" class="btn btn-primary">Filter</button>
+            <a href="/Outreach/EmailLog" class="btn btn-secondary">Clear</a>
+        </div>
+    </form>
+</section>
+
+<!-- List -->
+<section class="glass card-pad">
+    @if (result.Items.Count == 0)
+    {
+        <div class="empty-state"><p>No emails match these filters.</p></div>
+    }
+    else
+    {
+        <div class="ox-table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr><th>Last change</th><th>Prospect</th><th>Recipient</th><th>Subject</th><th>Campaign</th><th>Email</th><th>Status</th><th>Reason</th><th></th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in result.Items)
+                    {
+                        var row = item.Row;
+                        var local = LocalSuffix(row.LastChangeUtc, row.SenderTimeZoneId);
+                        <tr>
+                            <td style="white-space:nowrap;">
+                                @row.LastChangeUtc.ToString("d MMM HH:mm", culture) UTC
+                                @if (!string.IsNullOrEmpty(local))
+                                {
+                                    <div class="ox-small ox-muted">@local</div>
+                                }
+                            </td>
+                            <td><a href="/Prospecting/ProspectDetail/@row.ProspectId" style="color:#0D5EA6;font-weight:700;">@row.ProspectName</a></td>
+                            <td class="ox-small" style="@(row.IsDryRun ? "white-space:nowrap;" : "")">@(row.IsDryRun ? row.TestMailboxCount + (row.TestMailboxCount == 1 ? " test mailbox" : " test mailboxes") : row.RecipientAddress)</td>
+                            <td class="ox-small" style="max-width:260px;">@row.Subject</td>
+                            <td class="ox-small">@row.CampaignName</td>
+                            <td style="white-space:nowrap;">
+                                <span class="pill pill-sm pill-grey">@(row.MessageSequence == 2 ? "FOLLOW-UP" : "FIRST")</span>
+                                @if (row.IsDryRun)
+                                {
+                                    <span class="pill pill-sm pill-cyan">DRY RUN</span>
+                                }
+                            </td>
+                            <td><span class="pill pill-sm @ProspectEmailOutreachViewModel.StatusPill(row.Status)">@ProspectEmailOutreachViewModel.StatusLabel(row.Status)</span></td>
+                            <td class="ox-small ox-muted" style="max-width:360px;">
+                                @(string.IsNullOrWhiteSpace(item.Reason) ? (row.Status == OutreachMessageStatus.Accepted ? "Accepted by the mail server" : "—") : item.Reason)
+                            </td>
+                            <td style="text-align:right;"><button type="button" class="btn btn-secondary btn-sm" onclick="oxShowEmailDetail(@row.MessageId)">Details</button></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:18px;flex-wrap:wrap;gap:12px;">
+        <div style="font-size:14px;color:#5a6a7a;">@(result.TotalCount == 0 ? "Showing 0 of 0" : $"Showing {first}-{last} of {result.TotalCount}")</div>
+        <div style="display:flex;gap:6px;">
+            @if (result.Page > 1)
+            {
+                <a class="btn btn-secondary" style="padding:6px 12px;border-radius:8px;font-size:13px;font-weight:700;" href="@PageUrl(result.Page - 1)">Previous</a>
+            }
+            @if (result.Page < result.TotalPages)
+            {
+                <a class="btn btn-secondary" style="padding:6px 12px;border-radius:8px;font-size:13px;font-weight:700;" href="@PageUrl(result.Page + 1)">Next</a>
+            }
+        </div>
+    </div>
+    <div class="ox-note">Times are UTC, with the sender's local time when it differs. The reason of an approved or queued email is checked live with the dispatcher's own rules. "Accepted" means the mail server took the email; it does not prove it reached the inbox. Dry-run emails never count toward the daily cap.</div>
+</section>
+
+<!-- Details -->
+<div id="emailDetailModal" class="modal-overlay" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="emailDetailTitle">
+    <div class="modal-content" style="max-width:900px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px;">
+            <h3 id="emailDetailTitle" style="margin:0;">Email details</h3>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="oxCloseEmailDetail()">Close</button>
+        </div>
+        <div id="emailDetailBody"></div>
+    </div>
+</div>
+
+@await Html.PartialAsync("_OutreachHelp")
+
+@section Scripts {
+    <script src="~/js/outreach/outreach-email-log.js?v=1"></script>
+}

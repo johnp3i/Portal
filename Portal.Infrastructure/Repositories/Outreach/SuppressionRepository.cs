@@ -19,7 +19,7 @@ public record SuppressionInsertResult(bool IsCreated, int SuppressionId);
 public class SuppressionRepository : OutreachRepositoryBase<Suppression>
 {
     public const string SelectColumns = @"
-        [Id], [BusinessId], [KeyType], [KeyValue], [Reason], [Source], [OutcomeRecordId], [CreatedByUserId], [CreatedAtUtc]";
+        [Id], [BusinessId], [SuppressionKeyTypeId], [KeyValue], [Reason], [SuppressionSourceTypeId], [OutcomeRecordId], [CreatedByUserId], [CreatedAtUtc]";
 
     public SuppressionRepository(DbContext context) : base(context) { }
 
@@ -40,10 +40,10 @@ public class SuppressionRepository : OutreachRepositoryBase<Suppression>
                 SELECT {SelectColumns}
                 FROM [outreach].[Suppression]
                 WHERE [outreach].[Suppression].[BusinessId] = @BusinessId
-                  AND (([outreach].[Suppression].[KeyType] = @AddressType AND [outreach].[Suppression].[KeyValue] = @Address)
-                    OR (@Domain IS NOT NULL AND [outreach].[Suppression].[KeyType] = @DomainType
+                  AND (([outreach].[Suppression].[SuppressionKeyTypeId] = @AddressType AND [outreach].[Suppression].[KeyValue] = @Address)
+                    OR (@Domain IS NOT NULL AND [outreach].[Suppression].[SuppressionKeyTypeId] = @DomainType
                         AND [outreach].[Suppression].[KeyValue] = @Domain))
-                ORDER BY [outreach].[Suppression].[KeyType], [outreach].[Suppression].[Id]";
+                ORDER BY [outreach].[Suppression].[SuppressionKeyTypeId], [outreach].[Suppression].[Id]";
 
             return await QueryListAsync(query,
                 new SqlParameter("@BusinessId", businessId),
@@ -88,7 +88,7 @@ public class SuppressionRepository : OutreachRepositoryBase<Suppression>
                     SELECT [outreach].[Suppression].[Id]
                     FROM [outreach].[Suppression] WITH (UPDLOCK, HOLDLOCK)
                     WHERE [outreach].[Suppression].[BusinessId] = @BusinessId
-                      AND [outreach].[Suppression].[KeyType] = @KeyType
+                      AND [outreach].[Suppression].[SuppressionKeyTypeId] = @KeyType
                       AND [outreach].[Suppression].[KeyValue] = @KeyValue);
 
                 IF @ExistingId IS NOT NULL
@@ -97,7 +97,7 @@ public class SuppressionRepository : OutreachRepositoryBase<Suppression>
                     RETURN;
                 END
 
-                INSERT INTO [outreach].[Suppression] ([BusinessId], [KeyType], [KeyValue], [Reason], [Source], [OutcomeRecordId], [CreatedByUserId])
+                INSERT INTO [outreach].[Suppression] ([BusinessId], [SuppressionKeyTypeId], [KeyValue], [Reason], [SuppressionSourceTypeId], [OutcomeRecordId], [CreatedByUserId])
                 VALUES (@BusinessId, @KeyType, @KeyValue, @Reason, @Source, @OutcomeRecordId, @CreatedByUserId);
 
                 SELECT CAST(1 AS BIT), CAST(SCOPE_IDENTITY() AS INT);";

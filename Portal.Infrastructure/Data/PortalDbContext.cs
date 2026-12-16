@@ -3886,6 +3886,7 @@ public class PortalDbContext : DbContext
             entity.Property(e => e.CreatedAtUtc).IsRequired().HasDefaultValueSql("GETUTCDATE()");
 
             // Cold email outreach (migration 236). FKs to [outreach] exist in the database only.
+            entity.Property(e => e.OutreachChannel).HasColumnName("OutreachChannelTypeId");
             entity.Property(e => e.OutreachChannel).IsRequired().HasDefaultValue(Entities.Outreach.OutreachChannel.Call);
             entity.Property(e => e.MarketCode).HasMaxLength(2).IsFixedLength().IsUnicode(false);
             entity.Property(e => e.RegionLabel).HasMaxLength(100);
@@ -4035,6 +4036,8 @@ public class PortalDbContext : DbContext
 
         modelBuilder.Entity<Entities.Outreach.SenderAccount>(entity =>
         {
+            entity.Property(e => e.Status).HasColumnName("SenderAccountStatusTypeId");
+            entity.Property(e => e.SecurityMode).HasColumnName("SmtpSecurityModeTypeId");
             entity.ToTable("SenderAccount", "outreach");
             entity.HasKey(e => e.Id);
             entity.Property(e => e.Host).IsRequired().HasMaxLength(255);
@@ -4078,6 +4081,7 @@ public class PortalDbContext : DbContext
 
         modelBuilder.Entity<Entities.Outreach.CompliancePolicy>(entity =>
         {
+            entity.Property(e => e.Status).HasColumnName("CompliancePolicyStatusTypeId");
             entity.ToTable("CompliancePolicy", "outreach");
             entity.HasKey(e => e.Id);
             entity.Property(e => e.MarketCode).IsRequired().HasMaxLength(2).IsFixedLength().IsUnicode(false);
@@ -4089,12 +4093,14 @@ public class PortalDbContext : DbContext
             entity.HasIndex(e => new { e.BusinessId, e.MarketCode, e.VersionNumber }).IsUnique()
                 .HasDatabaseName("UQ_CompliancePolicy_Business_Market_Version");
             entity.HasIndex(e => new { e.BusinessId, e.MarketCode }).IsUnique()
-                .HasFilter("[Status] = 2")
+                .HasFilter("[CompliancePolicyStatusTypeId] = 2")
                 .HasDatabaseName("UX_CompliancePolicy_Business_Market_Approved");
         });
 
         modelBuilder.Entity<Entities.Outreach.DeliveryFailureRule>(entity =>
         {
+            entity.Property(e => e.Action).HasColumnName("DeliveryFailureActionTypeId");
+            entity.Property(e => e.FailureClass).HasColumnName("DeliveryFailureClassTypeId");
             entity.ToTable("DeliveryFailureRule", "outreach");
             entity.HasKey(e => e.Id);
             entity.Property(e => e.ReasonName).IsRequired().HasMaxLength(100);
@@ -4132,6 +4138,8 @@ public class PortalDbContext : DbContext
 
         modelBuilder.Entity<Entities.Outreach.ReadinessItem>(entity =>
         {
+            entity.Property(e => e.ItemKey).HasColumnName("ReadinessItemKeyTypeId");
+            entity.Property(e => e.ScopeType).HasColumnName("ReadinessScopeTypeId");
             entity.ToTable("ReadinessItem", "outreach");
             entity.HasKey(e => e.Id);
             entity.Property(e => e.IsCompleted).IsRequired().HasDefaultValue(false);
@@ -4162,6 +4170,10 @@ public class PortalDbContext : DbContext
 
         modelBuilder.Entity<Entities.Outreach.OutreachMessage>(entity =>
         {
+            entity.Property(e => e.UnknownResolution).HasColumnName("UnknownResolutionTypeId");
+            entity.Property(e => e.FollowUpReviewState).HasColumnName("FollowUpReviewStateTypeId");
+            entity.Property(e => e.ApprovalKind).HasColumnName("ApprovalKindTypeId");
+            entity.Property(e => e.Status).HasColumnName("OutreachMessageStatusTypeId");
             entity.ToTable("OutreachMessage", "outreach");
             entity.HasKey(e => e.Id);
             entity.Property(e => e.IsDryRun).IsRequired().HasDefaultValue(false);
@@ -4198,6 +4210,8 @@ public class PortalDbContext : DbContext
 
         modelBuilder.Entity<Entities.Outreach.SendAttempt>(entity =>
         {
+            entity.Property(e => e.Decision).HasColumnName("SendDecisionTypeId");
+            entity.Property(e => e.Step).HasColumnName("SendStepTypeId");
             entity.ToTable("SendAttempt", "outreach");
             entity.HasKey(e => e.Id);
             entity.Property(e => e.EnhancedStatusCode).HasMaxLength(10).IsUnicode(false);
@@ -4230,6 +4244,8 @@ public class PortalDbContext : DbContext
 
         modelBuilder.Entity<Entities.Outreach.OutcomeRecord>(entity =>
         {
+            entity.Property(e => e.ReviewStatus).HasColumnName("OutcomeReviewStatusTypeId");
+            entity.Property(e => e.OutcomeType).HasColumnName("OutcomeTypeId");
             entity.ToTable("OutcomeRecord", "outreach");
             entity.HasKey(e => e.Id);
             entity.Property(e => e.Note).HasMaxLength(2000);
@@ -4247,6 +4263,8 @@ public class PortalDbContext : DbContext
 
         modelBuilder.Entity<Entities.Outreach.Suppression>(entity =>
         {
+            entity.Property(e => e.Source).HasColumnName("SuppressionSourceTypeId");
+            entity.Property(e => e.KeyType).HasColumnName("SuppressionKeyTypeId");
             entity.ToTable("Suppression", "outreach");
             entity.HasKey(e => e.Id);
             entity.Property(e => e.KeyValue).IsRequired().HasMaxLength(320);
