@@ -1,0 +1,264 @@
+@using Portal.Infrastructure.Entities.Outreach
+@using Portal.Infrastructure.Services.Outreach
+@using Portal.Web.Models.Outreach
+@model AssistantPageViewModel
+@{
+    ViewData["Title"] = "Cold Outreach assistant";
+    var overview = Model.Overview;
+    var activity = Model.Activity;
+    var culture = System.Globalization.CultureInfo.InvariantCulture;
+
+    string LocalTime(DateTime utc, string timeZoneId, DateTime nowUtc)
+    {
+        if (!OutreachSchedule.TryGetTimeZone(timeZoneId, out _))
+            return utc.ToString("d MMM HH:mm", culture) + " UTC";
+        var local = OutreachSchedule.ToLocal(utc, timeZoneId);
+        var today = OutreachSchedule.ToLocal(nowUtc, timeZoneId).Date;
+        var day = local.Date == today ? "Today" : local.Date == today.AddDays(1) ? "Tomorrow" : local.ToString("ddd d MMM", culture);
+        return $"{day} {local:HH:mm}";
+    }
+
+    string PageUrl(int page)
+    {
+        var query = new List<string>();
+        if (!string.IsNullOrEmpty(Model.Area)) query.Add("area=" + Uri.EscapeDataString(Model.Area));
+        query.Add("page=" + page.ToString(culture));
+        return "/Outreach/Assistant?" + string.Join("&", query) + "#oxActivity";
+    }
+
+    var now = DateTime.UtcNow;
+    var first = activity.TotalCount == 0 ? 0 : (activity.Page - 1) * activity.PageSize + 1;
+    var last = Math.Min(activity.Page * activity.PageSize, activity.TotalCount);
+}
+
+@section Head {
+    <link rel="stylesheet" href="~/css/outreach.css?v=3" />
+}
+
+@Html.AntiForgeryToken()
+
+<div class="topbar">
+    <div>
+        <div class="eyebrow"><span class="dot"></span> Digital Assistants · Cold Outreach</div>
+        <h1 class="topbar-heading">Cold Outreach assistant</h1>
+        <p class="topbar-subtitle">Turns sending on or off for your business and sets the limits per campaign. Every change is logged with your name and the time.</p>
+    </div>
+    <div style="display:flex;gap:8px;flex-shrink:0;">
+        <button type="button" class="btn btn-secondary" style="white-space:nowrap;" onclick="oxOpenHelp()">? How email outreach works</button>
+        <a class="btn btn-secondary" style="white-space:nowrap;" href="/Assistants">&larr; Back to Digital Assistants</a>
+    </div>
+</div>
+
+<!-- Status and today -->
+<section class="glass card-pad" style="margin-bottom:22px;">
+    <div class="ox-two">
+        <div>
+            <div class="ox-section-label">Assistant status</div>
+            <div style="display:flex;align-items:center;gap:8px;font-weight:700;color:@(Model.Status.IsEnabled ? "#129867" : "#5E7385");">
+                <span style="width:10px;height:10px;border-radius:50%;background:@(Model.Status.IsEnabled ? "#129867" : "#b6c2ce");"></span>
+                @(Model.Status.IsEnabled ? "Enabled — approved emails are sent within the limits" : "Disabled — nothing is sent")
+            </div>
+            <p class="ox-small ox-muted" style="margin-top:10px;">Disabling cancels every Draft, Approved and Queued email of the business and needs a reason. Mail already submitted to the mail server is not recalled.</p>
+            <div class="ox-actions">
+                @if (Model.Status.IsEnabled)
+                {
+                    <button type="button" class="btn btn-danger" onclick="oxAssistantDisable()">Disable and cancel unsent</button>
+                }
+                else
+                {
+                    <button type="button" class="btn btn-primary" onclick="oxAssistantEnable()" disabled="@(Model.Status.ActiveSenderCount == 0)">Enable</button>
+                    @if (Model.Status.ActiveSenderCount == 0)
+                    {
+                        <span class="ox-small ox-muted" style="align-self:center;">Enabling needs an approved, active <a href="/Outreach/Senders" style="color:#0D5EA6;font-weight:700;">sender account</a>.</span>
+                    }
+                }
+            </div>
+        </div>
+        <div>
+            <div class="ox-section-label">Today <span class="ox-muted" style="text-transform:none;letter-spacing:0;font-weight:600;">(each sender in its own time zone)</span></div>
+            @if (overview.Senders.Count == 0)
+            {
+                <p class="ox-small ox-muted">No approved sender account yet.</p>
+            }
+            @foreach (var sender in overview.Senders)
+            {
+                <div style="padding:10px 0;border-bottom:1px solid rgba(13,94,166,.08);">
+                    <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+                        <b>@sender.DisplayName <span class="ox-small ox-muted" style="font-weight:600;">@sender.FromAddress · @sender.TimeZoneId</span></b>
+                        @if (sender.Status != SenderAccountStatus.Active)
+                        {
+                            <span class="pill pill-sm @(sender.Status == SenderAccountStatus.Failing ? "pill-red" : "pill-amber")">@sender.Status.ToString().ToUpperInvariant()</span>
+                        }
+                    </div>
+                    <div class="ox-grid3" style="margin-top:6px;">
+                        <div><div class="ox-small ox-muted">Sent today</div><b>@sender.UsedToday of @sender.DailyCap</b></div>
+                        <div><div class="ox-small ox-muted">Remaining cap</div><b>@sender.Remaining</b></div>
+                        <div>
+                            <div class="ox-small ox-muted">Next scheduled send</div>
+                            @if (sender.NextSendUtc.HasValue)
+                            {
+                                <b>@LocalTime(sender.NextSendUtc.Value, sender.TimeZoneId, now)</b>
+                                <div class="ox-small ox-muted">@sender.QueuedCount queued</div>
+                            }
+                            else
+                            {
+                                <b>None</b>
+                                <div class="ox-small ox-muted">@sender.NoSendReason</div>
+                            }
+                        </div>
+                    </div>
+                </div>
+            }
+            <div style="display:flex;justify-content:space-between;align-items:center;padding-top:10px;">
+                <span>Emails in Unknown status</span>
+                <b>
+                    <span class="pill pill-sm @(overview.UnknownCount > 0 ? "pill-amber" : "pill-grey")">@overview.UnknownCount</span>
+                    @if (overview.UnknownCount > 0)
+                    {
+                        <a href="/Outreach/DeliveryProblems?status=unknown" style="color:#0D5EA6;margin-left:6px;">Reconcile</a>
+                    }
+                </b>
+            </div>
+            <p class="ox-small ox-muted" style="margin-top:8px;">"Sent today" counts every email the daily cap was used for, including ones in Unknown status. The next send can still wait on a campaign limit or a check made just before sending.</p>
+        </div>
+    </div>
+</section>
+
+<!-- Limits per campaign -->
+<section class="glass card-pad" style="margin-bottom:22px;" id="oxLimits">
+    <div class="ox-section-label">Limits per campaign</div>
+    @if (Model.Limits.Count == 0)
+    {
+        <div class="empty-state"><p>No open email campaign yet. Set a campaign's channel to Email on its email settings page.</p></div>
+    }
+    else
+    {
+        <div class="ox-table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Campaign</th><th>Sender account</th>
+                        <th style="text-align:right;">Account daily cap</th>
+                        <th style="text-align:right;">Campaign daily limit</th>
+                        <th style="text-align:right;">Platform ceiling</th>
+                        <th style="text-align:right;">Effective limit</th>
+                        <th style="text-align:right;">Follow-up delay (business days)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in Model.Limits)
+                    {
+                        <tr data-campaign-id="@row.CampaignId" data-campaign-name="@row.CampaignName">
+                            <td><a href="/Outreach/Campaign/@row.CampaignId" style="color:#0D5EA6;font-weight:700;">@row.CampaignName</a></td>
+                            <td class="ox-small">@(row.SenderName ?? "No sender yet")</td>
+                            <td style="text-align:right;">
+                                @if (row.SenderId.HasValue && row.IsSenderCapEditable)
+                                {
+                                    <input type="number" min="1" max="@Model.PlatformCeiling" step="1" class="ox-limit-input" style="width:76px;"
+                                           data-sender-id="@row.SenderId" data-sender-name="@row.SenderName" value="@row.SenderDailyCap"
+                                           aria-label="Account daily cap of @row.SenderName" />
+                                    <div class="ox-hint">Sender account</div>
+                                }
+                                else if (row.SenderId.HasValue)
+                                {
+                                    <span class="ox-muted">@row.SenderDailyCap (shared)</span>
+                                }
+                                else
+                                {
+                                    <span class="ox-muted">—</span>
+                                }
+                            </td>
+                            <td style="text-align:right;">
+                                <input type="number" min="1" max="@Model.PlatformCeiling" step="1" class="ox-limit-input" style="width:76px;"
+                                       data-field="limit" value="@row.EmailDailyLimit" aria-label="Campaign daily limit of @row.CampaignName" />
+                                <div class="ox-hint">@(row.IsLimitStored ? "Campaign limits" : "Default")</div>
+                            </td>
+                            <td style="text-align:right;">@Model.PlatformCeiling<div class="ox-hint">Platform ceiling</div></td>
+                            <td style="text-align:right;">
+                                <b>@row.EffectiveDailyLimit</b>
+                                @if (row.LimitedBy != null)
+                                {
+                                    <div><span class="pill pill-sm pill-amber">limited by @row.LimitedBy</span></div>
+                                }
+                            </td>
+                            <td style="text-align:right;">
+                                <input type="number" min="1" max="@Model.MaxFollowUpDelay" step="1" class="ox-limit-input" style="width:76px;"
+                                       data-field="delay" value="@row.FollowUpDelayBusinessDays" aria-label="Follow-up delay of @row.CampaignName" />
+                                <div class="ox-hint">@(row.IsLimitStored ? "Campaign limits" : "Default")</div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <div class="ox-note">The lowest of the account cap, the campaign limit and the platform ceiling (@Model.PlatformCeiling) always applies. The account cap is shared by every campaign that uses the same sender. Caps and limits are whole numbers from 1 to @Model.PlatformCeiling; the follow-up delay is 1 to @Model.MaxFollowUpDelay business days. If any value is invalid nothing is saved. Changes apply from the next dispatcher cycle, never to an email already being sent, and every changed value is logged. The weekly target never raises a limit.</div>
+        <div class="ox-actions"><button type="button" class="btn btn-primary" onclick="oxSaveLimits()">Save limits</button></div>
+    }
+</section>
+
+<!-- Activity log (from the outreach audit trail) -->
+<section class="glass card-pad" id="oxActivity">
+    <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:14px;flex-wrap:wrap;margin-bottom:12px;">
+        <div class="ox-section-label" style="margin-bottom:0;">Activity log</div>
+        <form method="get" action="/Outreach/Assistant#oxActivity" style="display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap;">
+            <div class="field" style="min-width:180px;">
+                <label for="oxArea">Show</label>
+                <select id="oxArea" name="area" onchange="this.form.submit()">
+                    <option value="" selected="@(Model.Area == "")">Everything</option>
+                    <option value="settings" selected="@(Model.Area == "settings")">Assistant, limits and pauses</option>
+                    <option value="emails" selected="@(Model.Area == "emails")">Emails, outcomes and suppressions</option>
+                </select>
+            </div>
+        </form>
+    </div>
+    @if (activity.Rows.Count == 0)
+    {
+        <div class="empty-state"><p>No activity yet.</p></div>
+    }
+    else
+    {
+        <div class="ox-table-wrap">
+            <table class="data-table">
+                <thead><tr><th>When (UTC)</th><th>Area</th><th>Action</th><th>Detail</th><th>By</th></tr></thead>
+                <tbody>
+                    @foreach (var row in activity.Rows)
+                    {
+                        <tr>
+                            <td style="white-space:nowrap;">@row.AtUtc.ToString("d MMM yyyy HH:mm", culture)</td>
+                            <td class="ox-small" style="white-space:nowrap;">
+                                @row.Area
+                                @if (row.EntityType == "OutreachMessage" && row.EntityId.HasValue)
+                                {
+                                    <span class="ox-muted">#@row.EntityId</span>
+                                }
+                            </td>
+                            <td style="white-space:nowrap;"><b>@row.Action</b></td>
+                            <td class="ox-small" style="max-width:420px;">@(string.IsNullOrWhiteSpace(row.Detail) ? "—" : row.Detail)</td>
+                            <td class="ox-small" style="white-space:nowrap;">@Model.ActedBy(row.ActedByUserId)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:18px;flex-wrap:wrap;gap:12px;">
+        <div style="font-size:14px;color:#5a6a7a;">@(activity.TotalCount == 0 ? "Showing 0 of 0" : $"Showing {first}-{last} of {activity.TotalCount}")</div>
+        <div style="display:flex;gap:6px;">
+            @if (activity.Page > 1)
+            {
+                <a class="btn btn-secondary" style="padding:6px 12px;border-radius:8px;font-size:13px;font-weight:700;" href="@PageUrl(activity.Page - 1)">Previous</a>
+            }
+            @if (activity.Page < activity.TotalPages)
+            {
+                <a class="btn btn-secondary" style="padding:6px 12px;border-radius:8px;font-size:13px;font-weight:700;" href="@PageUrl(activity.Page + 1)">Next</a>
+            }
+        </div>
+    </div>
+    <div class="ox-note">Read from the outreach audit trail, which cannot be edited or deleted. Email results (accepted, failed, unknown) carry the email number and never its text.</div>
+</section>
+
+@await Html.PartialAsync("_OutreachHelp")
+
+@section Scripts {
+    <script src="~/js/outreach/outreach-assistant.js?v=1"></script>
+}

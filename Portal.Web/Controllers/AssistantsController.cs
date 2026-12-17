@@ -46,7 +46,8 @@ public class AssistantsController : Controller
     }
 
     [HttpGet]
-    public async Task<IActionResult> Index()
+    public async Task<IActionResult> Index(
+        [FromServices] Portal.Infrastructure.Services.Outreach.ColdOutreachLimitsService coldOutreachLimits)
     {
         try
         {
@@ -69,7 +70,11 @@ public class AssistantsController : Controller
             {
                 isOutreachEntitled = await _outreachGate.IsEntitledAsync(businessId);
                 if (isOutreachEntitled)
+                {
                     ViewBag.ColdOutreach = await _coldOutreachAssistant.GetStatusAsync(businessId);
+                    // Today's figures on the card (R28.10).
+                    ViewBag.ColdOutreachOverview = await coldOutreachLimits.GetOverviewAsync(businessId, DateTime.UtcNow);
+                }
             }
             catch (Exception ex)
             {

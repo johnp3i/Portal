@@ -17,6 +17,7 @@ public record ColdOutreachAssistantStatus(bool IsEnabled, int ActiveSenderCount)
 /// </summary>
 public class ColdOutreachAssistantService
 {
+    public const int MaxReasonLength = 500;
     private const string AuditEntity = "ColdOutreachAssistant";
 
     private readonly BusinessEnhancedModuleRepository _grantRepository;
@@ -76,17 +77,24 @@ public class ColdOutreachAssistantService
         }
     }
 
-    /// <summary>Disables and cancels unsent messages in one transaction; returns the number cancelled.</summary>
-    public async Task<ServiceResult<int>> DisableAsync(int businessId, string userId)
+    /// <summary>
+    /// Disables and cancels unsent messages in one transaction; returns the number cancelled. The
+    /// kill switch needs a reason of 1 to 500 characters (R25.2), recorded with the user and time.
+    /// </summary>
+    public async Task<ServiceResult<int>> DisableAsync(int businessId, string? reason, string userId)
     {
         try
         {
+            var trimmed = reason?.Trim();
+            if (string.IsNullOrEmpty(trimmed) || trimmed.Length > MaxReasonLength)
+                return ServiceResult<int>.Fail($"A reason of 1 to {MaxReasonLength} characters is required.");
+
             var cancelled = await _transaction.RunAsync(async () =>
             {
                 if (!await _grantRepository.SetAssistantEnabledAsync(businessId, PortalModules.ColdOutreach, false))
                     throw new InvalidOperationException("The Cold Outreach assistant type is missing (migration 237).");
-                var count = await _messageRepository.CancelUnsentForBusinessAsync(businessId, "Cold Outreach assistant disabled");
-                await AuditAsync(businessId, "Disabled", userId, $"Cold Outreach assistant disabled; {count} unsent message(s) cancelled.");
+                var count = await _messageRepository.CancelUnsentForBusinessAsync(businessId, "Cold Outreach assistant disabled: " + trimmed);
+                await AuditAsync(businessId, "Disabled", userId, $"Cold Outreach assistant disabled: {trimmed}. {count} unsent message(s) cancelled.");
                 return count;
             });
             return ServiceResult<int>.Ok(cancelled);

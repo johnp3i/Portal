@@ -291,7 +291,7 @@ public class DispatcherClaimIntegrationTests
             using (var scope = provider.CreateScope())
             {
                 var assistant = scope.ServiceProvider.GetRequiredService<ColdOutreachAssistantService>();
-                var disabled = await assistant.DisableAsync(BusinessId, "user-1");
+                var disabled = await assistant.DisableAsync(BusinessId, "Test: stop everything", "user-1");
                 Assert.True(disabled.Success);
                 Assert.True(disabled.Data >= 1);
                 Assert.False((await assistant.GetStatusAsync(BusinessId)).IsEnabled);

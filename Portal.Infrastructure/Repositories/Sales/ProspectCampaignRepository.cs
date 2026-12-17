@@ -160,6 +160,32 @@ public class ProspectCampaignRepository : GenericStoredProcedureRepository<Prosp
         }
     }
 
+    /// <summary>
+    /// Every campaign of a business, bypassing the global query filter and filtering on the explicit
+    /// businessId instead (outreach reads, like <see cref="GetByIdUnfilteredAsync"/>). Not tracked;
+    /// the caller orders the result.
+    /// </summary>
+    public async Task<List<ProspectCampaign>> GetAllByBusinessUnfilteredAsync(int businessId)
+    {
+        try
+        {
+            var query = $@"
+                SELECT {SelectColumns}
+                FROM [sales].[ProspectCampaign]
+                WHERE [BusinessId] = @BusinessId";
+
+            return await _context.Set<ProspectCampaign>()
+                .FromSqlRaw(query, new SqlParameter("@BusinessId", businessId))
+                .IgnoreQueryFilters()
+                .AsNoTracking()
+                .ToListAsync();
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
     // ------------------------------------------------------------------ cold email outreach writes
     // The generic InsertAsync/UpdateAsync never touch the outreach columns; these methods are the
     // only writers, each scoped by the explicit businessId.

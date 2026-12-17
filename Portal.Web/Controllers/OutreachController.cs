@@ -39,6 +39,7 @@ public class OutreachController : Controller
     private readonly OutcomeService _outcomeService;
     private readonly DeliveryProblemService _deliveryProblemService;
     private readonly ReviewQueueService _reviewQueueService;
+    private readonly ColdOutreachLimitsService _limitsService;
     private readonly ILogger<OutreachController> _logger;
 
     public OutreachController(
@@ -59,8 +60,10 @@ public class OutreachController : Controller
         OutcomeService outcomeService,
         DeliveryProblemService deliveryProblemService,
         ReviewQueueService reviewQueueService,
+        ColdOutreachLimitsService limitsService,
         ILogger<OutreachController> logger)
     {
+        _limitsService = limitsService;
         _reviewQueueService = reviewQueueService;
         _outcomeService = outcomeService;
         _deliveryProblemService = deliveryProblemService;
@@ -957,6 +960,72 @@ public class OutreachController : Controller
         }
     }
 
+    // ================================================================== Cold Outreach assistant page (task 17.1, mockup tab 2)
+
+    /// <summary>
+    /// The assistant switch, today's figures per sender, the limits of every open email campaign and
+    /// the activity log from the outreach audit trail (15 per page, area filter in the query string).
+    /// </summary>
+    [HttpGet]
+    public async Task<IActionResult> Assistant(string? area, int page = 1)
+    {
+        try
+        {
+            var activityArea = Enum.TryParse<AssistantActivityArea>(area, true, out var parsed) ? parsed : AssistantActivityArea.All;
+            var activity = await _limitsService.GetActivityAsync(BusinessId, activityArea, Math.Max(page, 1));
+            return View(new AssistantPageViewModel
+            {
+                Status = await _assistantService.GetStatusAsync(BusinessId),
+                Overview = await _limitsService.GetOverviewAsync(BusinessId, DateTime.UtcNow),
+                Limits = await _limitsService.GetLimitRowsAsync(BusinessId),
+                Activity = activity,
+                Area = activityArea == AssistantActivityArea.All ? "" : activityArea.ToString().ToLowerInvariant(),
+                UserNames = await _userNameResolver.ResolveNamesAsync(activity.Rows.Select(row => row.ActedByUserId)),
+                PlatformCeiling = _options.MaxDailyCap,
+                MaxFollowUpDelay = _options.MaxFollowUpDelayBusinessDays
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to load the Cold Outreach assistant page");
+            TempData["Error"] = "The Cold Outreach assistant page could not be loaded. Please try again.";
+            return RedirectToAction("Index", "Assistants");
+        }
+    }
+
+    /// <summary>Saves every limit or none (R28.15, R28.16); one audit entry per changed value (R28.17).</summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AxPostSaveAssistantLimits([FromBody] SaveAssistantLimitsRequest request)
+    {
+        try
+        {
+            if (request == null)
+                return Json(new { success = false, message = "Nothing to save." });
+
+            var result = await _limitsService.SaveLimitsAsync(BusinessId,
+                (request.Campaigns ?? new()).Select(item => new CampaignLimitInput(item.CampaignId, item.EmailDailyLimit, item.FollowUpDelayBusinessDays)).ToList(),
+                (request.Senders ?? new()).Select(item => new SenderCapInput(item.SenderId, item.DailyCap)).ToList(),
+                UserId);
+            if (!result.Success)
+                return Json(new { success = false, message = result.Message });
+
+            return Json(new
+            {
+                success = true,
+                message = result.Data == 0
+                    ? "Nothing changed."
+                    : $"{result.Data} value(s) changed and logged. The dispatcher uses them from its next cycle."
+            });
+        }
+        catch (Exception ex)
+        {
+            // One transaction: a failure leaves every previous value in place.
+            _logger.LogError(ex, "Failed to save the Cold Outreach limits");
+            return Json(new { success = false, message = "The limits were not saved and every previous value is kept. Please try again." });
+        }
+    }
+
     // ================================================================== Cold Outreach assistant card (task 11.3)
 
     [HttpPost]
@@ -977,11 +1046,11 @@ public class OutreachController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> AxPostDisableColdOutreachAssistant()
+    public async Task<IActionResult> AxPostDisableColdOutreachAssistant([FromBody] DisableAssistantRequest request)
     {
         try
         {
-            var result = await _assistantService.DisableAsync(BusinessId, UserId);
+            var result = await _assistantService.DisableAsync(BusinessId, request?.Reason, UserId);
             return Json(new
             {
                 success = result.Success,

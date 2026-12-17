@@ -19,7 +19,11 @@ public class OutreachMessageBuilderTests
         var built = OutreachMessageBuilder.Build(Input());
 
         Assert.EndsWith("@pro.example", built.MessageId);
-        Assert.DoesNotContain(Environment.MachineName, built.MessageId, StringComparison.OrdinalIgnoreCase);
+        // The domain part must never be the machine name. The random left part is not checked: a
+        // short machine name such as "PC" can appear in it by chance.
+        var domain = built.MessageId[(built.MessageId.LastIndexOf('@') + 1)..];
+        Assert.False(domain.StartsWith(Environment.MachineName + ".", StringComparison.OrdinalIgnoreCase)
+                     || domain.Equals(Environment.MachineName, StringComparison.OrdinalIgnoreCase), domain);
         Assert.Equal(built.MessageId, built.Mime.MessageId);
         Assert.Equal("<" + built.MessageId + ">", built.Mime.Headers[HeaderId.MessageId]);
     }

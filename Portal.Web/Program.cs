@@ -486,6 +486,7 @@ builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.OptOutService
 builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.SuppressionListService>();
 builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.DeliveryProblemService>();
 builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.ReviewQueueService>();
+builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.ColdOutreachLimitsService>();
 builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.OutcomeService>();
 builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.ColdOutreachReportService>();
 

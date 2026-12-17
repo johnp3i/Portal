@@ -94,6 +94,57 @@ public class AuditEntryRepository : OutreachRepositoryBase<AuditEntry>
         }
     }
 
+    /// <summary>
+    /// One page of a business's entries, newest first, optionally limited to some entity types
+    /// (the Cold Outreach activity log). The type list is passed as parameters, never inlined.
+    /// </summary>
+    public async Task<(List<AuditEntry> Rows, int TotalCount)> GetPageForBusinessAsync(int businessId,
+        IReadOnlyCollection<string>? entityTypes, int page, int pageSize)
+    {
+        try
+        {
+            var parameters = new List<SqlParameter> { new("@BusinessId", businessId) };
+            var typeFilter = string.Empty;
+            if (entityTypes is { Count: > 0 })
+            {
+                var names = entityTypes.Select((type, index) =>
+                {
+                    parameters.Add(new SqlParameter("@Type" + index, type));
+                    return "@Type" + index;
+                }).ToList();
+                typeFilter = $" AND [outreach].[AuditEntry].[EntityType] IN ({string.Join(", ", names)})";
+            }
+
+            var where = "WHERE [outreach].[AuditEntry].[BusinessId] = @BusinessId" + typeFilter;
+            var total = await ScalarAsync<int>("SELECT COUNT(*) FROM [outreach].[AuditEntry] " + where,
+                parameters.Select(Clone).ToArray());
+            if (total == 0)
+                return (new List<AuditEntry>(), 0);
+
+            var totalPages = (int)Math.Ceiling((double)total / pageSize);
+            page = Math.Clamp(page, 1, totalPages);
+            var pageParameters = parameters.Select(Clone).ToList();
+            pageParameters.Add(new SqlParameter("@Offset", (page - 1) * pageSize));
+            pageParameters.Add(new SqlParameter("@PageSize", pageSize));
+
+            var query = $@"
+                SELECT {SelectColumns}
+                FROM [outreach].[AuditEntry]
+                {where}
+                ORDER BY [outreach].[AuditEntry].[Id] DESC
+                OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY";
+
+            return (await QueryListAsync(query, pageParameters.ToArray()), total);
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    // A SqlParameter belongs to one command, so each query gets its own copies.
+    private static SqlParameter Clone(SqlParameter parameter) => new(parameter.ParameterName, parameter.Value);
+
     /// <summary>Most recent entries of a business, newest first.</summary>
     public async Task<List<AuditEntry>> GetRecentForBusinessAsync(int businessId, int take)
     {

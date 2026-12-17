@@ -261,6 +261,51 @@ public class SuppressionListViewModel
     };
 }
 
+/// <summary>The Cold Outreach assistant page (task 17.1, mockup tab 2).</summary>
+public class AssistantPageViewModel
+{
+    public required Portal.Infrastructure.Services.Outreach.ColdOutreachAssistantStatus Status { get; init; }
+    public required Portal.Infrastructure.Services.Outreach.AssistantOverview Overview { get; init; }
+    public List<Portal.Infrastructure.Services.Outreach.CampaignLimitRow> Limits { get; init; } = new();
+    public required Portal.Infrastructure.Services.Outreach.AssistantActivityPage Activity { get; init; }
+
+    /// <summary>"settings", "emails" or "" for all, as in the query string.</summary>
+    public string Area { get; init; } = "";
+    public Dictionary<string, string> UserNames { get; init; } = new();
+    public int PlatformCeiling { get; init; }
+    public int MaxFollowUpDelay { get; init; }
+
+    public string ActedBy(string? userId) => string.IsNullOrEmpty(userId) || userId == "system"
+        ? "System"
+        : UserNames.TryGetValue(userId, out var name) ? name : "Unknown user";
+}
+
+/// <summary>Disable the Cold Outreach assistant; the kill switch needs a reason (R25.2).</summary>
+public class DisableAssistantRequest
+{
+    public string? Reason { get; set; }
+}
+
+/// <summary>Every limit of the assistant page in one save (R28.15, R28.16).</summary>
+public class SaveAssistantLimitsRequest
+{
+    public List<CampaignLimitItem>? Campaigns { get; set; }
+    public List<SenderCapItem>? Senders { get; set; }
+
+    public class CampaignLimitItem
+    {
+        public int CampaignId { get; set; }
+        public int? EmailDailyLimit { get; set; }
+        public int? FollowUpDelayBusinessDays { get; set; }
+    }
+
+    public class SenderCapItem
+    {
+        public int SenderId { get; set; }
+        public int? DailyCap { get; set; }
+    }
+}
+
 /// <summary>The Review_Queue of one campaign (task 15.1, mockup tab 7).</summary>
 public class ReviewQueueViewModel
 {

@@ -297,6 +297,31 @@ public class SenderAccountRepository : OutreachRepositoryBase<SenderAccount>
     }
 
     /// <summary>
+    /// Changes only the Daily_Cap (R2.16, R14.11). Not a connection field, so the approval and the
+    /// status stay as they are; the dispatcher reads the new value on its next cycle.
+    /// </summary>
+    public async Task<bool> UpdateDailyCapAsync(int id, int businessId, int dailyCap)
+    {
+        try
+        {
+            const string query = @"
+                UPDATE [outreach].[SenderAccount]
+                SET [DailyCap] = @DailyCap, [UpdatedAtUtc] = GETUTCDATE()
+                WHERE [Id] = @Id AND [BusinessId] = @BusinessId";
+
+            var rows = await ExecuteAsync(query,
+                new SqlParameter("@Id", id),
+                new SqlParameter("@BusinessId", businessId),
+                new SqlParameter("@DailyCap", dailyCap));
+            return rows == 1;
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    /// <summary>
     /// Paused or Failing -> Active, only for an approved account; resets the failure counter.
     /// The service requires and audits the 1 to 500 character reason (R17).
     /// </summary>

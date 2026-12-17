@@ -344,12 +344,14 @@ All new code follows the workspace rules: full table names with no aliases in SQ
   - [x] 16b.4 Tests: the figures and "nothing to report" on SQL, and the composer skip rules
   - _Requirements: 37.1 to 37.7_
 
-- [ ] 17. Assistant limits and kill switches
-  - [ ] 17.1 Implement the assistant card metrics and the limits screen
+- [x] 17. Assistant limits and kill switches
+  - [x] 17.1 Implement the assistant card metrics and the limits screen
+    - Done (founder decisions): a separate page `/Outreach/Assistant` (in `OutreachController`, which already carries the outreach gates, instead of a new controller), opened from a "Limits and activity" button on the card. Today's figures per active, paused or failing sender in its own time zone (used of cap, remaining, next scheduled send or why none, queued count) and the business Unknown count with a Reconcile link, on the page and on the card (`ColdOutreachLimitsService.GetOverviewAsync`, `NextSend` is pure). Limits screen: every open email campaign with the sender cap (edited on the first row of each sender, "shared" on the others), campaign daily limit, platform ceiling, effective limit with "limited by", follow-up delay and the source of each value; one all-or-nothing save (`AxPostSaveAssistantLimits`) that names every invalid field and range, then writes only changed values in one transaction with one audit entry each (`SenderAccountRepository.UpdateDailyCapAsync` changes the cap without touching approval). Activity log: no new table, read from `[outreach].[AuditEntry]` (assistant, campaign, sender, email results, outcomes, suppressions), filter by area, 15 per page; R28.11 was already met by `OutreachDispatchService.LogOutcomeAsync`. The Cold Outreach Daily Report keeps its own outbox log on its card. Tests `Unit/Outreach/ColdOutreachLimitsServiceTests`, `Integration/Outreach/ColdOutreachLimitsIntegrationTests`
     - `OutreachAssistantController`: card metrics (sent today, remaining cap, next send time, Unknown count) and the limits screen with whole-save validation, source and effective limit per value, and one activity log entry per changed value, following mockup tab 2
     - _Requirements: 14.11, 14.12, 28.10 to 28.19_
 
-  - [ ] 17.2 Implement the kill switches
+  - [x] 17.2 Implement the kill switches
+    - Done: campaign pause/resume (task 14.5 buttons) and sender pause/resume already met R25 (reason 1 to 500, one transaction with the cancellations and the audit entry, resume with reason). Added the required reason to "Disable and cancel unsent" (`ColdOutreachAssistantService.DisableAsync(businessId, reason, userId)`, on the card and the assistant page), recorded in the audit entry and the cancellation reason. Enabling needs no reason (R25.8 covers campaign and sender resume only)
     - Pause campaign (using the pause method of task 8.7) and pause or disable sender (the service methods and the sender pause and resume actions exist from tasks 8 and 11; add what is missing, such as the campaign pause and resume buttons), and check that the disable-assistant switch built in task 11 (`ColdOutreachAssistantService`) meets the same rules; each with a required reason of 1 to 500 characters, one transaction that records user, time, scope and reason and cancels unsent messages in scope, rollback on failure, the "submitted mail is not recalled" statement, and resume with reason
     - _Requirements: 17.7, 17.8, 25.1 to 25.9_
 

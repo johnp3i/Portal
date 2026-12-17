@@ -31,6 +31,7 @@
                         </div>
                     </div>
                     <div style="display:flex;gap:8px;">
+                        <a class="btn btn-secondary" href="/Outreach/Assistant">Limits and activity</a>
                         @if (coldOutreach.IsEnabled)
                         {
                             <button class="btn btn-danger" onclick="disableColdOutreach()">Disable and cancel unsent</button>
@@ -48,6 +49,29 @@
                     Disabling cancels every Draft, Approved and Queued email of the business. Mail already being submitted is not recalled.
                     <a href="/Outreach/Senders" style="color:#0D5EA6;font-weight:700;">Sender accounts</a>
                 </p>
+                @if (ViewBag.ColdOutreachOverview is Portal.Infrastructure.Services.Outreach.AssistantOverview overview)
+                {
+                    <div style="display:flex;gap:22px;flex-wrap:wrap;margin-top:12px;font-size:13px;">
+                        @foreach (var sender in overview.Senders)
+                        {
+                            var next = sender.NextSendUtc.HasValue && Portal.Infrastructure.Services.Outreach.OutreachSchedule.TryGetTimeZone(sender.TimeZoneId, out _)
+                                ? Portal.Infrastructure.Services.Outreach.OutreachSchedule.ToLocal(sender.NextSendUtc.Value, sender.TimeZoneId).ToString("ddd d MMM HH:mm", System.Globalization.CultureInfo.InvariantCulture)
+                                : "none";
+                            <div>
+                                <div style="color:#5E7385;">@sender.FromAddress · today (@sender.TimeZoneId)</div>
+                                <b>@sender.UsedToday of @sender.DailyCap sent</b> · @sender.Remaining left · next send @next
+                            </div>
+                        }
+                        <div>
+                            <div style="color:#5E7385;">Unknown status</div>
+                            <b style="color:@(overview.UnknownCount > 0 ? "#C8912E" : "inherit");">@overview.UnknownCount</b>
+                            @if (overview.UnknownCount > 0)
+                            {
+                                <a href="/Outreach/DeliveryProblems?status=unknown" style="color:#0D5EA6;font-weight:700;margin-left:4px;">Reconcile</a>
+                            }
+                        </div>
+                    </div>
+                }
             </div>
         </div>
     </section>
@@ -451,10 +475,14 @@
         }
 
         // Cold Outreach: its own gated endpoints, never the generic toggle.
-        async function postColdOutreach(url, busyText) {
+        async function postColdOutreach(url, busyText, payload) {
             BlockUI.show(busyText);
             try {
-                var resp = await fetch(url, { method: 'POST', headers: { 'RequestVerificationToken': antiForgery() } });
+                var resp = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'RequestVerificationToken': antiForgery() },
+                    body: JSON.stringify(payload || {})
+                });
                 var data = await resp.json();
                 BlockUI.hide();
                 if (data.success) {
@@ -481,10 +509,18 @@
         async function disableColdOutreach() {
             var answer = await Swal.fire({
                 title: 'Disable the Cold Outreach assistant?',
-                text: 'Every Draft, Approved and Queued email of the business is cancelled. Mail already submitted to the mail server is not recalled.',
-                icon: 'warning', showCancelButton: true, confirmButtonText: 'Disable and cancel unsent', cancelButtonText: 'Cancel', confirmButtonColor: '#C24A4A'
+                html: 'Every Draft, Approved and Queued email of the business is cancelled.<br>Mail already submitted to the mail server is not recalled.',
+                icon: 'warning', input: 'textarea', inputLabel: 'Reason (required, up to 500 characters)',
+                inputAttributes: { maxlength: '500', 'aria-label': 'Reason for disabling' },
+                showCancelButton: true, confirmButtonText: 'Disable and cancel unsent', cancelButtonText: 'Cancel', confirmButtonColor: '#C24A4A',
+                inputValidator: function (value) {
+                    var text = (value || '').trim();
+                    if (!text) return 'Enter a reason.';
+                    if (text.length > 500) return 'At most 500 characters.';
+                    return null;
+                }
             });
-            if (answer.isConfirmed) postColdOutreach('/Outreach/AxPostDisableColdOutreachAssistant', 'Disabling...');
+            if (answer.isConfirmed) postColdOutreach('/Outreach/AxPostDisableColdOutreachAssistant', 'Disabling...', { reason: answer.value.trim() });
         }
 
         async function toggleAssistant(key, checkbox) {

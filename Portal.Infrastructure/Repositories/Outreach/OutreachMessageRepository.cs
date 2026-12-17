@@ -475,6 +475,57 @@ public class OutreachMessageRepository : OutreachRepositoryBase<OutreachMessage>
         }
     }
 
+    /// <summary>
+    /// Per sender account of the business: the number of Queued messages and the earliest time one
+    /// of them may be attempted (NextAttemptAtUtc, or QueuedAtUtc when no retry is scheduled). For
+    /// the "next scheduled send" figure of the assistant (R28.10).
+    /// </summary>
+    public async Task<Dictionary<int, (int Count, DateTime? EarliestUtc)>> GetQueuedBySenderAsync(int businessId)
+    {
+        try
+        {
+            const string query = @"
+                SELECT [outreach].[OutreachMessage].[SenderAccountId], COUNT(*),
+                       MIN(COALESCE([outreach].[OutreachMessage].[NextAttemptAtUtc], [outreach].[OutreachMessage].[QueuedAtUtc]))
+                FROM [outreach].[OutreachMessage]
+                WHERE [outreach].[OutreachMessage].[BusinessId] = @BusinessId
+                  AND [outreach].[OutreachMessage].[OutreachMessageStatusTypeId] = @Queued
+                  AND [outreach].[OutreachMessage].[SenderAccountId] IS NOT NULL
+                GROUP BY [outreach].[OutreachMessage].[SenderAccountId]";
+
+            var rows = await ReadAsync(query,
+                reader => (Sender: reader.GetInt32(0), Count: reader.GetInt32(1), Earliest: reader.IsDBNull(2) ? (DateTime?)null : reader.GetDateTime(2)),
+                new SqlParameter("@BusinessId", businessId),
+                new SqlParameter("@Queued", (byte)OutreachMessageStatus.Queued));
+            return rows.ToDictionary(row => row.Sender, row => (row.Count, row.Earliest));
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    /// <summary>Messages of the business in one status (for example Unknown on the assistant card).</summary>
+    public async Task<int> CountByStatusAsync(int businessId, OutreachMessageStatus status)
+    {
+        try
+        {
+            const string query = @"
+                SELECT COUNT(*)
+                FROM [outreach].[OutreachMessage]
+                WHERE [outreach].[OutreachMessage].[BusinessId] = @BusinessId
+                  AND [outreach].[OutreachMessage].[OutreachMessageStatusTypeId] = @Status";
+
+            return await ScalarAsync<int>(query,
+                new SqlParameter("@BusinessId", businessId),
+                new SqlParameter("@Status", (byte)status));
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
     /// <summary>Messages of the business approved manually (sequence 1, not dry-run): the Auto_Approve unlock count (R5.21).</summary>
     public async Task<int> CountManualApprovalsAsync(int businessId)
     {

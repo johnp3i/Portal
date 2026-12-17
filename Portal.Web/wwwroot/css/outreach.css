@@ -24,6 +24,8 @@
 .ox-tick{width:22px;height:22px;border-radius:7px;border:2px solid rgba(13,94,166,.25);flex:none;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;color:#fff}
 .ox-tick.ok{background:#129867;border-color:#129867}
 .ox-small{font-size:12px}
+.ox-limit-input{padding:6px 8px;border:1.5px solid rgba(13,94,166,.15);border-radius:8px;text-align:right;font:inherit}
+.ox-limit-input.bad{border-color:#C24A4A;background:rgba(194,74,74,.05)}
 .ox-muted{color:#5E7385}
 .ox-hint{font-size:11px;color:#73889A;margin-top:4px}
 .ox-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
