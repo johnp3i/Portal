@@ -80,40 +80,94 @@
         return /^\d{1,4}$/.test(text) ? parseInt(text, 10) : null;
     }
 
-    window.oxSaveLimits = async function () {
+    /**
+     * Checks one field and shows the reason right under it. Returns null when valid, otherwise a
+     * sentence naming whose value it is, what was entered and the allowed range.
+     */
+    function checkField(input, owner) {
+        var value = wholeNumber(input);
+        var max = Number(input.getAttribute('max'));
+        var label = input.getAttribute('data-label');
+        var unit = input.getAttribute('data-field') === 'delay' ? ' business days' : '';
+        var entered = (input.value || '').trim();
+        var message = null;
+
+        if (entered === '') message = 'Enter a value from 1 to ' + max + unit + '.';
+        else if (value === null) message = '"' + entered + '" is not a whole number. Use 1 to ' + max + unit + '.';
+        else if (value < 1) message = entered + ' is too low. The lowest is 1.';
+        else if (value > max) message = entered + ' is too high. The highest is ' + max + unit + '.';
+
+        input.classList.toggle('bad', message !== null);
+        var slot = input.parentElement.querySelector('.ox-field-error');
+        if (!slot) {
+            slot = document.createElement('div');
+            slot.className = 'ox-field-error';
+            input.insertAdjacentElement('afterend', slot);
+        }
+        slot.textContent = message || '';
+        slot.style.display = message ? '' : 'none';
+
+        return message ? { text: owner + ' · ' + label + ': ' + message, value: value } : { text: null, value: value };
+    }
+
+    function showProblems(problems) {
+        var box = document.getElementById('oxLimitsErrors');
+        if (!box) return;
+        if (problems.length === 0) {
+            box.style.display = 'none';
+            box.innerHTML = '';
+            return;
+        }
+        box.innerHTML = '<b>Nothing is saved until these are fixed.</b> Your saved limits stay as they are; the dispatcher keeps using them.' +
+            '<ul style="margin:6px 0 0 18px;">' + problems.map(function (p) { return '<li>' + escapeHtml(p) + '</li>'; }).join('') + '</ul>';
+        box.style.display = '';
+    }
+
+    /** Reads and checks every field; also used live as the operator types. */
+    function collect() {
         var campaigns = [];
         var senders = [];
         var problems = [];
-        var ceiling = null;
 
         document.querySelectorAll('#oxLimits tr[data-campaign-id]').forEach(function (row) {
             var name = row.getAttribute('data-campaign-name');
-            var limitInput = row.querySelector('[data-field="limit"]');
-            var delayInput = row.querySelector('[data-field="delay"]');
-            var limit = wholeNumber(limitInput);
-            var delay = wholeNumber(delayInput);
-            ceiling = Number(limitInput.getAttribute('max'));
-            var maxDelay = Number(delayInput.getAttribute('max'));
-
-            limitInput.classList.toggle('bad', limit === null || limit < 1 || limit > ceiling);
-            delayInput.classList.toggle('bad', delay === null || delay < 1 || delay > maxDelay);
-            if (limitInput.classList.contains('bad')) problems.push(name + ': campaign daily limit must be a whole number from 1 to ' + ceiling + '.');
-            if (delayInput.classList.contains('bad')) problems.push(name + ': follow-up delay must be a whole number of business days from 1 to ' + maxDelay + '.');
-
-            campaigns.push({ campaignId: Number(row.getAttribute('data-campaign-id')), emailDailyLimit: limit, followUpDelayBusinessDays: delay });
+            var limit = checkField(row.querySelector('[data-field="limit"]'), name);
+            var delay = checkField(row.querySelector('[data-field="delay"]'), name);
+            if (limit.text) problems.push(limit.text);
+            if (delay.text) problems.push(delay.text);
+            campaigns.push({ campaignId: Number(row.getAttribute('data-campaign-id')), emailDailyLimit: limit.value, followUpDelayBusinessDays: delay.value });
 
             var capInput = row.querySelector('[data-sender-id]');
             if (capInput) {
-                var cap = wholeNumber(capInput);
-                var max = Number(capInput.getAttribute('max'));
-                capInput.classList.toggle('bad', cap === null || cap < 1 || cap > max);
-                if (capInput.classList.contains('bad')) problems.push(capInput.getAttribute('data-sender-name') + ': account daily cap must be a whole number from 1 to ' + max + '.');
-                senders.push({ senderId: Number(capInput.getAttribute('data-sender-id')), dailyCap: cap });
+                var cap = checkField(capInput, capInput.getAttribute('data-sender-name'));
+                if (cap.text) problems.push(cap.text);
+                senders.push({ senderId: Number(capInput.getAttribute('data-sender-id')), dailyCap: cap.value });
             }
         });
 
+        showProblems(problems);
+        return { campaigns: campaigns, senders: senders, problems: problems };
+    }
+
+    document.addEventListener('input', function (event) {
+        if (event.target.classList && event.target.classList.contains('ox-limit-input')) collect();
+    });
+
+    window.oxSaveLimits = async function () {
+        var data = collect();
+        var campaigns = data.campaigns;
+        var senders = data.senders;
+        var problems = data.problems;
+
         if (problems.length > 0) {
-            Swal.fire({ icon: 'error', title: 'Nothing was saved', html: 'Fix these values first:<br>' + problems.map(escapeHtml).join('<br>'), confirmButtonColor: BLUE });
+            Swal.fire({
+                icon: 'error', title: 'Nothing was saved',
+                html: '<div style="text-align:left;">Every value is saved together, so one wrong value stops the whole save. ' +
+                    'Your saved limits stay as they are.<ul style="margin:8px 0 0 18px;">' +
+                    problems.map(function (p) { return '<li>' + escapeHtml(p) + '</li>'; }).join('') +
+                    '</ul><div style="margin-top:8px;">The fields are marked in red on the page.</div></div>',
+                confirmButtonColor: BLUE
+            });
             return;
         }
 

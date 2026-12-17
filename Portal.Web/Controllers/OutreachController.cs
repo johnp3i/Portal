@@ -1008,14 +1008,14 @@ public class OutreachController : Controller
                 (request.Senders ?? new()).Select(item => new SenderCapInput(item.SenderId, item.DailyCap)).ToList(),
                 UserId);
             if (!result.Success)
-                return Json(new { success = false, message = result.Message });
+                return Json(new { success = false, message = "Nothing was saved and your saved limits stay as they are. Fix these values:\n" + result.Message });
 
             return Json(new
             {
                 success = true,
                 message = result.Data == 0
                     ? "Nothing changed."
-                    : $"{result.Data} value(s) changed and logged. The dispatcher uses them from its next cycle."
+                    : $"{result.Data} value(s) changed. Each change is in the activity log below with your name and the time.\nThe dispatcher uses the new limits from its next cycle."
             });
         }
         catch (Exception ex)

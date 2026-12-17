@@ -32,7 +32,7 @@
 }
 
 @section Head {
-    <link rel="stylesheet" href="~/css/outreach.css?v=3" />
+    <link rel="stylesheet" href="~/css/outreach.css?v=4" />
 }
 
 @Html.AntiForgeryToken()
@@ -45,7 +45,8 @@
     </div>
     <div style="display:flex;gap:8px;flex-shrink:0;">
         <button type="button" class="btn btn-secondary" style="white-space:nowrap;" onclick="oxOpenHelp()">? How email outreach works</button>
-        <a class="btn btn-secondary" style="white-space:nowrap;" href="/Assistants">&larr; Back to Digital Assistants</a>
+        <a class="btn btn-secondary" style="white-space:nowrap;" href="/Prospecting/Campaigns">&larr; Back to Campaigns</a>
+        <a class="btn btn-secondary" style="white-space:nowrap;" href="/Assistants">Digital Assistants</a>
     </div>
 </div>
 
@@ -127,6 +128,7 @@
 <!-- Limits per campaign -->
 <section class="glass card-pad" style="margin-bottom:22px;" id="oxLimits">
     <div class="ox-section-label">Limits per campaign</div>
+    <div id="oxLimitsErrors" class="ox-note bad" role="alert" style="display:none;margin-top:0;margin-bottom:14px;"></div>
     @if (Model.Limits.Count == 0)
     {
         <div class="empty-state"><p>No open email campaign yet. Set a campaign's channel to Email on its email settings page.</p></div>
@@ -155,9 +157,9 @@
                                 @if (row.SenderId.HasValue && row.IsSenderCapEditable)
                                 {
                                     <input type="number" min="1" max="@Model.PlatformCeiling" step="1" class="ox-limit-input" style="width:76px;"
-                                           data-sender-id="@row.SenderId" data-sender-name="@row.SenderName" value="@row.SenderDailyCap"
+                                           data-sender-id="@row.SenderId" data-sender-name="@row.SenderName" data-label="account daily cap" value="@row.SenderDailyCap"
                                            aria-label="Account daily cap of @row.SenderName" />
-                                    <div class="ox-hint">Sender account</div>
+                                    <div class="ox-hint">Sender account · 1 to @Model.PlatformCeiling</div>
                                 }
                                 else if (row.SenderId.HasValue)
                                 {
@@ -170,8 +172,8 @@
                             </td>
                             <td style="text-align:right;">
                                 <input type="number" min="1" max="@Model.PlatformCeiling" step="1" class="ox-limit-input" style="width:76px;"
-                                       data-field="limit" value="@row.EmailDailyLimit" aria-label="Campaign daily limit of @row.CampaignName" />
-                                <div class="ox-hint">@(row.IsLimitStored ? "Campaign limits" : "Default")</div>
+                                       data-field="limit" data-label="campaign daily limit" value="@row.EmailDailyLimit" aria-label="Campaign daily limit of @row.CampaignName" />
+                                <div class="ox-hint">@(row.IsLimitStored ? "Campaign limits" : "Default") · 1 to @Model.PlatformCeiling</div>
                             </td>
                             <td style="text-align:right;">@Model.PlatformCeiling<div class="ox-hint">Platform ceiling</div></td>
                             <td style="text-align:right;">
@@ -183,8 +185,8 @@
                             </td>
                             <td style="text-align:right;">
                                 <input type="number" min="1" max="@Model.MaxFollowUpDelay" step="1" class="ox-limit-input" style="width:76px;"
-                                       data-field="delay" value="@row.FollowUpDelayBusinessDays" aria-label="Follow-up delay of @row.CampaignName" />
-                                <div class="ox-hint">@(row.IsLimitStored ? "Campaign limits" : "Default")</div>
+                                       data-field="delay" data-label="follow-up delay" value="@row.FollowUpDelayBusinessDays" aria-label="Follow-up delay of @row.CampaignName" />
+                                <div class="ox-hint">@(row.IsLimitStored ? "Campaign limits" : "Default") · 1 to @Model.MaxFollowUpDelay days</div>
                             </td>
                         </tr>
                     }
@@ -260,5 +262,5 @@
 @await Html.PartialAsync("_OutreachHelp")
 
 @section Scripts {
-    <script src="~/js/outreach/outreach-assistant.js?v=1"></script>
+    <script src="~/js/outreach/outreach-assistant.js?v=2"></script>
 }

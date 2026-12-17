@@ -26,6 +26,7 @@
 .ox-small{font-size:12px}
 .ox-limit-input{padding:6px 8px;border:1.5px solid rgba(13,94,166,.15);border-radius:8px;text-align:right;font:inherit}
 .ox-limit-input.bad{border-color:#C24A4A;background:rgba(194,74,74,.05)}
+.ox-field-error{font-size:11px;font-weight:700;color:#C24A4A;margin-top:4px;max-width:170px;margin-left:auto}
 .ox-muted{color:#5E7385}
 .ox-hint{font-size:11px;color:#73889A;margin-top:4px}
 .ox-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
