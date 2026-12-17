@@ -122,6 +122,7 @@
     <button data-t="s10">10 Super Admin: senders + policies</button>
     <button data-t="s11">11 Email log</button>
     <button data-t="s12">12 Suppression list</button>
+    <button data-t="s13">13 Daily outreach report</button>
   </div>
 
   <!-- ============ 1. SENDER ACCOUNTS ============ -->
@@ -1007,6 +1008,78 @@ LLP</textarea><div class="hint">Add a status only after legal confirmation.</div
         </table>
       </div>
       <div class="note">"Accepted" means the mail server took the email. It does not prove it reached the inbox. Server responses are shortened and never show passwords or tokens.</div>
+    </section>
+  </div>
+
+  <!-- ============ 13. DAILY OUTREACH REPORT ============ -->
+  <div class="screen" id="s13">
+    <div class="breadcrumb">Settings / <a href="#">Digital Assistants</a> / <b>Cold Outreach Daily Report</b></div>
+    <div class="legend" style="background:rgba(13,94,166,.05);border-color:rgba(13,94,166,.15)">A new internal assistant, set up like the Daily Brief: one send time in the business time zone and a recipient list (blank = the business owner). Shown only to businesses with the cold email outreach grant. Below the card: the email it sends.</div>
+
+    <!-- Assistant card -->
+    <section class="card gap">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px">
+        <div style="display:flex;gap:14px;align-items:flex-start">
+          <div style="width:42px;height:42px;border-radius:12px;background:rgba(13,94,166,.08);display:flex;align-items:center;justify-content:center;color:var(--blue)">&#9993;</div>
+          <div>
+            <h3 style="margin-bottom:2px">Cold Outreach Daily Report</h3>
+            <div class="small muted">Emails you a short summary of yesterday's cold email outreach every morning: sent, replies, opt-outs, bounces and what needs your attention.</div>
+            <div class="small" style="color:var(--green);font-weight:700;margin-top:4px">&#9679; Active &mdash; working for you</div>
+          </div>
+        </div>
+        <div class="switch"><span class="sw on"></span></div>
+      </div>
+      <div class="filters" style="margin-top:18px">
+        <div class="field"><label>Send time</label><input type="time" value="08:00" /><div class="hint">Sent daily, your business time zone.</div></div>
+        <div class="field" style="min-width:320px;flex:1"><label>Send to</label><input placeholder="Business owner (default)" value="" /><div class="hint">Leave blank to send to the owner. Separate multiple with ; or ,</div></div>
+        <div class="field" style="min-width:220px"><label>&nbsp;</label><label style="display:flex;gap:8px;align-items:center;text-transform:none;letter-spacing:0;font-size:13px;font-weight:600;color:var(--text)"><input type="checkbox" checked style="width:auto" /> Also send to the owner</label></div>
+        <div class="field" style="min-width:220px"><label>&nbsp;</label><label style="display:flex;gap:8px;align-items:center;text-transform:none;letter-spacing:0;font-size:13px;font-weight:600;color:var(--text)"><input type="checkbox" style="width:auto" /> Skip days with nothing to report</label></div>
+      </div>
+      <div class="actions" style="margin-top:14px"><button class="btn btn-primary" onclick="swInfo('Saved','The report is sent every day at 08:00, your business time zone.')">Save settings</button> <button class="btn btn-secondary" onclick="swInfo('Test sent','A report for yesterday was sent to the recipients now. It is marked as a test.')">Send a test now</button> <button class="btn btn-secondary">View activity log &darr;</button></div>
+    </section>
+
+    <!-- The email -->
+    <section class="card">
+      <div class="section-label">The email it sends <span class="small muted" style="text-transform:none;letter-spacing:0">(plain layout, no tracking, no email bodies, no personal data beyond prospect and company names)</span></div>
+      <div class="mail" style="max-width:720px">
+        <div class="hd"><b>From:</b> 3 Inventors Portal &lt;noreply@3inventors.com&gt;<br><b>To:</b> giannis@3inventors.com<br><b>Subject:</b> Cold outreach &middot; Wed 16 Dec 2026 &middot; 6 sent, 1 reply, 1 opt-out</div>
+        <div class="bd" style="white-space:normal">
+          <p style="margin-bottom:6px"><b>Yesterday, Wednesday 16 December</b> (business time)</p>
+          <table style="margin:6px 0 14px">
+            <tbody>
+              <tr><td>Accepted by the mail server</td><td class="num"><b>6</b> real &middot; 2 dry run</td></tr>
+              <tr><td>Failed / Unknown</td><td class="num"><b>0</b> / <b>0</b></td></tr>
+              <tr><td>Positive replies &middot; questions</td><td class="num"><b>1</b> &middot; 0</td></tr>
+              <tr><td>Negative replies</td><td class="num"><b>0</b></td></tr>
+              <tr><td>Opt-outs (page &middot; reply)</td><td class="num"><b>1</b> &middot; 0</td></tr>
+              <tr><td>Hard bounces</td><td class="num"><b>0</b></td></tr>
+            </tbody>
+          </table>
+          <p style="margin-bottom:6px"><b>Since the start</b> (real emails)</p>
+          <table style="margin:6px 0 14px">
+            <tbody>
+              <tr><td>Prospects contacted</td><td class="num"><b>41</b></td></tr>
+              <tr><td>Reply rate (positive, question, neutral)</td><td class="num"><b>9.8%</b> (4)</td></tr>
+              <tr><td>Opt-out rate</td><td class="num"><b>7.3%</b> (3)</td></tr>
+              <tr><td>Hard bounce rate</td><td class="num"><b>2.4%</b> (1)</td></tr>
+            </tbody>
+          </table>
+          <p style="margin-bottom:6px"><b>Needs your attention</b></p>
+          <ul style="margin:0 0 14px 18px">
+            <li>Campaign <b>UK Events 1</b> email is paused: 2 hard bounces in first 20 sends.</li>
+            <li>Sender <b>johnny@chaplin.events</b> is paused: Authentication failed.</li>
+            <li>2 emails are Unknown: check the sent folder and record them.</li>
+            <li>Positive reply from <b>Brightside Productions Ltd</b>: answer it.</li>
+          </ul>
+          <p style="margin-bottom:6px"><b>Today</b></p>
+          <ul style="margin:0 0 14px 18px">
+            <li>4 approved emails waiting; daily limit left: 10.</li>
+            <li>Send window opens 09:00 London (11:00 your time).</li>
+          </ul>
+          <p class="small muted">Open the <a href="#" style="color:var(--blue)">Email log</a> or the <a href="#" style="color:var(--blue)">Suppression list</a>. You get this report because the Cold Outreach Daily Report is switched on in Digital Assistants.</p>
+        </div>
+      </div>
+      <div class="note">Counts use the business time zone for "yesterday". "Needs your attention" lists only open items: paused campaigns and senders with their reason, Unknown emails, positive replies and questions recorded yesterday, and "All outreach sending is paused" when a Super Admin paused it. Nothing is sent when the assistant is off or the email module is not granted. A failed send is retried by the existing notification outbox.</div>
     </section>
   </div>
 

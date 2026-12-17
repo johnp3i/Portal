@@ -323,15 +323,25 @@ All new code follows the workspace rules: full table names with no aliases in SQ
     - Review queue for initial messages only (one message at a time with position, exact preview from the composer, Approve and next, Edit, Skip, the attention list with failed conditions and the 30-approval counter), following mockup tab 7
     - _Requirements: 10.6 to 10.10, 10.15, 11.7, 24.12_
 
-- [ ] 16. Outcomes (manual recording)
-  - [ ] 16.1 Implement manual outcome recording
+- [x] 16. Outcomes (manual recording)
+  - [x] 16.1 Implement manual outcome recording
+    - Done: `OutcomeService` (Infrastructure) and the "Record outcome" card with the list of recorded outcomes in the prospect email section (`AxPostRecordOutcome`, following mockup tab 4). The outcome is linked to the newest real accepted email of the prospect in the campaign; a hard bounce or a temporary delivery failure needs one. Decisions: a negative reply also creates an Objection suppression of the address, because suppression is the only way to block it in every campaign (R22.5; confirmed by the founder: outreach hooks leads, a negative reply is followed up outside the platform from the Suppression list); a "What each outcome does" help section (`oxHelpOutcomes`) explains every effect; the opt-out reason is the note (1 to 500 characters); replies use activity type Email with a sentiment (negative reply and opt-out mark a stop point), delivery outcomes use type Note; a Permanent recipient rule never pauses a sender in `DeliveryFailureActionService`, whatever its action (R17.1, R33.18); an operator-recorded hard bounce always counts toward the stop trigger, also when its rule is not marked as a hard bounce (R25.11). One audit entry per outcome. In a dry-run campaign the form warns that outcomes are real
     - `OutcomeService` and the outcome form on the prospect section: record one outcome per action with note and `ProspectActivity` in one transaction with rollback, hard bounce with the reason picked from the Permanent recipient rules and its action and stop trigger applied through `DeliveryFailureActionService`, opt-out recorded from a reply with a required reason, cascades for replies, negative replies, opt-outs and hard bounces (cancellation on conversion or disqualification is already done by `ProspectService`, R12.13; reuse it, do not add a second path)
     - _Requirements: 21.9, 21.10, 21.11, 22.1 to 22.8, 22.16 to 22.19, 25.11, 33.16_
 
-  - [ ] 16.2 Write tests for the outcome cascades and the stop trigger
+  - [x] 16.2 Write tests for the outcome cascades and the stop trigger
+    - Done as SQL integration tests (`Integration/Outreach/OutcomeIntegrationTests`), since the repositories are concrete and the cascades are SQL: opt-out needs a reason, then suppresses and cancels; negative reply cancels and blocks the address in another campaign; positive reply cancels only the follow-up; out-of-office changes nothing; hard bounce needs a real sent email and a Permanent recipient reason; the second hard bounce in the first 20 sends pauses the campaign and the first does not; a bounce at send 21 does not count; a Permanent recipient rule never pauses the sender; an overlong note writes nothing. Not automated: the rollback when the activity write fails mid-transaction
     - `Unit/Outreach/OutcomeServiceTests` with Moq repositories: an opt-out creates the address entry and cancels every unsent message of the prospect across campaigns; a negative reply blocks further outreach; a reply cancels the unsent follow-up only; a hard bounce applies the selected rule's action; out-of-office changes nothing; a failed activity write rolls back the outcome
     - `Unit/Outreach/DeliveryFailureActionServiceTests`: the second hard bounce within the first 20 sent messages pauses the campaign and alerts, the first does not, and a hard bounce at send 21 does not; Pause sender never runs for a Permanent recipient rule; the failure counter ignores Permanent recipient failures
     - _Requirements: 17.1, 22.4, 22.5, 22.6, 22.7, 22.8, 25.11, 33.7, 33.8, 33.18_
+
+- [x] 16b. Cold Outreach Daily Report (founder request, 17 Dec 2026, mockup tab 13)
+  - Done: migration 242; `ColdOutreachReportRepository` and `ColdOutreachReportService` (Outreach); `ColdOutreachDailyReportComposer`, a fan-out `IFanOutDigestComposer` (one outbox row per recipient with a recipient-scoped daily cycle key, because the digest outbox sends to one address per row) on the daily cadence of `ScheduledDigestRunner`; the card on `/Assistants` (Daily Brief shape, "Skip days with nothing to report", "Send a test now" via `AxPostSendOutreachReportTest`), hidden for businesses without the outreach entitlement. Like the other owner assistants it is on by default once migration 242 runs. Tests: `Unit/Outreach/ColdOutreachReportTests`, `Integration/Outreach/ColdOutreachReportIntegrationTests`
+  - [x] 16b.1 Migration `242_SeedColdOutreachDailyReport.sql`: AssistantType 9 `cold_outreach_daily_report` (owner-facing) and `[notification].[BusinessAssistantSetting].[IsEmptyReportSkipped] BIT NOT NULL DEFAULT 0`; the entity, the EF mapping and every read and write of the setting repository carry the column
+  - [x] 16b.2 `ColdOutreachReportService` (Infrastructure, raw SQL): the figures and attention items of R37.3 and R37.4 for one business-local day; `ColdOutreachDailyReportComposer` registered as an `IDigestComposer` on the daily cadence of `ScheduledDigestRunner`, returning null when the business is not entitled or (with the switch on) nothing happened
+  - [x] 16b.3 The card on `/Assistants` (Daily Brief shape plus the skip switch and "Send a test now"), shown only to an Entitled_Business; every settings writer carries `IsEmptyReportSkipped` forward
+  - [x] 16b.4 Tests: the figures and "nothing to report" on SQL, and the composer skip rules
+  - _Requirements: 37.1 to 37.7_
 
 - [ ] 17. Assistant limits and kill switches
   - [ ] 17.1 Implement the assistant card metrics and the limits screen
@@ -469,3 +479,12 @@ All new code follows the workspace rules: full table names with no aliases in SQ
 - [ ] B1. Reference tables for the older prospecting status columns
   - `[sales].[Prospect].[Status]` (1 Research to 6 Disqualified) and `[sales].[ProspectCampaign].[Status]` (1 Draft, 2 Active, 3 Closed) are coded columns without a reference table. Add `[sales].[ProspectStatusType]` and `[sales].[ProspectCampaignStatusType]` with the same ids and foreign keys, following migrations 228 and 238, so the relation can be checked in the database
   - The columns are read by many prospecting pages, so the column rename (to `ProspectStatusTypeId` and `ProspectCampaignStatusTypeId`) and the repository and view changes are a separate, reviewed change; the C# enums and property names can stay, as in 238
+
+- [ ] B2. Secondary address for a prospect (founder idea, 17 Dec 2026)
+  - When the first address hard-bounces (for example johnny@), let the prospect carry a second address (for example mike@) and email it instead. The second address needs its own eligibility (published by the company, verified, not webmail, not suppressed) and a fresh approval, because it is a different person; today the path is Correct address on the failed email
+
+- [ ] B3. Sender rotation (founder idea, 17 Dec 2026)
+  - Let one campaign use several approved sender accounts of the business in turn, so the daily volume is spread across mailboxes. Each account keeps its own daily cap, send window, spacing, failure counter and go-live items 2 and 3; the dispatch key and the follow-up must stay on the sender of the first email (In-Reply-To), and pausing one account must not pause the others
+
+- [ ] B4. Several recipients for the other owner assistants (known limitation, labelled on the cards 17 Dec 2026)
+  - The weekly digests, the Daily Brief and the VAT reminder send to the first "Send to" address only: `DigestRecipientResolver` resolves the extra addresses and the owner as CCs, but the outbox row has one recipient and the CCs are never sent. The New Payment Received alert ignores "Send to" and always goes to the owner. Fix by fanning out one outbox row per recipient, as `ColdOutreachDailyReportComposer` does, so the "Also send to owner" switch works too

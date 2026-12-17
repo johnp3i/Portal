@@ -230,9 +230,84 @@
                 <div class="ox-note">After approval the email waits in the queue until the dispatcher sends it within the send window and daily limit. "Accepted" will mean the mail server took the message.</div>
             }
         </section>
+
+        <!-- Record outcome (task 16, mockup tab 4) -->
+        <section class="glass card-pad" id="oxOutcomes" data-campaign-id="@Model.Campaign.Id">
+            <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;">
+                <div class="ox-section-label">Record outcome <span class="ox-muted" style="text-transform:none;letter-spacing:0;font-weight:600;">(one per reply or bounce you read in the mailbox; added to the timeline)</span></div>
+                <button type="button" class="btn btn-secondary btn-sm" style="white-space:nowrap;" onclick="oxOpenHelp('oxHelpOutcomes')">? What each outcome does</button>
+            </div>
+            @if (Model.Campaign.IsDryRun && !Model.HasSentEmail)
+            {
+                <div class="ox-note dry" style="margin-top:0;margin-bottom:14px;">This campaign is in dry run, so the prospect has not received an email yet. An outcome you record here is still real: an opt-out or a negative reply puts the prospect's own address on the suppression list. Bounces can only be recorded for a real email.</div>
+            }
+            <div style="display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap;">
+                <div class="field" style="min-width:220px;">
+                    <label for="oxOutcomeType">Outcome</label>
+                    <select id="oxOutcomeType" onchange="oxOutcomeTypeChanged()">
+                        @foreach (var info in OutcomeService.Types)
+                        {
+                            var disabled = info.NeedsSentEmail && !Model.HasSentEmail;
+                            <option value="@((byte)info.Type)" disabled="@disabled">@info.Label@(disabled ? " (needs a real sent email)" : "")</option>
+                        }
+                    </select>
+                </div>
+                <div class="field" style="min-width:240px;display:none;" id="oxBounceReasonField">
+                    <label for="oxBounceReason">Hard bounce reason</label>
+                    <select id="oxBounceReason">
+                        <option value="">Choose the reason</option>
+                        @foreach (var rule in Model.HardBounceReasons)
+                        {
+                            <option value="@rule.Id">@rule.ReasonName@(string.IsNullOrEmpty(rule.EnhancedStatusCode) ? "" : " (" + rule.EnhancedStatusCode + ")")</option>
+                        }
+                    </select>
+                </div>
+                <div class="field" style="min-width:300px;flex:1;">
+                    <label for="oxOutcomeNote" id="oxOutcomeNoteLabel">Note (optional, up to 1000 characters)</label>
+                    <input id="oxOutcomeNote" maxlength="1000" placeholder="What happened?" />
+                </div>
+                <div style="padding-bottom:2px;">
+                    <button type="button" class="btn btn-primary" onclick="oxRecordOutcome()">Record</button>
+                </div>
+            </div>
+            <div class="ox-hint" id="oxOutcomeEffect" style="margin-top:8px;" aria-live="polite"></div>
+
+            @if (Model.Outcomes.Count > 0)
+            {
+                <div class="ox-table-wrap" style="margin-top:18px;">
+                    <table class="data-table">
+                        <thead><tr><th>Recorded (UTC)</th><th>Outcome</th><th>Note</th><th>By</th></tr></thead>
+                        <tbody>
+                            @foreach (var outcome in Model.Outcomes)
+                            {
+                                var reason = outcome.DeliveryFailureRuleId.HasValue
+                                    ? Model.HardBounceReasons.FirstOrDefault(rule => rule.Id == outcome.DeliveryFailureRuleId)?.ReasonName
+                                    : null;
+                                var by = outcome.IsAutoRecorded
+                                    ? "Inbox reader"
+                                    : outcome.RecordedByUserId != null && Model.OutcomeUserNames.TryGetValue(outcome.RecordedByUserId, out var name) ? name : "Unknown user";
+                                <tr>
+                                    <td style="white-space:nowrap;">@outcome.RecordedAtUtc.ToString("d MMM yyyy HH:mm")</td>
+                                    <td style="white-space:nowrap;">
+                                        <span class="pill pill-sm @ProspectEmailOutreachViewModel.OutcomePill(outcome.OutcomeType)">@OutcomeService.Label(outcome.OutcomeType)</span>
+                                        @if (reason != null)
+                                        {
+                                            <div class="ox-small ox-muted">@reason</div>
+                                        }
+                                    </td>
+                                    <td class="ox-small" style="max-width:420px;">@(outcome.Note ?? "—")</td>
+                                    <td class="ox-small">@by</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            <div class="ox-note warn">Record an opt-out the same day you read it. Automatic stop-on-reply is not available yet, so a follow-up is only stopped by the outcome you record here. Mail already submitted to the mail server cannot be recalled.</div>
+        </section>
     }
 </div>
 
 @await Html.PartialAsync("_OutreachHelp")
 
-<script src="~/js/outreach/outreach-prospect.js?v=2"></script>
+<script src="~/js/outreach/outreach-prospect.js?v=3"></script>

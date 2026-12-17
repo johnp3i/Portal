@@ -88,7 +88,7 @@
                         @if (a.IsScheduledDigest)
                         {
                             @* Weekly digests show a day-of-week; the daily brief, VAT reminder, and task/meeting reminder do not. *@
-                            @if (!a.IsDailyBrief && !a.IsVatReminder && !a.IsTaskMeetingReminder)
+                            @if (!a.IsDailyBrief && !a.IsOutreachReport && !a.IsVatReminder && !a.IsTaskMeetingReminder)
                             {
                                 <div class="da-field" style="min-width:150px;">
                                     <label>Send day</label>
@@ -125,7 +125,7 @@
                             <div class="da-field" style="min-width:130px;">
                                 <label>Send time</label>
                                 <input class="da-input" type="time" data-send-time value="@a.SendTimeLocal" />
-                                <span class="da-hint">@(a.IsDailyBrief ? "Sent daily, your business time zone." : a.IsVatReminder ? "Time of day to send, your business time zone." : "Your business time zone.")</span>
+                                <span class="da-hint">@(a.IsDailyBrief || a.IsOutreachReport ? "Sent daily, your business time zone." : a.IsVatReminder ? "Time of day to send, your business time zone." : "Your business time zone.")</span>
                             </div>
                             @* The Task & Meeting reminder fans out to each assigned team member, so it
                                has no single recipient override — show a note instead. *@
@@ -141,7 +141,15 @@
                                 <div class="da-field" style="min-width:240px;flex:1;">
                                     <label>Send to</label>
                                     <input class="da-input" type="text" data-recipient value="@a.RecipientOverride" placeholder="Business owner (default)" />
-                                    <span class="da-hint">Leave blank to send to the owner. Separate multiple with ; or ,</span>
+                                    @if (a.IsOutreachReport)
+                                    {
+                                        <span class="da-hint">Leave blank to send to the owner. Separate multiple with ; or , — each address gets its own email.</span>
+                                    }
+                                    else
+                                    {
+                                        @* Known limitation: this digest is sent to one address (the first one) for now. *@
+                                        <span class="da-hint">Leave blank to send to the owner. <b style="color:#8D5D07;">For now only the first address receives this email</b>; further addresses are kept for later.</span>
+                                    }
                                 </div>
                                 <div class="da-field da-toggle-field">
                                     <label>&nbsp;</label>
@@ -153,6 +161,20 @@
                                         <span>Also send to owner</span>
                                     </div>
                                     <span class="da-hint">&nbsp;</span>
+                                </div>
+                            }
+                            @if (a.IsOutreachReport)
+                            {
+                                <div class="da-field da-toggle-field">
+                                    <label>&nbsp;</label>
+                                    <div class="da-toggle-row">
+                                        <label class="da-switch">
+                                            <input type="checkbox" data-skip-empty @(a.IsEmptyReportSkipped ? "checked" : "") aria-label="Skip days with nothing to report" />
+                                            <span class="da-slider"></span>
+                                        </label>
+                                        <span>Skip days with nothing to report</span>
+                                    </div>
+                                    <span class="da-hint">Off: you get the report every day. Paused campaigns or senders and Unknown emails always count as something to report.</span>
                                 </div>
                             }
                             @if (a.HasFigureSelection)
@@ -190,7 +212,8 @@
                             <div class="da-field" style="min-width:240px;flex:1;">
                                 <label>Send to</label>
                                 <input class="da-input" type="text" data-recipient value="@a.RecipientOverride" placeholder="Business owner (default)" />
-                                <span class="da-hint">Leave blank to send to the owner. Separate multiple with ; or ,</span>
+                                @* Known limitation: the payment alert goes to the business owner only for now. *@
+                                <span class="da-hint"><b style="color:#8D5D07;">For now this alert is sent to the business owner only</b>; addresses entered here are kept for later.</span>
                             </div>
                             <div class="da-field da-toggle-field">
                                 <label>&nbsp;</label>
@@ -231,6 +254,10 @@
 
                     <div class="da-actions">
                         <button type="button" class="btn btn-primary" onclick="saveAssistant('@a.Key', this)">Save settings</button>
+                        @if (a.IsOutreachReport)
+                        {
+                            <button type="button" class="da-log-btn" onclick="sendOutreachReportTest()">Send a test now</button>
+                        }
                         <button type="button" class="da-log-btn" onclick="toggleLog('@a.Key', this)">View activity log ↓</button>
                     </div>
                 </div>
@@ -531,6 +558,9 @@
                     payload.taskMeetingLookAheadDays = isNaN(la) ? null : la;
                 }
 
+                var skipEmptyEl = section.querySelector('[data-skip-empty]');
+                if (skipEmptyEl) payload.isEmptyReportSkipped = skipEmptyEl.checked;
+
                 var figureEls = section.querySelectorAll('[data-figure]:checked');
                 if (figureEls.length > 0 || section.querySelector('[data-figure]')) {
                     payload.includedFiguresCsv = Array.prototype.map.call(figureEls, function (el) { return el.value; }).join(',');
@@ -551,6 +581,31 @@
                 } else {
                     Swal.fire({ title: 'Error', text: data.message, icon: 'error', confirmButtonColor: '#0D5EA6' });
                 }
+            } catch (e) {
+                BlockUI.hide();
+                Swal.fire({ title: 'Error', text: 'An unexpected error occurred.', icon: 'error', confirmButtonColor: '#0D5EA6' });
+            }
+        }
+
+        // Cold Outreach Daily Report (R37.7): yesterday's report at once, marked as a test.
+        async function sendOutreachReportTest() {
+            var answer = await Swal.fire({
+                title: 'Send a test report now?',
+                text: 'Yesterday\'s report goes to the saved recipients at once, marked as a test. Save your changes first. The scheduled report is not affected.',
+                icon: 'question', showCancelButton: true, confirmButtonText: 'Send test', cancelButtonText: 'Cancel', confirmButtonColor: '#0D5EA6'
+            });
+            if (!answer.isConfirmed) return;
+
+            BlockUI.show('Sending...');
+            try {
+                var resp = await fetch('/Assistants/AxPostSendOutreachReportTest', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'RequestVerificationToken': antiForgery() },
+                    body: '{}'
+                });
+                var data = await resp.json();
+                BlockUI.hide();
+                Swal.fire({ title: data.success ? 'Queued' : 'Error', text: data.message, icon: data.success ? 'success' : 'error', confirmButtonColor: '#0D5EA6' });
             } catch (e) {
                 BlockUI.hide();
                 Swal.fire({ title: 'Error', text: 'An unexpected error occurred.', icon: 'error', confirmButtonColor: '#0D5EA6' });

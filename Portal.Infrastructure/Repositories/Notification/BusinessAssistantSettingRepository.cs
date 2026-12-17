@@ -20,7 +20,7 @@ public class BusinessAssistantSettingRepository : GenericStoredProcedureReposito
                 SELECT [Id], [BusinessId], [AssistantTypeId], [IsEnabled], [IsBrandingFooterEnabled],
                        [WorkingHoursStart], [WorkingHoursEnd],
                        [SendDayOfWeek], [SendTimeLocal], [RecipientOverride], [IsRecipientOwnerIncluded], [IncludedFiguresCsv],
-                       [VatNoticeLeadDays], [TaskMeetingLookAheadDays],
+                       [VatNoticeLeadDays], [TaskMeetingLookAheadDays], [IsEmptyReportSkipped],
                        [CreatedAtUtc], [UpdatedAtUtc]
                 FROM [notification].[BusinessAssistantSetting]
                 WHERE [notification].[BusinessAssistantSetting].[BusinessId] = @BusinessId
@@ -44,7 +44,7 @@ public class BusinessAssistantSettingRepository : GenericStoredProcedureReposito
                 SELECT [Id], [BusinessId], [AssistantTypeId], [IsEnabled], [IsBrandingFooterEnabled],
                        [WorkingHoursStart], [WorkingHoursEnd],
                        [SendDayOfWeek], [SendTimeLocal], [RecipientOverride], [IsRecipientOwnerIncluded], [IncludedFiguresCsv],
-                       [VatNoticeLeadDays], [TaskMeetingLookAheadDays],
+                       [VatNoticeLeadDays], [TaskMeetingLookAheadDays], [IsEmptyReportSkipped],
                        [CreatedAtUtc], [UpdatedAtUtc]
                 FROM [notification].[BusinessAssistantSetting]
                 WHERE [notification].[BusinessAssistantSetting].[BusinessId] = @BusinessId";
@@ -78,17 +78,18 @@ public class BusinessAssistantSettingRepository : GenericStoredProcedureReposito
                                [IncludedFiguresCsv] = @IncludedFiguresCsv,
                                [VatNoticeLeadDays] = @VatNoticeLeadDays,
                                [TaskMeetingLookAheadDays] = @TaskMeetingLookAheadDays,
+                               [IsEmptyReportSkipped] = @IsEmptyReportSkipped,
                                [UpdatedAtUtc] = GETUTCDATE()
                 WHEN NOT MATCHED THEN
                     INSERT ([BusinessId], [AssistantTypeId], [IsEnabled], [IsBrandingFooterEnabled],
                             [WorkingHoursStart], [WorkingHoursEnd],
                             [SendDayOfWeek], [SendTimeLocal], [RecipientOverride], [IsRecipientOwnerIncluded], [IncludedFiguresCsv],
-                            [VatNoticeLeadDays], [TaskMeetingLookAheadDays],
+                            [VatNoticeLeadDays], [TaskMeetingLookAheadDays], [IsEmptyReportSkipped],
                             [CreatedAtUtc])
                     VALUES (@BusinessId, @AssistantTypeId, @IsEnabled, @IsBrandingFooterEnabled,
                             @WorkingHoursStart, @WorkingHoursEnd,
                             @SendDayOfWeek, @SendTimeLocal, @RecipientOverride, @IsRecipientOwnerIncluded, @IncludedFiguresCsv,
-                            @VatNoticeLeadDays, @TaskMeetingLookAheadDays,
+                            @VatNoticeLeadDays, @TaskMeetingLookAheadDays, @IsEmptyReportSkipped,
                             GETUTCDATE());";
 
             await _context.Database.ExecuteSqlRawAsync(query,
@@ -104,7 +105,8 @@ public class BusinessAssistantSettingRepository : GenericStoredProcedureReposito
                 new SqlParameter("@IsRecipientOwnerIncluded", entity.IsRecipientOwnerIncluded),
                 new SqlParameter("@IncludedFiguresCsv", (object?)entity.IncludedFiguresCsv ?? DBNull.Value),
                 new SqlParameter("@VatNoticeLeadDays", (object?)entity.VatNoticeLeadDays ?? DBNull.Value),
-                new SqlParameter("@TaskMeetingLookAheadDays", (object?)entity.TaskMeetingLookAheadDays ?? DBNull.Value));
+                new SqlParameter("@TaskMeetingLookAheadDays", (object?)entity.TaskMeetingLookAheadDays ?? DBNull.Value),
+                new SqlParameter("@IsEmptyReportSkipped", entity.IsEmptyReportSkipped));
         }
         catch (Exception ex)
         {

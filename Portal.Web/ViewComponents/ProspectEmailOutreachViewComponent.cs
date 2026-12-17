@@ -24,6 +24,8 @@ public class ProspectEmailOutreachViewComponent : ViewComponent
     private readonly OutreachProfileService _profileService;
     private readonly OutreachOptions _options;
     private readonly Portal.Web.Services.Outreach.OutreachDispatchService _dispatchService;
+    private readonly OutcomeService _outcomeService;
+    private readonly UserNameResolver _userNameResolver;
     private readonly ILogger<ProspectEmailOutreachViewComponent> _logger;
 
     public ProspectEmailOutreachViewComponent(
@@ -37,9 +39,13 @@ public class ProspectEmailOutreachViewComponent : ViewComponent
         OutreachProfileService profileService,
         OutreachOptions options,
         Portal.Web.Services.Outreach.OutreachDispatchService dispatchService,
+        OutcomeService outcomeService,
+        UserNameResolver userNameResolver,
         ILogger<ProspectEmailOutreachViewComponent> logger)
     {
         _dispatchService = dispatchService;
+        _outcomeService = outcomeService;
+        _userNameResolver = userNameResolver;
         _gate = gate;
         _tenantService = tenantService;
         _campaignService = campaignService;
@@ -91,6 +97,8 @@ public class ProspectEmailOutreachViewComponent : ViewComponent
                     : new List<string>()
             };
 
+            await LoadOutcomesAsync(model, businessId, prospectId, campaignId);
+
             if (initial != null)
             {
                 if (initial.Status == OutreachMessageStatus.Draft)
@@ -106,6 +114,22 @@ public class ProspectEmailOutreachViewComponent : ViewComponent
             // The prospect page must still load if this section fails.
             _logger.LogError(ex, "Email outreach section failed for prospect {ProspectId}", prospectId);
             return Content(string.Empty);
+        }
+    }
+
+    /// <summary>The outcome list and the form's choices; a failure here never hides the rest of the section.</summary>
+    private async Task LoadOutcomesAsync(ProspectEmailOutreachViewModel model, int businessId, int prospectId, int campaignId)
+    {
+        try
+        {
+            model.Outcomes = await _outcomeService.GetForProspectAsync(businessId, prospectId);
+            model.HardBounceReasons = await _outcomeService.GetHardBounceReasonsAsync();
+            model.HasSentEmail = await _outcomeService.FindSentEmailAsync(businessId, prospectId, campaignId) != null;
+            model.OutcomeUserNames = await _userNameResolver.ResolveNamesAsync(model.Outcomes.Select(outcome => outcome.RecordedByUserId));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Could not load the outcomes of prospect {ProspectId}", prospectId);
         }
     }
 

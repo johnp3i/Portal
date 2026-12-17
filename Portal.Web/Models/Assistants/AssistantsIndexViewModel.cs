@@ -22,6 +22,10 @@ public class AssistantCardViewModel
     public bool IsScheduledDigest { get; set; }
     /// <summary>True for the daily brief: send-time only card (no day-of-week, no figures).</summary>
     public bool IsDailyBrief { get; set; }
+    /// <summary>True for the Cold Outreach Daily Report: daily card plus the skip switch and "Send a test now" (outreach R37).</summary>
+    public bool IsOutreachReport { get; set; }
+    /// <summary>Cold Outreach Daily Report: skip days with nothing to report.</summary>
+    public bool IsEmptyReportSkipped { get; set; }
     /// <summary>True for an event alert (e.g. New Payment): recipient-only card, no schedule.</summary>
     public bool IsEventAlert { get; set; }
     /// <summary>True for the VAT Period Due Reminder: send-time + notice-lead-days card (no day-of-week, no figures).</summary>
@@ -70,6 +74,8 @@ public class SaveAssistantSettingsRequest
     public int? VatNoticeLeadDays { get; set; }
     /// <summary>Task &amp; Meeting reminder: look-ahead window in days (Task &amp; Meeting Reminder only).</summary>
     public int? TaskMeetingLookAheadDays { get; set; }
+    /// <summary>Cold Outreach Daily Report only: skip days with nothing to report.</summary>
+    public bool IsEmptyReportSkipped { get; set; }
 }
 
 public class AdminNotificationRecipientsViewModel

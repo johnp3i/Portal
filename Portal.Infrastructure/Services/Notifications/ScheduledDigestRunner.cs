@@ -31,7 +31,8 @@ public class ScheduledDigestRunner : IScheduledDigestRunner
     {
         DigestAssistantKeys.DailyBrief,
         DigestAssistantKeys.VatPeriodDueReminder,
-        DigestAssistantKeys.TaskMeetingReminder
+        DigestAssistantKeys.TaskMeetingReminder,
+        DigestAssistantKeys.ColdOutreachDailyReport
     };
 
     private static bool IsDailyCadence(string assistantKey) => DailyCadenceKeys.Contains(assistantKey);
@@ -77,7 +78,8 @@ public class ScheduledDigestRunner : IScheduledDigestRunner
             DigestAssistantKeys.WeeklyFinancialSnapshot,
             DigestAssistantKeys.DailyBrief,
             DigestAssistantKeys.VatPeriodDueReminder,
-            DigestAssistantKeys.TaskMeetingReminder
+            DigestAssistantKeys.TaskMeetingReminder,
+            DigestAssistantKeys.ColdOutreachDailyReport
         };
         var assistants = await _dbContext.AssistantTypes
             .AsNoTracking()

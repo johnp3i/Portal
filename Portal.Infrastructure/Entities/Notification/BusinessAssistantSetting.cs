@@ -53,6 +53,12 @@ public class BusinessAssistantSetting
     /// </summary>
     public int? TaskMeetingLookAheadDays { get; set; }
 
+    /// <summary>
+    /// Cold Outreach Daily Report: skip the email on days with nothing to report (migration 242).
+    /// Default false (always send). Ignored by every other assistant.
+    /// </summary>
+    public bool IsEmptyReportSkipped { get; set; }
+
     public DateTime CreatedAtUtc { get; set; }
 
     public DateTime? UpdatedAtUtc { get; set; }

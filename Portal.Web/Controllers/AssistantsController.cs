@@ -64,15 +64,21 @@ public class AssistantsController : Controller
             var settingsByType = settings.ToDictionary(s => s.AssistantTypeId);
 
             // The Cold Outreach card is shown only to entitled businesses (R28.1); a failing check hides it.
+            var isOutreachEntitled = false;
             try
             {
-                if (await _outreachGate.IsEntitledAsync(businessId))
+                isOutreachEntitled = await _outreachGate.IsEntitledAsync(businessId);
+                if (isOutreachEntitled)
                     ViewBag.ColdOutreach = await _coldOutreachAssistant.GetStatusAsync(businessId);
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Cold Outreach assistant card could not be loaded for business {BusinessId}", businessId);
             }
+
+            // The Cold Outreach Daily Report is for entitled businesses only (R37.1).
+            if (!isOutreachEntitled)
+                assistants = assistants.Where(a => a.Key != DigestAssistantKeys.ColdOutreachDailyReport).ToList();
 
             var model = new AssistantsIndexViewModel
             {
@@ -85,6 +91,7 @@ public class AssistantsController : Controller
                     //  - event alert      → recipient only, no schedule (e.g. New Payment Received)
                     //  - weekly digest    → day + time + recipient (+ figures for the snapshot)
                     var isDailyBrief = a.Key == DigestAssistantKeys.DailyBrief;
+                    var isOutreachReport = a.Key == DigestAssistantKeys.ColdOutreachDailyReport;
                     var isVatReminder = a.Key == DigestAssistantKeys.VatPeriodDueReminder;
                     var isTaskMeetingReminder = a.Key == DigestAssistantKeys.TaskMeetingReminder;
                     var isEventAlert = !a.IsCustomerFacing && a.Key == NotificationProducer.NewPaymentKey;
@@ -105,6 +112,8 @@ public class AssistantsController : Controller
                         // Digest fields (defaults: Monday 08:00, owner recipient).
                         IsScheduledDigest = isScheduled,
                         IsDailyBrief = isDailyBrief,
+                        IsOutreachReport = isOutreachReport,
+                        IsEmptyReportSkipped = s?.IsEmptyReportSkipped ?? false,
                         IsEventAlert = isEventAlert,
                         IsVatReminder = isVatReminder,
                         VatNoticeLeadDays = s?.VatNoticeLeadDays ?? _notificationOptions.VatDeadlineNoticeDays,
@@ -163,7 +172,8 @@ public class AssistantsController : Controller
                 IsRecipientOwnerIncluded = existing?.IsRecipientOwnerIncluded ?? true,
                 IncludedFiguresCsv = existing?.IncludedFiguresCsv,
                 VatNoticeLeadDays = existing?.VatNoticeLeadDays,
-                TaskMeetingLookAheadDays = existing?.TaskMeetingLookAheadDays
+                TaskMeetingLookAheadDays = existing?.TaskMeetingLookAheadDays,
+                IsEmptyReportSkipped = existing?.IsEmptyReportSkipped ?? false
             };
 
             await _settingRepository.UpsertAsync(setting);
@@ -208,10 +218,14 @@ public class AssistantsController : Controller
                 IsRecipientOwnerIncluded = existing?.IsRecipientOwnerIncluded ?? true,
                 IncludedFiguresCsv = existing?.IncludedFiguresCsv,
                 VatNoticeLeadDays = existing?.VatNoticeLeadDays,
-                TaskMeetingLookAheadDays = existing?.TaskMeetingLookAheadDays
+                TaskMeetingLookAheadDays = existing?.TaskMeetingLookAheadDays,
+                IsEmptyReportSkipped = existing?.IsEmptyReportSkipped ?? false
             };
 
             var isDailyBrief = assistant.Key == DigestAssistantKeys.DailyBrief;
+            var isOutreachReport = assistant.Key == DigestAssistantKeys.ColdOutreachDailyReport;
+            if (isOutreachReport && !await _outreachGate.IsEntitledAsync(businessId))
+                return Json(new { success = false, message = "Assistant not found." });
             var isVatReminder = assistant.Key == DigestAssistantKeys.VatPeriodDueReminder;
             var isTaskMeetingReminder = assistant.Key == DigestAssistantKeys.TaskMeetingReminder;
             var isEventAlert = !assistant.IsCustomerFacing && assistant.Key == NotificationProducer.NewPaymentKey;
@@ -273,6 +287,12 @@ public class AssistantsController : Controller
                         // Daily: no day-of-week (ignored); no figures.
                         setting.SendDayOfWeek = null;
                     }
+                    else if (isOutreachReport)
+                    {
+                        // Cold Outreach Daily Report (R37): daily, plus the "skip days with nothing to report" switch.
+                        setting.SendDayOfWeek = null;
+                        setting.IsEmptyReportSkipped = request.IsEmptyReportSkipped;
+                    }
                     else if (isVatReminder)
                     {
                         // VAT reminder: daily-style (no day-of-week), plus a per-business notice lead time.
@@ -323,6 +343,50 @@ public class AssistantsController : Controller
         catch (Exception ex)
         {
             return Json(new { success = false, message = "Something went wrong. Please try again." });
+        }
+    }
+
+    /// <summary>
+    /// "Send a test now" for the Cold Outreach Daily Report (outreach R37.7): yesterday's report to
+    /// the saved recipients at once, marked as a test; the scheduled report is not affected.
+    /// </summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AxPostSendOutreachReportTest(
+        [FromServices] Portal.Infrastructure.Services.Notifications.ColdOutreachDailyReportComposer composer,
+        [FromServices] Portal.Infrastructure.Services.Notifications.IDigestEnqueuer enqueuer)
+    {
+        try
+        {
+            var businessId = _tenantService.CurrentBusinessId;
+            if (!await _outreachGate.IsEntitledAsync(businessId))
+                return Json(new { success = false, message = "Assistant not found." });
+
+            var assistant = await _dbContext.AssistantTypes.AsNoTracking()
+                .FirstOrDefaultAsync(a => a.Key == DigestAssistantKeys.ColdOutreachDailyReport);
+            if (assistant == null)
+                return Json(new { success = false, message = "The Cold Outreach Daily Report is not installed yet (migration 242)." });
+
+            var setting = await _settingRepository.GetAsync(businessId, assistant.Id);
+            var messages = await composer.ComposeTestAsync(businessId, assistant.Id, setting, HttpContext.RequestAborted);
+            if (messages.Count == 0)
+                return Json(new { success = false, message = "There is no recipient to send to. Add an address in Send to, or check the owner's email." });
+
+            var queued = 0;
+            foreach (var message in messages)
+                if (await enqueuer.EnqueueAsync(message))
+                    queued++;
+
+            return Json(new
+            {
+                success = true,
+                message = $"A test report for yesterday was queued for {queued} recipient(s): {string.Join(", ", messages.Select(m => m.RecipientEmail))}. It arrives within a minute or two."
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Cold Outreach Daily Report test could not be sent");
+            return Json(new { success = false, message = "The test report could not be sent. Please try again." });
         }
     }
 

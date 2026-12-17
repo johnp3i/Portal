@@ -434,6 +434,7 @@ builder.Services.AddScoped(sp => new Portal.Infrastructure.Repositories.Outreach
 builder.Services.AddScoped(sp => new Portal.Infrastructure.Repositories.Outreach.OutreachMessageRepository(sp.GetRequiredService<PortalDbContext>()));
 builder.Services.AddScoped(sp => new Portal.Infrastructure.Repositories.Outreach.EmailLogRepository(sp.GetRequiredService<PortalDbContext>()));
 builder.Services.AddScoped(sp => new Portal.Infrastructure.Repositories.Outreach.SuppressionListRepository(sp.GetRequiredService<PortalDbContext>()));
+builder.Services.AddScoped(sp => new Portal.Infrastructure.Repositories.Outreach.ColdOutreachReportRepository(sp.GetRequiredService<PortalDbContext>()));
 builder.Services.AddScoped(sp => new Portal.Infrastructure.Repositories.Outreach.SuppressionRepository(sp.GetRequiredService<PortalDbContext>()));
 builder.Services.AddScoped(sp => new Portal.Infrastructure.Repositories.Outreach.ProspectEligibilityRepository(sp.GetRequiredService<PortalDbContext>()));
 builder.Services.AddScoped(sp => new Portal.Infrastructure.Repositories.Outreach.OutcomeRepository(sp.GetRequiredService<PortalDbContext>()));
@@ -482,6 +483,8 @@ builder.Services.AddScoped<Portal.Web.Services.Outreach.EmailLogService>();
 builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.OutreachSettingsService>();
 builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.OptOutService>();
 builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.SuppressionListService>();
+builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.OutcomeService>();
+builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.ColdOutreachReportService>();
 
 // Public opt-out page (R20.13): a fixed window per client address. Behind Cloudflare the
 // connection address is the edge, so the visitor's address comes from CF-Connecting-IP, which
@@ -550,6 +553,10 @@ builder.Services.AddScoped<Portal.Infrastructure.Services.Notifications.IDigestC
 builder.Services.AddScoped<Portal.Infrastructure.Services.Notifications.IDigestComposer, Portal.Infrastructure.Services.Notifications.DailyBriefComposer>();
 builder.Services.AddScoped<Portal.Infrastructure.Services.Notifications.IDigestComposer, Portal.Infrastructure.Services.Notifications.VatReminderComposer>();
 builder.Services.AddScoped<Portal.Infrastructure.Services.Notifications.IFanOutDigestComposer, Portal.Infrastructure.Services.Notifications.TaskMeetingReminderComposer>();
+// Cold Outreach Daily Report (outreach R37): registered as itself too, for "Send a test now".
+builder.Services.AddScoped<Portal.Infrastructure.Services.Notifications.ColdOutreachDailyReportComposer>();
+builder.Services.AddScoped<Portal.Infrastructure.Services.Notifications.IFanOutDigestComposer>(sp =>
+    sp.GetRequiredService<Portal.Infrastructure.Services.Notifications.ColdOutreachDailyReportComposer>());
 builder.Services.AddScoped<Portal.Infrastructure.Services.Notifications.IScheduledDigestRunner, Portal.Infrastructure.Services.Notifications.ScheduledDigestRunner>();
 builder.Services.AddHostedService<Portal.Web.BackgroundServices.DigitalAssistantSchedulerBackgroundService>();
 

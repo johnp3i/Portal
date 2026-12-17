@@ -60,7 +60,10 @@ public class DeliveryFailureActionService
                 cancelled = suppression.CancelledMessages;
             }
 
-            if (rule.Action == DeliveryFailureAction.PauseSender && message.SenderAccountId.HasValue)
+            // R17.1, R33.18: an address the recipient's server refuses is not the sender's fault, so a
+            // Permanent recipient rule never pauses a sender, whatever action it was given.
+            if (rule.Action == DeliveryFailureAction.PauseSender && message.SenderAccountId.HasValue
+                && rule.FailureClass != DeliveryFailureClass.PermanentRecipient)
             {
                 var pause = await _senderAccountService.PauseAsync(businessId, message.SenderAccountId.Value, rule.ReasonName, null);
                 isSenderPaused = pause.Success;

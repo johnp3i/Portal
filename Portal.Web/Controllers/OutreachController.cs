@@ -36,6 +36,7 @@ public class OutreachController : Controller
     private readonly Portal.Web.Services.Outreach.EmailLogService _emailLogService;
     private readonly SuppressionListService _suppressionListService;
     private readonly SuppressionService _suppressionService;
+    private readonly OutcomeService _outcomeService;
     private readonly ILogger<OutreachController> _logger;
 
     public OutreachController(
@@ -53,8 +54,10 @@ public class OutreachController : Controller
         Portal.Web.Services.Outreach.EmailLogService emailLogService,
         SuppressionListService suppressionListService,
         SuppressionService suppressionService,
+        OutcomeService outcomeService,
         ILogger<OutreachController> logger)
     {
+        _outcomeService = outcomeService;
         _emailLogService = emailLogService;
         _suppressionListService = suppressionListService;
         _suppressionService = suppressionService;
@@ -449,6 +452,41 @@ public class OutreachController : Controller
             _logger.LogError(ex, "Failed to load the suppression list");
             TempData["Error"] = "The suppression list could not be loaded. Please try again.";
             return RedirectToAction("Campaigns", "Prospecting");
+        }
+    }
+
+    // ================================================================== outcomes (task 16, mockup tab 4)
+
+    /// <summary>Records one outcome with its activity and cascades (R22); everything rolls back on failure (R22.3).</summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AxPostRecordOutcome([FromBody] RecordOutcomeRequest request)
+    {
+        try
+        {
+            if (request == null || !Enum.IsDefined(typeof(OutcomeType), request.OutcomeType))
+                return Json(new { success = false, message = "Choose an outcome." });
+
+            var type = (OutcomeType)request.OutcomeType;
+            var result = await _outcomeService.RecordAsync(BusinessId, request.ProspectId, request.CampaignId, type,
+                request.Note, request.DeliveryFailureRuleId, UserId, DateTime.UtcNow);
+            if (!result.Success)
+                return Json(new { success = false, message = result.Message });
+
+            var data = result.Data!;
+            var parts = new List<string> { OutcomeService.Label(type) + " recorded and added to the timeline." };
+            if (data.IsAddressSuppressed)
+                parts.Add("The address is now on the suppression list, so no campaign emails it again.");
+            if (data.CancelledMessages > 0)
+                parts.Add($"{data.CancelledMessages} unsent email(s) were cancelled.");
+            if (data.IsCampaignPaused)
+                parts.Add("The campaign email was paused: 2 hard bounces in the first 20 sends. An alert was raised.");
+            return Json(new { success = true, message = string.Join(" ", parts) });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to record an outcome for prospect {ProspectId}", request?.ProspectId);
+            return Json(new { success = false, message = "The outcome could not be recorded. Nothing was changed. Please try again." });
         }
     }
 

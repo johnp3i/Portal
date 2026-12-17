@@ -875,6 +875,11 @@ public class OutreachMessageRepository : OutreachRepositoryBase<OutreachMessage>
         => CancelUnsentByScopeAsync(businessId, "[ProspectId] = @ProspectId", reason,
             new SqlParameter("@ProspectId", prospectId));
 
+    /// <summary>The prospect's unsent follow-ups only (a reply was recorded, R22.4).</summary>
+    public Task<int> CancelUnsentFollowUpsForProspectAsync(int businessId, int prospectId, string reason)
+        => CancelUnsentByScopeAsync(businessId, "[ProspectId] = @ProspectId AND [MessageSequence] = 2", reason,
+            new SqlParameter("@ProspectId", prospectId));
+
     /// <summary>Unsent messages of the business's campaigns whose end date is before <paramref name="today"/> (R6.4).</summary>
     public Task<int> CancelUnsentForEndedCampaignsAsync(int businessId, DateOnly today, string reason)
         => CancelUnsentByScopeAsync(businessId,

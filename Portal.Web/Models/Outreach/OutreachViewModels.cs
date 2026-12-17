@@ -261,6 +261,18 @@ public class SuppressionListViewModel
     };
 }
 
+/// <summary>Record one outcome on the prospect page (task 16).</summary>
+public class RecordOutcomeRequest
+{
+    public int ProspectId { get; set; }
+    public int CampaignId { get; set; }
+    public byte OutcomeType { get; set; }
+    public string? Note { get; set; }
+
+    /// <summary>The hard bounce reason: an active Permanent recipient rule.</summary>
+    public int? DeliveryFailureRuleId { get; set; }
+}
+
 /// <summary>Remove one suppression entry; Super_Admin only, with a reason.</summary>
 public class RemoveSuppressionRequest
 {
@@ -355,7 +367,28 @@ public class ProspectEmailOutreachViewModel
     public IReadOnlyList<string> PreviewMissing { get; set; } = Array.Empty<string>();
     public string? FromLine { get; set; }
 
+    /// <summary>Recorded outcomes of the prospect, newest first (task 16).</summary>
+    public List<OutcomeRecord> Outcomes { get; set; } = new();
+
+    /// <summary>The active Permanent recipient rules a hard bounce is recorded with (R33.16).</summary>
+    public List<DeliveryFailureRule> HardBounceReasons { get; set; } = new();
+
+    /// <summary>True when a real email of this campaign was accepted, so bounces can be recorded.</summary>
+    public bool HasSentEmail { get; set; }
+
+    /// <summary>Names of the users who recorded an outcome.</summary>
+    public Dictionary<string, string> OutcomeUserNames { get; set; } = new();
+
     public bool IsEditable => Initial?.Status is OutreachMessageStatus.Draft or OutreachMessageStatus.Approved or OutreachMessageStatus.Queued;
+
+    public static string OutcomePill(OutcomeType type) => type switch
+    {
+        OutcomeType.PositiveReply => "pill-green",
+        OutcomeType.Question or OutcomeType.NeutralReply => "pill-blue",
+        OutcomeType.NegativeReply or OutcomeType.OptOut or OutcomeType.HardBounce => "pill-red",
+        OutcomeType.TemporaryDeliveryFailure => "pill-amber",
+        _ => "pill-grey"
+    };
 
     public static string StatusLabel(OutreachMessageStatus status) => status switch
     {

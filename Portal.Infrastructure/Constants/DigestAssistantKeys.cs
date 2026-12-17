@@ -22,6 +22,9 @@ public static class DigestAssistantKeys
     /// <summary>Task &amp; Meeting Reminder — per-team-member daily agenda of upcoming/overdue tasks + meetings (Group 4). Seed Id 7.</summary>
     public const string TaskMeetingReminder = "task_meeting_reminder";
 
+    /// <summary>Cold Outreach Daily Report — daily owner summary of yesterday's cold email outreach (outreach R37). Seed Id 9, migration 242.</summary>
+    public const string ColdOutreachDailyReport = "cold_outreach_daily_report";
+
     /// <summary>The related-entity type / cycle-key namespace marker for digest outbox rows.</summary>
     public const string RelatedEntityDigest = "Digest";
 }

@@ -78,6 +78,73 @@
         });
     };
 
+    // ---- outcomes (task 16): the server checks every rule again and runs the cascades in one transaction
+    var OUTCOME = { positive: 1, question: 2, neutral: 3, negative: 4, optOut: 5, hardBounce: 6, temporary: 7, outOfOffice: 8, noResponse: 9 };
+    var OUTCOME_EFFECTS = {
+        1: 'Cancels the unsent follow-up of this prospect.',
+        2: 'Cancels the unsent follow-up of this prospect.',
+        3: 'Cancels the unsent follow-up of this prospect.',
+        4: 'Cancels every unsent email of this prospect and puts the address on the suppression list, so no campaign emails it again.',
+        5: 'Puts the address on the suppression list and cancels every unsent email to it. Write what the reply said in the note (required).',
+        6: 'Puts the address on the suppression list and cancels every unsent email to it. Two hard bounces in the first 20 sends pause the campaign.',
+        7: 'Recorded only. Retrying a failed email is done from its delivery status.',
+        8: 'Recorded only. The follow-up keeps its schedule.',
+        9: 'Recorded only.'
+    };
+
+    function selectedOutcome() { return parseInt(val('oxOutcomeType'), 10); }
+
+    window.oxOutcomeTypeChanged = function () {
+        var type = selectedOutcome();
+        var reasonField = document.getElementById('oxBounceReasonField');
+        if (reasonField) reasonField.style.display = type === OUTCOME.hardBounce ? '' : 'none';
+        var label = document.getElementById('oxOutcomeNoteLabel');
+        if (label) label.textContent = type === OUTCOME.optOut ? 'Reason (required, up to 500 characters)' : 'Note (optional, up to 1000 characters)';
+        var effect = document.getElementById('oxOutcomeEffect');
+        if (effect) effect.textContent = OUTCOME_EFFECTS[type] || '';
+    };
+
+    window.oxRecordOutcome = async function () {
+        var type = selectedOutcome();
+        var note = val('oxOutcomeNote').trim();
+        var reasonId = type === OUTCOME.hardBounce ? parseInt(val('oxBounceReason'), 10) : null;
+
+        if (type === OUTCOME.optOut && (note === '' || note.length > 500)) {
+            fire({ icon: 'warning', title: 'Reason needed', text: 'Write what the reply said, up to 500 characters. It is stored with the suppression entry.', confirmButtonColor: '#0D5EA6' });
+            return;
+        }
+        if (type === OUTCOME.hardBounce && !reasonId) {
+            fire({ icon: 'warning', title: 'Reason needed', text: 'Choose the hard bounce reason from the list.', confirmButtonColor: '#0D5EA6' });
+            return;
+        }
+
+        var select = document.getElementById('oxOutcomeType');
+        var label = select.options[select.selectedIndex].text;
+        var isStrong = type === OUTCOME.negative || type === OUTCOME.optOut || type === OUTCOME.hardBounce;
+        var answer = await fire({
+            title: 'Record "' + label + '"?',
+            text: (OUTCOME_EFFECTS[type] || '') + ' This cannot be undone here.',
+            icon: isStrong ? 'warning' : 'question', showCancelButton: true,
+            confirmButtonText: 'Record', cancelButtonText: 'Cancel', confirmButtonColor: isStrong ? '#C24A4A' : '#0D5EA6'
+        });
+        if (!answer.isConfirmed) return;
+
+        var section = document.getElementById('oxOutcomes');
+        run('Recording...', '/Outreach/AxPostRecordOutcome', {
+            prospectId: prospectId(),
+            campaignId: parseInt(section.dataset.campaignId, 10),
+            outcomeType: type,
+            note: note === '' ? null : note,
+            deliveryFailureRuleId: reasonId
+        });
+    };
+
+    function initOutcomeForm() {
+        if (document.getElementById('oxOutcomeType')) window.oxOutcomeTypeChanged();
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initOutcomeForm);
+    else initOutcomeForm();
+
     window.oxVerifyAddress = async function () {
         if (!await confirm('Mark the address as verified?',
             'Confirm that you found this exact address on the page entered, published by the company itself.', 'Mark verified')) return;

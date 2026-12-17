@@ -852,6 +852,20 @@ Legal pages, the Business Prospecting Privacy Notice, the legitimate-interests a
 8. WHEN the platform pause is switched off, THE Portal SHALL record the user, the UTC time and a reason, and THE Dispatcher SHALL resume from its next cycle.
 9. THE Portal SHALL NOT allow an Outreach_Setting or the platform pause to start sending while the dispatcher master switch in the configuration file is off.
 
+### Requirement 37: Cold Outreach Daily Report
+
+**User Story:** As the owner, I want a short daily email about yesterday's cold outreach, so that I see sends, replies, opt-outs, bounces and what needs my attention without opening the Portal.
+
+#### Acceptance Criteria
+
+1. THE Portal SHALL provide a "Cold Outreach Daily Report" digital assistant, stored as one `[notification].[AssistantType]` row and configured per business in `[notification].[BusinessAssistantSetting]`, shown on the Digital Assistants page only to an Entitled_Business, with the same send time and recipient settings as the Daily Brief (send time in the business time zone, default 08:00; recipients separated by `;` or `,`, blank meaning the business owner; "also send to the owner").
+2. THE Portal SHALL send the report once per business-local day at or after the send time, through the existing notification outbox, only WHILE the assistant is on and the business is an Entitled_Business.
+3. THE report SHALL cover the previous business-local day: real and dry-run emails accepted, failed and Unknown emails, outcomes recorded by type, opt-outs from the page and by reply, and hard bounces; and, for real emails since the start, the prospects contacted and the reply, opt-out and hard bounce rates.
+4. THE report SHALL list the open items that need attention: paused email campaigns, paused or failing Sender_Accounts with their reason, emails in Unknown_Status, positive replies and questions recorded the previous day, and the Platform_Pause; and for today the number of approved emails waiting.
+5. THE report SHALL contain no message bodies, no secrets and no personal data beyond prospect and company names, and SHALL link to the Email log and the Suppression list.
+6. THE Portal SHALL provide a per-business switch "Skip days with nothing to report", stored in `[notification].[BusinessAssistantSetting].[IsEmptyReportSkipped]` (default off); WHILE it is on, THE Portal SHALL NOT send the report for a day with no emails accepted, failed or Unknown, no outcome, no new suppression and no item needing attention.
+7. THE Portal SHALL provide a "Send a test now" action that sends the report for the previous day at once, marked as a test, without affecting the scheduled report.
+
 ## Open Points
 
 The founder must confirm these provisional values.

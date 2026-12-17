@@ -178,6 +178,30 @@ Business Prospecting Privacy Notice v1, published 2027-01-12</pre>
                 </div>
             </details>
 
+            <details id="oxHelpOutcomes">
+                <summary>Recording outcomes: what each one does</summary>
+                <div class="ox-help-content">
+                    <p>Record one outcome for each reply or bounce you read in the sender's mailbox. Every outcome adds an entry to the prospect's timeline and is recorded with your name and the time. Everything happens together or not at all.</p>
+                    <table class="data-table" style="margin-bottom:10px;">
+                        <thead><tr><th>Outcome</th><th>What it does</th></tr></thead>
+                        <tbody>
+                            <tr><td><b>Positive reply, Question, Neutral reply</b></td><td>Cancels the prospect's unsent follow-up. Continue the conversation in your mailbox.</td></tr>
+                            <tr><td><b>Negative reply</b></td><td>Cancels every unsent email of the prospect and puts the address on the suppression list (source <b>Objection</b>), so no campaign emails it again. You can still contact them outside the platform; review them in the Suppression list.</td></tr>
+                            <tr><td><b>Opt-out by reply</b></td><td>Needs a reason (what the reply said). Puts the address on the suppression list (source <b>Reply</b>) and cancels every unsent email to it. Record it the same day you read it.</td></tr>
+                            <tr><td><b>Hard bounce</b></td><td>Only for a real email the mail server accepted. Pick the reason (for example "Address does not exist"). The address goes on the suppression list (source <b>Hard bounce</b>) and unsent emails are cancelled. Two hard bounces in the first 20 sends of a campaign pause its email and raise an alert. A bounce never pauses the sender account.</td></tr>
+                            <tr><td><b>Temporary delivery failure</b></td><td>Only for a real sent email. Recorded only; retry a failed email from its delivery status.</td></tr>
+                            <tr><td><b>Out-of-office</b></td><td>Recorded only. The follow-up keeps its schedule.</td></tr>
+                            <tr><td><b>No response observed</b></td><td>Recorded only.</td></tr>
+                        </tbody>
+                    </table>
+                    <ul>
+                        <li>An outcome cannot be undone here. A suppression entry can be removed only by a Super Admin, with a reason; cancelled emails stay cancelled.</li>
+                        <li>In a dry-run campaign the prospect has received nothing, but an outcome you record is still real.</li>
+                        <li>Automatic stop-on-reply is not available yet: a follow-up is stopped only by the outcome you record. Mail already submitted to the mail server cannot be recalled.</li>
+                    </ul>
+                </div>
+            </details>
+
             <details id="oxHelpStatuses">
                 <summary>Email statuses</summary>
                 <div class="ox-help-content">

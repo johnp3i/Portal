@@ -2896,6 +2896,7 @@ public class PortalDbContext : DbContext
             entity.Property(e => e.IsEnabled).IsRequired().HasDefaultValue(true);
             entity.Property(e => e.IsBrandingFooterEnabled).IsRequired().HasDefaultValue(true);
             entity.Property(e => e.IsRecipientOwnerIncluded).IsRequired().HasDefaultValue(true);
+            entity.Property(e => e.IsEmptyReportSkipped).IsRequired().HasDefaultValue(false);
             entity.Property(e => e.RecipientOverride).HasMaxLength(1000);
             entity.Property(e => e.IncludedFiguresCsv).HasMaxLength(400);
             entity.Property(e => e.CreatedAtUtc).IsRequired().HasDefaultValueSql("GETUTCDATE()");
