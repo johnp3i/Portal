@@ -158,6 +158,7 @@ public class ProspectCampaignService : IProspectCampaignService
                     StartDate = c.StartDate,
                     EndDate = c.EndDate,
                     WeeklyCallTarget = c.WeeklyCallTarget,
+                    IsEmailChannel = c.OutreachChannel == Portal.Infrastructure.Entities.Outreach.OutreachChannel.Email,
                     Status = c.Status,
                     StatusName = CampaignStatusName(c.Status),
                     ProspectCount = total,

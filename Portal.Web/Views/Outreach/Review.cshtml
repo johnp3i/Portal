@@ -1,0 +1,201 @@
+@using Portal.Infrastructure.Services.Outreach
+@using Portal.Web.Models.Outreach
+@model ReviewQueueViewModel
+@{
+    var campaign = Model.Campaign;
+    var queue = Model.Queue;
+    var message = queue.Current;
+    ViewData["Title"] = "Review emails · " + campaign.Name;
+    var rowVersion = message?.RowVersion is { Length: > 0 } ? Convert.ToBase64String(message.RowVersion) : string.Empty;
+    var toLine = campaign.IsDryRun
+        ? (Model.TestMailboxes.Count == 0 ? "(no test mailbox yet)" : string.Join(", ", Model.TestMailboxes) + " (dry run)")
+        : message?.RecipientAddress ?? "";
+    var unlockLeft = Math.Max(0, ReviewQueueService.AutoApproveUnlockCount - queue.ManualApprovals);
+    string QueueUrl(int? id) => "/Outreach/Review/" + campaign.Id + (id.HasValue ? "?messageId=" + id.Value : "");
+}
+
+@section Head {
+    <link rel="stylesheet" href="~/css/outreach.css?v=2" />
+}
+
+@Html.AntiForgeryToken()
+
+<div class="topbar">
+    <div>
+        <div class="eyebrow"><span class="dot"></span> Prospecting · Review queue</div>
+        <h1 class="topbar-heading">Review emails &mdash; @campaign.Name</h1>
+        <p class="topbar-subtitle">Approve each email exactly as the recipient will see it. Approved emails are sent only when the campaign, sender, policy and checklist allow it. Follow-ups are not listed here; they have their own review.</p>
+    </div>
+    <div style="display:flex;gap:8px;flex-shrink:0;">
+        <button type="button" class="btn btn-secondary" style="white-space:nowrap;" onclick="oxOpenHelp('oxHelpDrafts')">? How email outreach works</button>
+        <a class="btn btn-secondary" style="white-space:nowrap;" href="/Outreach/Campaign/@campaign.Id">&larr; Back to campaign</a>
+    </div>
+</div>
+
+@if (campaign.IsDryRun)
+{
+    <div class="ox-note dry" style="margin:0 0 22px;">Campaign @campaign.Name is in dry run: approved emails go only to the test mailboxes, never to the prospects.</div>
+}
+
+<!-- Position and counters -->
+<section class="glass card-pad" style="margin-bottom:22px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;">
+        <div>
+            @if (queue.TotalCount > 0)
+            {
+                <b style="font-family:'Manrope',sans-serif;font-size:20px;">@queue.Position of @queue.TotalCount</b>
+            }
+            else
+            {
+                <b style="font-family:'Manrope',sans-serif;font-size:20px;">0</b>
+            }
+            <span class="ox-small ox-muted">waiting for review · @Math.Min(queue.ManualApprovals, ReviewQueueService.AutoApproveUnlockCount) of @ReviewQueueService.AutoApproveUnlockCount manual approvals so far</span>
+        </div>
+        <div class="ox-small ox-muted">
+            Auto-approve is <span class="pill pill-sm @(campaign.IsAutoApprove ? "pill-green" : "pill-grey")">@(campaign.IsAutoApprove ? "ON" : "OFF")</span>
+            @if (unlockLeft > 0)
+            {
+                <text>· available after @ReviewQueueService.AutoApproveUnlockCount manual approvals (@unlockLeft to go)</text>
+            }
+        </div>
+    </div>
+</section>
+
+@if (message == null)
+{
+    <section class="glass card-pad">
+        <div class="empty-state">
+            <p>Nothing needs review in this campaign. New drafts come from the import: fill the <b>Outreach Subject</b> and <b>Outreach Body</b> columns and import the workbook again.</p>
+            <a class="btn btn-secondary" href="/Prospecting/Prospects?campaignId=@campaign.Id">Open the work list</a>
+        </div>
+    </section>
+}
+else
+{
+    var check = queue.CurrentCheck;
+    <section class="glass card-pad" id="oxReview" data-message-id="@message.Id" data-row-version="@rowVersion"
+             data-next-url="@QueueUrl(queue.NextMessageId)" data-current-url="@QueueUrl(message.Id)" data-done-url="@QueueUrl(null)">
+        <div class="ox-two">
+            <div>
+                <div class="ox-section-label">@(queue.CurrentProspectName ?? "Prospect") · @message.RecipientAddress</div>
+
+                <div id="oxReviewPreview">
+                    @if (queue.Preview != null)
+                    {
+                        <div class="ox-mail">
+                            <div class="hd"><b>From:</b> @queue.FromLine<br /><b>To:</b> @toLine<br /><b>Subject:</b> @queue.Preview.Subject</div>
+                            @* The composer HTML-encodes every value it places in the body. *@
+                            <div class="bd">@Html.Raw(queue.Preview.HtmlBody)</div>
+                        </div>
+                        <div class="ox-small ox-muted" style="margin-top:8px;">Built by the same code that sends the email.</div>
+                    }
+                    else
+                    {
+                        <div class="ox-note warn" style="margin-top:0;">The preview cannot be built yet. Missing: @string.Join(", ", queue.PreviewMissing).</div>
+                    }
+                </div>
+
+                <div id="oxReviewEdit" style="display:none;">
+                    <div class="field"><label for="oxSubject">Subject</label><input id="oxSubject" maxlength="200" value="@message.Subject" /></div>
+                    <div class="field" style="margin-top:12px;">
+                        <label for="oxBody">Body (final text, no template)</label>
+                        <textarea id="oxBody" rows="12" maxlength="10000">@message.Body</textarea>
+                        <div class="ox-hint">Do not add a signature, footer, unsubscribe line or links. The Portal adds the product link, your signature and the legal footer. An edited email is never auto-approved.</div>
+                    </div>
+                    <div class="ox-actions">
+                        <button type="button" class="btn btn-primary" onclick="oxReviewSaveEdit()">Save edit</button>
+                        <button type="button" class="btn btn-secondary" onclick="oxReviewCancelEdit()">Cancel</button>
+                    </div>
+                </div>
+
+                <div class="ox-actions" id="oxReviewActions">
+                    <button type="button" class="btn btn-primary" onclick="oxReviewApprove()"
+                            data-problems="@System.Text.Json.JsonSerializer.Serialize(check?.Problems ?? Array.Empty<string>())">Approve &amp; next</button>
+                    <button type="button" class="btn btn-secondary" onclick="oxReviewEdit()">Edit</button>
+                    @if (queue.NextMessageId.HasValue)
+                    {
+                        <a class="btn btn-secondary" href="@QueueUrl(queue.NextMessageId)">Skip</a>
+                    }
+                    <a class="btn btn-secondary" href="/Prospecting/ProspectDetail/@message.ProspectId">Open prospect</a>
+                </div>
+            </div>
+
+            <div>
+                <div class="ox-section-label">Checks</div>
+                @if (check != null && check.CanApprove)
+                {
+                    <div class="ox-check"><span class="ox-tick ok">✓</span><div><b>All approval checks pass</b><div class="ox-small ox-muted">Eligible prospect, not suppressed, signature and footer complete, no links or addresses in the text</div></div></div>
+                }
+                else if (check != null)
+                {
+                    foreach (var problem in check.Problems)
+                    {
+                        <div class="ox-check"><span class="ox-tick"></span><div><b>@problem</b></div></div>
+                    }
+                }
+                <div class="ox-check">
+                    <span class="ox-tick @(queue.IsPolicyApproved ? "ok" : "")">@(queue.IsPolicyApproved ? "✓" : "")</span>
+                    <div>
+                        <b>@(campaign.MarketCode ?? "Market") compliance policy approved</b>
+                        @if (!queue.IsPolicyApproved)
+                        {
+                            <div class="ox-small ox-muted">Not yet. You can approve now; nothing is sent until the policy is approved.</div>
+                        }
+                    </div>
+                </div>
+                <div class="ox-note warn">Check facts too. The research agent can state something that is not true about a company. Read it as if you were signing it.</div>
+            </div>
+        </div>
+    </section>
+}
+
+<!-- Needs attention -->
+<section class="glass card-pad" style="margin-top:24px;">
+    <div class="ox-section-label">Needs attention <span class="ox-small ox-muted" style="text-transform:none;letter-spacing:0;font-weight:600;">(cannot be approved until fixed)</span></div>
+    @if (queue.Attention.Count == 0)
+    {
+        <div class="empty-state"><p>Every draft in the queue passes the approval checks.</p></div>
+    }
+    else
+    {
+        <div class="ox-table-wrap">
+            <table class="data-table">
+                <thead><tr><th>Prospect</th><th>Reason</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var item in queue.Attention)
+                    {
+                        <tr>
+                            <td><b>@item.ProspectName</b><div class="ox-small ox-muted">@item.RecipientAddress</div></td>
+                            <td class="ox-small">
+                                <ul style="margin:0 0 0 16px;padding:0;">
+                                    @foreach (var problem in item.Problems)
+                                    {
+                                        <li>@problem</li>
+                                    }
+                                </ul>
+                            </td>
+                            <td style="text-align:right;white-space:nowrap;">
+                                @if (item.MessageId == message?.Id)
+                                {
+                                    <span class="ox-small ox-muted">Shown above</span>
+                                }
+                                else
+                                {
+                                    <a class="btn btn-secondary btn-sm" href="@QueueUrl(item.MessageId)">Show in queue</a>
+                                }
+                                <a class="btn btn-secondary btn-sm" style="margin-left:8px;" href="/Prospecting/ProspectDetail/@item.ProspectId">Open prospect</a>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    <div class="ox-note">The queue shows first emails in Draft, oldest first. Skip leaves an email in the queue. Approval stores the exact text; any later edit needs a new approval. The same checks run again just before sending.</div>
+</section>
+
+@await Html.PartialAsync("_OutreachHelp")
+
+@section Scripts {
+    <script src="~/js/outreach/outreach-review.js?v=1"></script>
+}

@@ -1,0 +1,260 @@
+@using Portal.Infrastructure.Entities.Outreach
+@using Portal.Infrastructure.Services.Outreach
+@using Portal.Web.Models.Outreach
+@model DeliveryProblemsViewModel
+@{
+    ViewData["Title"] = "Delivery problems";
+    var result = Model.Result;
+    var filter = Model.Filter;
+    var culture = System.Globalization.CultureInfo.InvariantCulture;
+
+    string PageUrl(int page)
+    {
+        var query = new List<string>();
+        void Add(string key, string? value) { if (!string.IsNullOrEmpty(value)) query.Add(key + "=" + Uri.EscapeDataString(value)); }
+        Add("campaignId", filter.CampaignId?.ToString(culture));
+        Add("status", Model.Status);
+        Add("reason", filter.Reason);
+        Add("page", page.ToString(culture));
+        return "/Outreach/DeliveryProblems?" + string.Join("&", query);
+    }
+
+    string Codes(Portal.Infrastructure.Repositories.Outreach.DeliveryProblemRow row)
+    {
+        var parts = new[] { row.ReplyCode?.ToString(culture), row.EnhancedCode }.Where(part => !string.IsNullOrEmpty(part)).ToList();
+        return parts.Count == 0 ? "none" : string.Join(" · ", parts);
+    }
+
+    var first = result.TotalCount == 0 ? 0 : (result.Page - 1) * result.PageSize + 1;
+    var last = Math.Min(result.Page * result.PageSize, result.TotalCount);
+}
+
+@section Head {
+    <link rel="stylesheet" href="~/css/outreach.css?v=2" />
+}
+
+@Html.AntiForgeryToken()
+
+<div class="topbar">
+    <div>
+        <div class="eyebrow"><span class="dot"></span> Prospecting · Email outreach</div>
+        <h1 class="topbar-heading">Delivery problems</h1>
+        <p class="topbar-subtitle">Emails the mail server did not accept, with the reason it gave. Permanent problems are never retried. Temporary ones can be retried safely. If we could not tell whether an email was accepted, it is listed as Unknown and is never retried automatically.</p>
+    </div>
+    <div style="display:flex;gap:8px;flex-shrink:0;">
+        <a class="btn btn-secondary" style="white-space:nowrap;" href="/Prospecting/Campaigns">&larr; Back to Campaigns</a>
+        <a class="btn btn-secondary" style="white-space:nowrap;" href="/Outreach/EmailLog">Email log</a>
+    </div>
+</div>
+
+<!-- Summary (the whole business, not the filter) -->
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:18px;margin-bottom:22px;">
+    <div class="glass" style="padding:20px 22px;border-radius:16px;">
+        <div style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.8px;color:#8a9bac;">Failed</div>
+        <div style="font-family:'Manrope',sans-serif;font-size:30px;font-weight:800;color:@(result.FailedCount > 0 ? "#C24A4A" : "#5a6b7c");letter-spacing:-1px;margin-top:4px;">@result.FailedCount</div>
+        <div style="font-size:13px;color:#5a6b7c;">the mail server refused them</div>
+    </div>
+    <div class="glass" style="padding:20px 22px;border-radius:16px;">
+        <div style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.8px;color:#8a9bac;">Unknown</div>
+        <div style="font-family:'Manrope',sans-serif;font-size:30px;font-weight:800;color:@(result.UnknownCount > 0 ? "#C8912E" : "#5a6b7c");letter-spacing:-1px;margin-top:4px;">@result.UnknownCount</div>
+        <div style="font-size:13px;color:#5a6b7c;">waiting for you to reconcile</div>
+    </div>
+</div>
+
+<!-- Filters -->
+<section class="glass card-pad" style="margin-bottom:22px;">
+    <form method="get" action="/Outreach/DeliveryProblems" style="display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap;">
+        <div class="field" style="min-width:180px;">
+            <label for="dpCampaign">Campaign</label>
+            <select id="dpCampaign" name="campaignId">
+                <option value="">All campaigns</option>
+                @foreach (var option in result.Campaigns)
+                {
+                    <option value="@option.Id" selected="@(filter.CampaignId == option.Id)">@option.Name</option>
+                }
+            </select>
+        </div>
+        <div class="field" style="min-width:180px;">
+            <label for="dpStatus">Status</label>
+            <select id="dpStatus" name="status">
+                <option value="" selected="@(Model.Status == "")">Failed and Unknown</option>
+                <option value="failed" selected="@(Model.Status == "failed")">Failed</option>
+                <option value="unknown" selected="@(Model.Status == "unknown")">Unknown</option>
+            </select>
+        </div>
+        <div class="field" style="min-width:180px;">
+            <label for="dpReason">Reason</label>
+            <select id="dpReason" name="reason">
+                <option value="" selected="@(filter.Reason == null)">All reasons</option>
+                @foreach (var reason in result.Reasons)
+                {
+                    <option value="@reason" selected="@(string.Equals(filter.Reason, reason, StringComparison.OrdinalIgnoreCase))">@reason</option>
+                }
+                <option value="@Portal.Infrastructure.Repositories.Outreach.DeliveryProblemRepository.UnclassifiedReason"
+                        selected="@(filter.Reason == Portal.Infrastructure.Repositories.Outreach.DeliveryProblemRepository.UnclassifiedReason)">Unclassified</option>
+            </select>
+        </div>
+        <div style="padding-bottom:2px;">
+            <button type="submit" class="btn btn-primary">Filter</button>
+            <a href="/Outreach/DeliveryProblems" class="btn btn-secondary">Clear</a>
+        </div>
+    </form>
+</section>
+
+<!-- List -->
+<section class="glass card-pad">
+    @if (result.Rows.Count == 0)
+    {
+        <div class="empty-state"><p>No delivery problems match these filters.</p></div>
+    }
+    else
+    {
+        <div class="ox-table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr><th>Recipient</th><th>Campaign</th><th>Status</th><th>Reason</th><th>Codes</th><th>Server reply</th><th style="text-align:right;">Attempts</th><th>Last attempt (UTC)</th><th></th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in result.Rows)
+                    {
+                        var action = DeliveryProblemService.ActionFor(row);
+                        var isPermanentRecipient = row.RuleClass == DeliveryFailureClass.PermanentRecipient;
+                        <tr data-message-id="@row.MessageId" data-recipient="@row.RecipientAddress">
+                            <td>
+                                <b>@row.RecipientAddress</b>
+                                @if (row.IsDryRun)
+                                {
+                                    <span class="pill pill-sm pill-cyan">DRY RUN</span>
+                                }
+                                <div class="ox-small"><a href="/Prospecting/ProspectDetail/@row.ProspectId" style="color:#0D5EA6;font-weight:700;">@row.ProspectName</a></div>
+                                @if (row.MessageSequence > 1)
+                                {
+                                    <div class="ox-small ox-muted">Follow-up</div>
+                                }
+                            </td>
+                            <td class="ox-small">@row.CampaignName</td>
+                            <td>
+                                @if (row.Status == OutreachMessageStatus.Unknown)
+                                {
+                                    <span class="pill pill-sm pill-amber">UNKNOWN</span>
+                                }
+                                else
+                                {
+                                    <span class="pill pill-sm @(isPermanentRecipient || row.RuleClass == DeliveryFailureClass.PermanentPolicy || row.RuleClass == DeliveryFailureClass.Authentication ? "pill-red" : "pill-amber")">FAILED</span>
+                                }
+                            </td>
+                            <td class="ox-small" style="max-width:240px;">
+                                @if (row.Status == OutreachMessageStatus.Unknown)
+                                {
+                                    @(string.IsNullOrWhiteSpace(row.StatusReason) ? "Not known whether the server accepted it" : row.StatusReason)
+                                    <span class="pill pill-sm pill-grey">NOT RETRIED</span>
+                                }
+                                else if (row.UnknownResolution == UnknownResolution.ConfirmedNotSent)
+                                {
+                                    @:Confirmed not sent
+                                    <span class="pill pill-sm pill-blue">RECONCILED</span>
+                                }
+                                else if (row.RuleName != null)
+                                {
+                                    var (pillClass, pillText) = row.RuleClass switch
+                                    {
+                                        DeliveryFailureClass.Temporary => ("pill-blue", "TEMPORARY"),
+                                        DeliveryFailureClass.PermanentRecipient => ("pill-grey", "PERMANENT"),
+                                        _ => ("pill-red", "PAUSED SENDER")
+                                    };
+                                    @row.RuleName
+                                    <span class="pill pill-sm @pillClass">@pillText</span>
+                                }
+                                else
+                                {
+                                    @:Unclassified
+                                    <span class="pill pill-sm pill-amber">NO RULE</span>
+                                }
+                            </td>
+                            <td class="ox-small" style="white-space:nowrap;">@Codes(row)</td>
+                            <td class="ox-small ox-muted" style="max-width:260px;">@(string.IsNullOrWhiteSpace(row.ResponseText) ? "—" : row.ResponseText)</td>
+                            <td style="text-align:right;">@row.AttemptCount</td>
+                            <td style="white-space:nowrap;">@(row.LastAttemptAtUtc?.ToString("d MMM HH:mm", culture) ?? "—")</td>
+                            <td style="text-align:right;white-space:nowrap;">
+                                @switch (action)
+                                {
+                                    case DeliveryProblemAction.Reconcile:
+                                        <button type="button" class="btn btn-secondary btn-sm" onclick="oxDpReconcile(this)">Reconcile</button>
+                                        break;
+                                    case DeliveryProblemAction.Retry:
+                                        <button type="button" class="btn btn-primary btn-sm" onclick="oxDpRetry(this)">Retry</button>
+                                        break;
+                                    case DeliveryProblemAction.CorrectAddress:
+                                        <button type="button" class="btn btn-secondary btn-sm" onclick="oxDpCorrectAddress(this)">Correct address</button>
+                                        break;
+                                    case DeliveryProblemAction.SenderPaused:
+                                        <span class="ox-small ox-muted">Sender paused. See the <a href="/Outreach/Senders" style="color:#0D5EA6;font-weight:700;">sender page</a>.</span>
+                                        break;
+                                    default:
+                                        <span class="ox-small ox-muted">No rule, never retried.</span>
+                                        break;
+                                }
+                                <a class="btn btn-secondary btn-sm" style="margin-left:8px;" href="/Prospecting/ProspectDetail/@row.ProspectId">Open prospect</a>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:18px;flex-wrap:wrap;gap:12px;">
+        <div style="font-size:14px;color:#5a6a7a;">@(result.TotalCount == 0 ? "Showing 0 of 0" : $"Showing {first}-{last} of {result.TotalCount}")</div>
+        <div style="display:flex;gap:6px;">
+            @if (result.Page > 1)
+            {
+                <a class="btn btn-secondary" style="padding:6px 12px;border-radius:8px;font-size:13px;font-weight:700;" href="@PageUrl(result.Page - 1)">Previous</a>
+            }
+            @if (result.Page < result.TotalPages)
+            {
+                <a class="btn btn-secondary" style="padding:6px 12px;border-radius:8px;font-size:13px;font-weight:700;" href="@PageUrl(result.Page + 1)">Next</a>
+            }
+        </div>
+    </div>
+    <div class="ox-note">Retry keeps the original approval and the same daily cap. It is only offered when the reason is temporary or the email was reconciled as not sent, and it still checks that the prospect is eligible and not suppressed and that the market policy is approved. Correct address clears verification and needs a new approval. Dry-run emails go to the test mailboxes only.</div>
+</section>
+
+<!-- Failure rules (read-only) -->
+<section class="glass card-pad" style="margin-top:24px;">
+    <div class="ox-section-label">Failure rules <span class="ox-small ox-muted" style="text-transform:none;letter-spacing:0;font-weight:600;">(read-only here, platform-wide)</span></div>
+    @if (result.Rules.Count == 0)
+    {
+        <div class="empty-state"><p>No failure rules are set up.</p></div>
+    }
+    else
+    {
+        <div class="ox-table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr><th>Reason</th><th>Codes</th><th>Class</th><th style="text-align:right;">Retries</th><th>Backoff</th><th>Action</th><th>Hard bounce</th><th>Active</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var rule in result.Rules)
+                    {
+                        <tr>
+                            <td>@rule.ReasonName</td>
+                            <td class="ox-small">@DeliveryProblemsViewModel.Codes(rule)</td>
+                            <td class="ox-small">@DeliveryProblemsViewModel.ClassLabel(rule.FailureClass)</td>
+                            <td style="text-align:right;">@rule.RetryCount</td>
+                            <td class="ox-small">@DeliveryProblemsViewModel.Backoff(rule)</td>
+                            <td class="ox-small">@DeliveryProblemsViewModel.ActionLabel(rule.Action)</td>
+                            <td class="ox-small">@(rule.IsHardBounce ? "Yes" : "No")</td>
+                            <td><span class="pill pill-sm @(rule.IsActive ? "pill-green" : "pill-grey")">@(rule.IsActive ? "ON" : "OFF")</span></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    <div class="ox-note">Permanent classes cannot be given retries. A reply with no matching rule never retries. If we cannot tell whether an email was accepted (for example a timeout while sending), it is Unknown and rules do not apply.</div>
+    <div class="ox-note warn">Most "address does not exist" answers arrive later as a bounce email in the mailbox, not as the server reply. Until the bounce reader is built, record them on the prospect page with Record outcome &gt; Hard bounce and pick the reason from this list.</div>
+</section>
+
+@section Scripts {
+    <script src="~/js/outreach/outreach-delivery.js?v=1"></script>
+}

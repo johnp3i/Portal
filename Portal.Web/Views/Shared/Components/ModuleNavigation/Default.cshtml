@@ -100,6 +100,11 @@
                 <span class="nav-icon"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/></svg></span>
                 <span class="nav-text">Email Log</span>
             </a>
+            var isDeliveryProblemsActive = currentController.Equals("Outreach", StringComparison.OrdinalIgnoreCase) && currentAction.Equals("DeliveryProblems", StringComparison.OrdinalIgnoreCase);
+            <a class="nav-sub-item @(isDeliveryProblemsActive ? "active" : "")" href="/Outreach/DeliveryProblems">
+                <span class="nav-icon"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg></span>
+                <span class="nav-text">Delivery Problems</span>
+            </a>
             var isSuppressionsActive = currentController.Equals("Outreach", StringComparison.OrdinalIgnoreCase) && currentAction.Equals("Suppressions", StringComparison.OrdinalIgnoreCase);
             <a class="nav-sub-item @(isSuppressionsActive ? "active" : "")" href="/Outreach/Suppressions">
                 <span class="nav-icon"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M5.7 5.7l12.6 12.6"/></svg></span>

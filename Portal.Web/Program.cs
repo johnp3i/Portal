@@ -434,6 +434,7 @@ builder.Services.AddScoped(sp => new Portal.Infrastructure.Repositories.Outreach
 builder.Services.AddScoped(sp => new Portal.Infrastructure.Repositories.Outreach.OutreachMessageRepository(sp.GetRequiredService<PortalDbContext>()));
 builder.Services.AddScoped(sp => new Portal.Infrastructure.Repositories.Outreach.EmailLogRepository(sp.GetRequiredService<PortalDbContext>()));
 builder.Services.AddScoped(sp => new Portal.Infrastructure.Repositories.Outreach.SuppressionListRepository(sp.GetRequiredService<PortalDbContext>()));
+builder.Services.AddScoped(sp => new Portal.Infrastructure.Repositories.Outreach.DeliveryProblemRepository(sp.GetRequiredService<PortalDbContext>()));
 builder.Services.AddScoped(sp => new Portal.Infrastructure.Repositories.Outreach.ColdOutreachReportRepository(sp.GetRequiredService<PortalDbContext>()));
 builder.Services.AddScoped(sp => new Portal.Infrastructure.Repositories.Outreach.SuppressionRepository(sp.GetRequiredService<PortalDbContext>()));
 builder.Services.AddScoped(sp => new Portal.Infrastructure.Repositories.Outreach.ProspectEligibilityRepository(sp.GetRequiredService<PortalDbContext>()));
@@ -483,6 +484,8 @@ builder.Services.AddScoped<Portal.Web.Services.Outreach.EmailLogService>();
 builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.OutreachSettingsService>();
 builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.OptOutService>();
 builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.SuppressionListService>();
+builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.DeliveryProblemService>();
+builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.ReviewQueueService>();
 builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.OutcomeService>();
 builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.ColdOutreachReportService>();
 

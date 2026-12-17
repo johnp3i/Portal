@@ -71,7 +71,7 @@
                         <td>@(c.ProductName ?? "—")</td>
                         <td style="font-weight:700;">@c.ProspectCount</td>
                         <td style="font-weight:700;color:#0C734B;">@c.ConvertedCount</td>
-                        <td>@c.WeeklyCallTarget calls / wk</td>
+                        <td>@c.WeeklyCallTarget @(c.IsEmailChannel ? "emails" : "calls") / wk</td>
                         <td>@period</td>
                         <td><span class="pill @StatusPill(c.Status)">@c.StatusName</span></td>
                         <td style="white-space:nowrap;text-align:right;">
@@ -79,6 +79,10 @@
                             <a href="/Prospecting/CampaignDashboard/@c.Id" class="tbl-action tbl-action--secondary">Overview</a>
                             @if (ViewBag.IsOutreachEntitled == true)
                             {
+                                @if (c.IsEmailChannel)
+                                {
+                                    <a href="/Outreach/Review/@c.Id" class="tbl-action tbl-action--secondary">Review emails</a>
+                                }
                                 <a href="/Outreach/Campaign/@c.Id" class="tbl-action tbl-action--secondary">Email settings</a>
                             }
                             <button class="tbl-action tbl-action--secondary"

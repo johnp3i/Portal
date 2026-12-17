@@ -261,6 +261,61 @@ public class SuppressionListViewModel
     };
 }
 
+/// <summary>The Review_Queue of one campaign (task 15.1, mockup tab 7).</summary>
+public class ReviewQueueViewModel
+{
+    public required Portal.Infrastructure.Entities.Sales.ProspectCampaign Campaign { get; init; }
+    public required Portal.Infrastructure.Services.Outreach.ReviewQueueView Queue { get; init; }
+
+    /// <summary>In dry run the email goes to these instead of the prospect.</summary>
+    public List<string> TestMailboxes { get; init; } = new();
+}
+
+/// <summary>The Delivery problems page (task 18.1, mockup tab 8).</summary>
+public class DeliveryProblemsViewModel
+{
+    public required Portal.Infrastructure.Services.Outreach.DeliveryProblemPage Result { get; init; }
+    public required Portal.Infrastructure.Repositories.Outreach.DeliveryProblemFilter Filter { get; init; }
+
+    /// <summary>"failed", "unknown" or "" for both, as it appears in the query string.</summary>
+    public string Status { get; init; } = "";
+
+    public static string ClassLabel(DeliveryFailureClass failureClass) => failureClass switch
+    {
+        DeliveryFailureClass.PermanentRecipient => "Permanent recipient",
+        DeliveryFailureClass.PermanentPolicy => "Permanent policy",
+        DeliveryFailureClass.Temporary => "Temporary",
+        DeliveryFailureClass.Authentication => "Authentication",
+        _ => "Other"
+    };
+
+    public static string ActionLabel(DeliveryFailureAction action) => action switch
+    {
+        DeliveryFailureAction.SuppressAddress => "Suppress address",
+        DeliveryFailureAction.PauseSender => "Pause sender",
+        _ => "None"
+    };
+
+    /// <summary>"30 s", "24 hours" and so on; "-" when there is no retry.</summary>
+    public static string Backoff(DeliveryFailureRule rule)
+    {
+        if (rule.RetryCount == 0 || rule.InitialBackoffSeconds <= 0)
+            return "-";
+        var seconds = rule.InitialBackoffSeconds;
+        var text = seconds % 3600 == 0 ? $"{seconds / 3600} hour{(seconds == 3600 ? "" : "s")}"
+            : seconds % 60 == 0 ? $"{seconds / 60} min"
+            : $"{seconds} s";
+        return rule.RetryCount > 1 ? text + ", doubling" : text;
+    }
+
+    public static string Codes(DeliveryFailureRule rule) => string.Join(" · ", new[]
+    {
+        rule.EnhancedStatusCode,
+        rule.SmtpReplyCode?.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        string.IsNullOrEmpty(rule.ResponseTextPattern) ? null : "text: " + rule.ResponseTextPattern
+    }.Where(part => !string.IsNullOrEmpty(part)));
+}
+
 /// <summary>Record one outcome on the prospect page (task 16).</summary>
 public class RecordOutcomeRequest
 {

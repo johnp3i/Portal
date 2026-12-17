@@ -318,8 +318,9 @@ All new code follows the workspace rules: full table names with no aliases in SQ
     - Settings: a stored value past its safe bound (above an upper bound, below the minimum spacing bound) is rejected on save and ignored on read; min spacing above max spacing is rejected; the Platform_Pause makes `PrepareCycleAsync` return no accounts and cancels nothing
     - _Requirements: 1.10, 1.13, 1.16, 1.17, 2.19, 24.1, 24.2, 24.4, 24.9, 24.10, 32.2, 32.4, 32.5, 36.3, 36.6, 36.7_
 
-- [ ] 15. Review queue
-  - [ ] 15.1 Create the review queue
+- [x] 15. Review queue
+  - [x] 15.1 Create the review queue
+    - Done: `/Outreach/Review/{campaignId}?messageId=` (email campaigns only, "Review emails" button on the campaign email settings page). Draft first emails of the campaign (dry-run drafts only in a dry-run campaign, never follow-ups), oldest first, one at a time with "N of M", the composer preview built from the same `ApprovalCheckInput` the checks use, the checks and the market policy state, and the "Needs attention" list of every draft that fails the checks (computed live, because auto-approve, which records `FailedConditions`, is not built yet). Approve and next and Edit post to `AxPostApproveOutreachMessage` / `AxPostSaveOutreachDraft` (server re-checks; a failure keeps the email in view); Edit is inline and returns to the same email; Skip is a link to the next email, wrapping. Counter "N of 30 manual approvals" from `CountManualApprovalsAsync` (`ReviewQueueService.AutoApproveUnlockCount`) and the campaign Auto-approve state (read-only). `ReviewQueueService`, `outreach-review.js`; tests `Integration/Outreach/ReviewQueueIntegrationTests`. Each page load runs the checks for every draft of the campaign (about five queries each), fine at pilot volumes
     - Review queue for initial messages only (one message at a time with position, exact preview from the composer, Approve and next, Edit, Skip, the attention list with failed conditions and the 30-approval counter), following mockup tab 7
     - _Requirements: 10.6 to 10.10, 10.15, 11.7, 24.12_
 
@@ -352,8 +353,9 @@ All new code follows the workspace rules: full table names with no aliases in SQ
     - Pause campaign (using the pause method of task 8.7) and pause or disable sender (the service methods and the sender pause and resume actions exist from tasks 8 and 11; add what is missing, such as the campaign pause and resume buttons), and check that the disable-assistant switch built in task 11 (`ColdOutreachAssistantService`) meets the same rules; each with a required reason of 1 to 500 characters, one transaction that records user, time, scope and reason and cancels unsent messages in scope, rollback on failure, the "submitted mail is not recalled" statement, and resume with reason
     - _Requirements: 17.7, 17.8, 25.1 to 25.9_
 
-- [ ] 18. Delivery problems and suppression pages
-  - [ ] 18.1 Create the delivery problems page
+- [x] 18. Delivery problems and suppression pages
+  - [x] 18.1 Create the delivery problems page
+    - Done: `/Outreach/DeliveryProblems` behind the email gate (nav entry "Delivery Problems" under Email Log, plus a button on the Email log), server-rendered with query-string filters (campaign, Failed/Unknown, rule reason or "Unclassified"), Failed and Unknown counts, 15 rows per page, the matched rule and the last `SendAttempt` (codes, redacted reply, time), dry-run rows marked DRY RUN. Row actions call the existing endpoints, which re-check everything: Reconcile (Unknown), Retry (Temporary rule or confirmed not sent), Correct address (Permanent recipient), a "sender paused" note (Permanent policy, Authentication) or "no rule" note; every row opens the prospect. The rules table is read-only; "Retry all eligible" stays with task 21.2 and "Add rule" with 21.3. `DeliveryProblemRepository`, `DeliveryProblemService` (`ActionFor`), `outreach-delivery.js`; tests `Integration/Outreach/DeliveryProblemIntegrationTests`
     - Delivery problems list for Failed and Unknown messages with reason, codes, response text, attempts and filters; single Retry for Temporary failures and for messages confirmed not sent; Correct address for Permanent recipient failures; Reconcile for Unknown; following mockup tab 8 (the rules table is read-only here; editing it is task 21.3)
     - _Requirements: 16.8, 16.9, 33.12, 33.13, 33.15_
 

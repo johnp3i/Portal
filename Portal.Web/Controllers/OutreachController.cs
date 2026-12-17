@@ -37,6 +37,8 @@ public class OutreachController : Controller
     private readonly SuppressionListService _suppressionListService;
     private readonly SuppressionService _suppressionService;
     private readonly OutcomeService _outcomeService;
+    private readonly DeliveryProblemService _deliveryProblemService;
+    private readonly ReviewQueueService _reviewQueueService;
     private readonly ILogger<OutreachController> _logger;
 
     public OutreachController(
@@ -55,9 +57,13 @@ public class OutreachController : Controller
         SuppressionListService suppressionListService,
         SuppressionService suppressionService,
         OutcomeService outcomeService,
+        DeliveryProblemService deliveryProblemService,
+        ReviewQueueService reviewQueueService,
         ILogger<OutreachController> logger)
     {
+        _reviewQueueService = reviewQueueService;
         _outcomeService = outcomeService;
+        _deliveryProblemService = deliveryProblemService;
         _emailLogService = emailLogService;
         _suppressionListService = suppressionListService;
         _suppressionService = suppressionService;
@@ -397,6 +403,45 @@ public class OutreachController : Controller
         });
     }
 
+    // ================================================================== Review queue (task 15.1, mockup tab 7)
+
+    /// <summary>
+    /// Draft initial messages of an email campaign, one at a time with its position, the exact
+    /// preview and the approval checks, plus the drafts that cannot be approved now (R10.6 to R10.10).
+    /// Approve and Edit post to the same endpoints as the prospect page.
+    /// </summary>
+    [HttpGet]
+    public async Task<IActionResult> Review(int id, int? messageId)
+    {
+        try
+        {
+            var campaign = await _campaignService.GetCampaignAsync(BusinessId, id);
+            if (campaign == null)
+                return NotFound();
+            if (campaign.OutreachChannel != OutreachChannel.Email)
+            {
+                TempData["Error"] = "This campaign does not use email.";
+                return RedirectToAction(nameof(Campaign), new { id });
+            }
+
+            var queue = await _reviewQueueService.GetAsync(BusinessId, campaign, messageId);
+            return View(new ReviewQueueViewModel
+            {
+                Campaign = campaign,
+                Queue = queue,
+                TestMailboxes = campaign.IsDryRun
+                    ? (await _campaignService.GetTestMailboxesAsync(BusinessId, id)).Select(m => m.EmailAddress).ToList()
+                    : new List<string>()
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to load the review queue of campaign {CampaignId}", id);
+            TempData["Error"] = "The review queue could not be loaded. Please try again.";
+            return RedirectToAction("Campaigns", "Prospecting");
+        }
+    }
+
     /// <summary>The campaign opt-out figure; a failure here never hides the rest of the page.</summary>
     private async Task<Portal.Infrastructure.Repositories.Outreach.CampaignOptOutStats?> TryGetOptOutStatsAsync(int campaignId)
     {
@@ -451,6 +496,41 @@ public class OutreachController : Controller
         {
             _logger.LogError(ex, "Failed to load the suppression list");
             TempData["Error"] = "The suppression list could not be loaded. Please try again.";
+            return RedirectToAction("Campaigns", "Prospecting");
+        }
+    }
+
+    // ================================================================== Delivery problems (task 18.1, mockup tab 8)
+
+    /// <summary>
+    /// Failed and Unknown emails of the business with the reason, codes and last server reply, 15 per
+    /// page, plus the read-only failure rules. Retry, correct address and reconcile call the same
+    /// endpoints as the prospect page, which re-check every condition.
+    /// </summary>
+    [HttpGet]
+    public async Task<IActionResult> DeliveryProblems(int? campaignId, string? status, string? reason, int page = 1)
+    {
+        try
+        {
+            var filter = new Portal.Infrastructure.Repositories.Outreach.DeliveryProblemFilter
+            {
+                CampaignId = campaignId,
+                Status = status switch { "failed" => OutreachMessageStatus.Failed, "unknown" => OutreachMessageStatus.Unknown, _ => null },
+                Reason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim()[..Math.Min(reason.Trim().Length, 100)]
+            };
+
+            var result = await _deliveryProblemService.GetPageAsync(BusinessId, filter, Math.Max(page, 1));
+            return View(new DeliveryProblemsViewModel
+            {
+                Result = result,
+                Filter = filter,
+                Status = status is "failed" or "unknown" ? status : ""
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to load the delivery problems");
+            TempData["Error"] = "The delivery problems could not be loaded. Please try again.";
             return RedirectToAction("Campaigns", "Prospecting");
         }
     }

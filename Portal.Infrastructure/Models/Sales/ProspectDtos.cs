@@ -45,6 +45,9 @@ public class ProspectCampaignListDto
     public DateOnly? StartDate { get; set; }
     public DateOnly? EndDate { get; set; }
     public int WeeklyCallTarget { get; set; }
+
+    /// <summary>True for an email campaign: the weekly target counts emails, not calls.</summary>
+    public bool IsEmailChannel { get; set; }
     public byte Status { get; set; }
     public string StatusName { get; set; } = null!;
     public int ProspectCount { get; set; }
