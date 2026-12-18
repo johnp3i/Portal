@@ -1,0 +1,262 @@
+@using Portal.Infrastructure.Entities.Outreach
+@using Portal.Infrastructure.Services.Outreach
+@using Portal.Web.Models.Outreach
+@model FollowUpReviewViewModel
+@{
+    var campaign = Model.Campaign;
+    var queue = Model.Queue;
+    var message = queue.Current;
+    var culture = System.Globalization.CultureInfo.InvariantCulture;
+    ViewData["Title"] = "Review follow-ups · " + campaign.Name;
+    var rowVersion = message?.RowVersion is { Length: > 0 } ? Convert.ToBase64String(message.RowVersion) : string.Empty;
+    var toLine = campaign.IsDryRun
+        ? (Model.TestMailboxes.Count == 0 ? "(no test mailbox yet)" : string.Join(", ", Model.TestMailboxes) + " (dry run)")
+        : message?.RecipientAddress ?? "";
+    var zone = queue.TimeZoneId ?? "UTC";
+    string QueueUrl(int? id) => "/Outreach/ReviewFollowUps/" + campaign.Id + (id.HasValue ? "?messageId=" + id.Value : "");
+    string LocalDay(DateTime utc) => OutreachSchedule.TryGetTimeZone(queue.TimeZoneId, out _)
+        ? OutreachSchedule.ToLocal(utc, zone).ToString("ddd d MMM yyyy HH:mm", culture)
+        : utc.ToString("ddd d MMM yyyy HH:mm", culture) + " UTC";
+}
+
+@section Head {
+    <link rel="stylesheet" href="~/css/outreach.css?v=5" />
+}
+
+@Html.AntiForgeryToken()
+
+<div class="topbar">
+    <div>
+        <div class="eyebrow"><span class="dot"></span> Prospecting · Review queue</div>
+        <h1 class="topbar-heading">Review emails &mdash; @campaign.Name</h1>
+        <p class="topbar-subtitle">Approve each follow-up exactly as the recipient will see it, after you have checked the mailbox. An approved follow-up is sent today within the send window and daily limit, or it returns to Due for review at midnight.</p>
+    </div>
+    <div style="display:flex;gap:8px;flex-shrink:0;">
+        <button type="button" class="btn btn-secondary" style="white-space:nowrap;" onclick="oxOpenHelp('oxHelpDrafts')">? How email outreach works</button>
+        <a class="btn btn-secondary" style="white-space:nowrap;" href="/Outreach/Campaign/@campaign.Id">&larr; Back to campaign</a>
+    </div>
+</div>
+
+@await Html.PartialAsync("_OutreachStrip", OutreachNavigation.ReviewKey)
+
+@if (campaign.IsDryRun)
+{
+    <div class="ox-note dry" style="margin:0 0 22px;">Campaign @campaign.Name is in dry run: the same review applies, and an approved follow-up goes only to the test mailboxes, in the same thread as the dry-run first email.</div>
+}
+
+<!-- Mode switch and position -->
+<section class="glass card-pad" style="margin-bottom:22px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;">
+        @await Html.PartialAsync("_ReviewModeSwitch", new ReviewModeSwitch(campaign.Id, queue.FirstEmailCount, queue.TotalCount, true))
+        <div>
+            <b style="font-family:'Manrope',sans-serif;font-size:20px;">@(queue.TotalCount > 0 ? $"{queue.Position} of {queue.TotalCount}" : "0")</b>
+            <span class="ox-small ox-muted">due for review · @queue.NotDue.Count not due yet</span>
+        </div>
+    </div>
+</section>
+
+<!-- Session confirmations (R22.11, R22.15) -->
+<section class="glass card-pad" style="margin-bottom:22px;" id="fuConfirm" data-campaign-id="@campaign.Id">
+    <div class="ox-section-label">Before you approve any follow-up</div>
+    <label class="ox-check" style="cursor:pointer;">
+        <input type="checkbox" id="fuSynced" onchange="oxFuToggle()" style="width:18px;height:18px;margin-top:2px;" />
+        <div><b>The mailbox is synchronised</b><div class="ox-small ox-muted">I opened the sender mailbox and it shows today's mail.</div></div>
+    </label>
+    <label class="ox-check" style="cursor:pointer;">
+        <input type="checkbox" id="fuRecorded" onchange="oxFuToggle()" style="width:18px;height:18px;margin-top:2px;" />
+        <div><b>Replies, bounces and opt-outs are recorded</b><div class="ox-small ox-muted">Every reply, bounce and opt-out I read is recorded as an outcome on its prospect.</div></div>
+    </label>
+    <div class="ox-note">Ticked once while you move through these follow-ups. Every follow-up you approve records both confirmations with your name and the time. They reset when you leave the follow-up review.</div>
+    <div class="ox-note warn">Automatic stop-on-reply is not available: the Portal does not read the mailbox yet. A reply that arrives after your review and before the follow-up is sent is not seen. Keep the gap short by reviewing on the day you send.</div>
+</section>
+
+@if (message == null)
+{
+    <section class="glass card-pad">
+        <div class="empty-state">
+            <p>No follow-up is due for review in this campaign. A follow-up becomes due after the campaign's follow-up delay, counted in business days from the day its first email was accepted.</p>
+        </div>
+    </section>
+}
+else
+{
+    var canApprove = queue.CurrentBlockers.Count == 0;
+    <section class="glass card-pad" id="oxFollowUp" data-message-id="@message.Id" data-row-version="@rowVersion"
+             data-next-url="@QueueUrl(queue.NextMessageId)" data-current-url="@QueueUrl(message.Id)">
+        <div class="ox-two">
+            <div>
+                <div class="ox-section-label">@(queue.CurrentProspectName ?? "Prospect") · @message.RecipientAddress</div>
+
+                <div id="oxFuPreview">
+                    @if (queue.Preview != null)
+                    {
+                        <div class="ox-mail">
+                            <div class="hd">
+                                <b>From:</b> @queue.FromLine<br /><b>To:</b> @toLine<br /><b>Subject:</b> @queue.SentSubject
+                                @if (queue.IsThreaded && queue.FirstEmailAcceptedAtUtc.HasValue)
+                                {
+                                    <br /><b>In reply to:</b> <span>the first email of @LocalDay(queue.FirstEmailAcceptedAtUtc.Value) (same thread, same subject)</span>
+                                }
+                            </div>
+                            @* The composer HTML-encodes every value it places in the body. *@
+                            <div class="bd">@Html.Raw(queue.Preview.HtmlBody)</div>
+                        </div>
+                        <div class="ox-small ox-muted" style="margin-top:8px;">
+                            @if (queue.IsThreaded)
+                            {
+                                <text>The subject is the first email's subject, unchanged, so it stays in the same thread. The follow-up's own subject ("@message.Subject") is used only if the first email has no stored Message-ID.</text>
+                            }
+                            else
+                            {
+                                <text>The first email has no stored Message-ID, so this follow-up is sent with its own subject and does not join a thread.</text>
+                            }
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="ox-note warn" style="margin-top:0;">The preview cannot be built yet. Missing: @string.Join(", ", queue.PreviewMissing).</div>
+                    }
+                </div>
+
+                <div id="oxFuEdit" style="display:none;">
+                    <div class="field"><label for="oxSubject">Follow-up subject (used only when the first email cannot be threaded)</label><input id="oxSubject" maxlength="200" value="@message.Subject" /></div>
+                    <div class="field" style="margin-top:12px;">
+                        <label for="oxBody">Body (final text, no template)</label>
+                        <textarea id="oxBody" rows="12" maxlength="10000">@message.Body</textarea>
+                        <div class="ox-hint">Do not add a signature, footer, unsubscribe line or links. The Portal adds the product link, your signature and the legal footer.</div>
+                    </div>
+                    <div class="ox-actions">
+                        <button type="button" class="btn btn-primary" onclick="oxFuSaveEdit()">Save edit</button>
+                        <button type="button" class="btn btn-secondary" onclick="oxFuCancelEdit()">Cancel</button>
+                    </div>
+                </div>
+
+                <div class="ox-actions" id="oxFuActions">
+                    <button type="button" class="btn btn-primary" id="fuApprove" onclick="oxFuApprove()"
+                            data-problems="@System.Text.Json.JsonSerializer.Serialize(queue.CurrentBlockers)">Approve &amp; next</button>
+                    <button type="button" class="btn btn-secondary" onclick="oxFuEdit()">Edit</button>
+                    @if (queue.NextMessageId.HasValue)
+                    {
+                        <a class="btn btn-secondary" href="@QueueUrl(queue.NextMessageId)">Skip</a>
+                    }
+                    <a class="btn btn-secondary" href="/Prospecting/ProspectDetail/@message.ProspectId">Open prospect</a>
+                </div>
+            </div>
+
+            <div>
+                <div class="ox-section-label">Checks</div>
+                @if (canApprove)
+                {
+                    <div class="ox-check"><span class="ox-tick ok">✓</span><div><b>No reply, opt-out or bounce recorded</b></div></div>
+                    <div class="ox-check"><span class="ox-tick ok">✓</span><div><b>No email in Unknown status</b></div></div>
+                    <div class="ox-check"><span class="ox-tick ok">✓</span><div><b>Not suppressed, still eligible</b><div class="ox-small ox-muted">Signature and footer complete, no links or addresses in the text</div></div></div>
+                }
+                else
+                {
+                    foreach (var blocker in queue.CurrentBlockers)
+                    {
+                        <div class="ox-check"><span class="ox-tick"></span><div><b>@blocker</b></div></div>
+                    }
+                }
+                <div class="ox-check">
+                    <span class="ox-tick @(queue.IsPolicyApproved ? "ok" : "")">@(queue.IsPolicyApproved ? "✓" : "")</span>
+                    <div>
+                        <b>@(campaign.MarketCode ?? "Market") compliance policy approved</b>
+                        @if (!queue.IsPolicyApproved && !campaign.IsDryRun)
+                        {
+                            <div class="ox-small ox-muted">Not yet. You can approve now, but nothing is sent until the policy is approved, and the approval expires at midnight.</div>
+                        }
+                    </div>
+                </div>
+
+                <div class="ox-section-label" style="margin-top:14px;">First email</div>
+                <div style="display:flex;justify-content:space-between;gap:10px;padding:6px 0;font-size:13px;border-bottom:1px solid rgba(13,94,166,.06);">
+                    <span>Accepted</span><b>@(queue.FirstEmailAcceptedAtUtc.HasValue ? LocalDay(queue.FirstEmailAcceptedAtUtc.Value) : "—")</b>
+                </div>
+                <div style="display:flex;justify-content:space-between;gap:10px;padding:6px 0;font-size:13px;border-bottom:1px solid rgba(13,94,166,.06);">
+                    <span>Due for review</span><b>@(message.FollowUpDueDate?.ToString("ddd d MMM yyyy", culture) ?? "—")</b>
+                </div>
+                <div style="display:flex;justify-content:space-between;gap:10px;padding:6px 0;font-size:13px;">
+                    <span>Outcomes recorded</span>
+                    <b>@(queue.CurrentOutcomes.Count == 0 ? "None" : string.Join(", ", queue.CurrentOutcomes.Select(outcome => OutcomeService.Label(outcome.OutcomeType))))</b>
+                </div>
+                @if (queue.ExpiresAtUtc.HasValue)
+                {
+                    <div class="ox-note">If approved now, the approval is valid until <b>23:59:59 today (@zone)</b>. If it is not sent by then, it returns to Due for review and needs a new review.</div>
+                }
+                @if (queue.IsWindowClosedForToday)
+                {
+                    <div class="ox-note warn">The sender's send window does not open again today, so an approval now would expire before the follow-up can be sent. Review it on the next sending day instead.</div>
+                }
+            </div>
+        </div>
+    </section>
+}
+
+<!-- Cannot be approved -->
+<section class="glass card-pad" style="margin-top:24px;">
+    <div class="ox-section-label">Cannot be approved <span class="ox-small ox-muted" style="text-transform:none;letter-spacing:0;font-weight:600;">(due, but blocked)</span></div>
+    @if (queue.Blocked.Count == 0)
+    {
+        <div class="empty-state"><p>No due follow-up is blocked.</p></div>
+    }
+    else
+    {
+        <div class="ox-table-wrap">
+            <table class="data-table">
+                <thead><tr><th>Prospect</th><th>Reason</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var item in queue.Blocked)
+                    {
+                        <tr>
+                            <td><b>@item.ProspectName</b><div class="ox-small ox-muted">@item.RecipientAddress</div></td>
+                            <td class="ox-small"><ul style="margin:0 0 0 16px;padding:0;">@foreach (var reason in item.Reasons) { <li>@reason</li> }</ul></td>
+                            <td style="text-align:right;white-space:nowrap;">
+                                @if (item.HasUnknown)
+                                {
+                                    <a class="btn btn-secondary btn-sm" href="/Outreach/DeliveryProblems?status=unknown">Reconcile</a>
+                                }
+                                <a class="btn btn-secondary btn-sm" style="margin-left:8px;" href="/Prospecting/ProspectDetail/@item.ProspectId">Open prospect</a>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    <div class="ox-note">A reply, an opt-out or a hard bounce cancels the follow-up straight away, so those prospects are not listed here; they are on the prospect page and in the suppression list.</div>
+</section>
+
+<!-- Not due yet -->
+<section class="glass card-pad" style="margin-top:24px;">
+    <div class="ox-section-label">Not due yet</div>
+    @if (queue.NotDue.Count == 0)
+    {
+        <div class="empty-state"><p>No follow-up is waiting for its due date.</p></div>
+    }
+    else
+    {
+        <div class="ox-table-wrap">
+            <table class="data-table">
+                <thead><tr><th>Prospect</th><th>First email accepted</th><th>Due for review</th></tr></thead>
+                <tbody>
+                    @foreach (var item in queue.NotDue)
+                    {
+                        <tr>
+                            <td><a href="/Prospecting/ProspectDetail/@item.ProspectId" style="color:#0D5EA6;font-weight:700;">@item.ProspectName</a></td>
+                            <td>@(item.FirstEmailAcceptedAtUtc?.ToString("ddd d MMM yyyy", culture) ?? "—")</td>
+                            <td>@(item.DueDate?.ToString("ddd d MMM yyyy", culture) ?? "being scheduled")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    <div class="ox-note">The due date is the campaign's follow-up delay, in business days (Monday to Friday) after the day the first email was accepted, in the sender's time zone. An email in Unknown status keeps the follow-up waiting until it is reconciled.</div>
+</section>
+
+@await Html.PartialAsync("_OutreachHelp")
+
+@section Scripts {
+    <script src="~/js/outreach/outreach-followup.js?v=1"></script>
+}

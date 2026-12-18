@@ -280,6 +280,23 @@ public class AssistantPageViewModel
         : UserNames.TryGetValue(userId, out var name) ? name : "Unknown user";
 }
 
+/// <summary>The follow-up review of one campaign (task 22.1, mockup tab 14).</summary>
+public class FollowUpReviewViewModel
+{
+    public required Portal.Infrastructure.Entities.Sales.ProspectCampaign Campaign { get; init; }
+    public required Portal.Infrastructure.Services.Outreach.FollowUpQueueView Queue { get; init; }
+    public List<string> TestMailboxes { get; init; } = new();
+}
+
+/// <summary>Approve one follow-up; both confirmations are required (R22.11).</summary>
+public class FollowUpApproveRequest
+{
+    public int MessageId { get; set; }
+    public string? RowVersion { get; set; }
+    public bool IsMailboxSynchronised { get; set; }
+    public bool IsOutcomesRecorded { get; set; }
+}
+
 /// <summary>Disable the Cold Outreach assistant; the kill switch needs a reason (R25.2).</summary>
 public class DisableAssistantRequest
 {
@@ -311,6 +328,9 @@ public class ReviewQueueViewModel
 {
     public required Portal.Infrastructure.Entities.Sales.ProspectCampaign Campaign { get; init; }
     public required Portal.Infrastructure.Services.Outreach.ReviewQueueView Queue { get; init; }
+
+    /// <summary>Follow-ups Due for review in this campaign, for the First emails / Follow-ups switch.</summary>
+    public int FollowUpsDue { get; init; }
 
     /// <summary>In dry run the email goes to these instead of the prospect.</summary>
     public List<string> TestMailboxes { get; init; } = new();

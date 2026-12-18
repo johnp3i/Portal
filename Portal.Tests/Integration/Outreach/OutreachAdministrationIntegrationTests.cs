@@ -393,6 +393,7 @@ public class OutreachAdministrationIntegrationTests
         services.AddScoped<EligibilityService>();
         services.AddScoped<DeliveryFailureActionService>();
         services.AddScoped<OutreachAfterAcceptanceService>();
+        services.AddScoped<FollowUpScheduler>();
         services.AddScoped<OutreachDispatchService>();
 
         return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });

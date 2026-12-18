@@ -68,6 +68,7 @@ public class OutreachDispatchService
     private readonly SenderAccountService _senderAccountService;
     private readonly DeliveryFailureActionService _failureActionService;
     private readonly OutreachAfterAcceptanceService _afterAcceptanceService;
+    private readonly FollowUpScheduler _followUpScheduler;
     private readonly IOutreachMailSender _mailSender;
     private readonly IOutreachAdminAlert _adminAlert;
     private readonly OutreachTransaction _transaction;
@@ -93,6 +94,7 @@ public class OutreachDispatchService
         SenderAccountService senderAccountService,
         DeliveryFailureActionService failureActionService,
         OutreachAfterAcceptanceService afterAcceptanceService,
+        FollowUpScheduler followUpScheduler,
         IOutreachMailSender mailSender,
         IOutreachAdminAlert adminAlert,
         OutreachTransaction transaction,
@@ -117,6 +119,7 @@ public class OutreachDispatchService
         _senderAccountService = senderAccountService;
         _failureActionService = failureActionService;
         _afterAcceptanceService = afterAcceptanceService;
+        _followUpScheduler = followUpScheduler;
         _mailSender = mailSender;
         _adminAlert = adminAlert;
         _transaction = transaction;
@@ -228,6 +231,21 @@ public class OutreachDispatchService
                         if (paused.Success)
                             _logger.LogWarning("Outreach: sender account {SenderAccountId} of business {BusinessId} paused, the platform mail host is no longer allowed.",
                                 sender.Id, businessId);
+                    }
+
+                    // Follow-up schedule (R14.16, R22.9, R22.13): due dates, Due for review, expired
+                    // review approvals. Runs whether or not the assistant is on, so the review list is
+                    // ready when it is switched on. A failure never stops the cycle.
+                    try
+                    {
+                        var schedule = await _followUpScheduler.RunAsync(businessId, nowUtc);
+                        if (schedule.HasChanges)
+                            _logger.LogInformation("Outreach: business {BusinessId} follow-ups: {Dates} due date(s) set, {Due} became due, {Expired} review approval(s) expired.",
+                                businessId, schedule.DueDatesSet, schedule.BecameDue, schedule.ApprovalsExpired);
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogError(ex, "Outreach: the follow-up schedule of business {BusinessId} failed this cycle.", businessId);
                     }
 
                     if (!await _grantRepository.IsAssistantEnabledAsync(businessId, PortalModules.ColdOutreach))
@@ -443,6 +461,18 @@ public class OutreachDispatchService
         // A changed text alone goes back to Draft for a new approval; with any other permanent failure it is cancelled (R15.4).
         var isOnlyContentChanged = check.IsContentChanged
             && check.Failures.Where(failure => failure.IsPermanent).All(failure => failure.Name == DispatchCheckNames.ContentUnchanged);
+
+        // R22.13: an expired (or missing) follow-up review approval on its own needs a new review,
+        // not a cancellation. With any other permanent failure the follow-up is cancelled as usual.
+        var isOnlyFollowUpReviewMissing = message.MessageSequence == 2
+            && check.Failures.Where(failure => failure.IsPermanent).Select(failure => failure.Name).Distinct()
+                .SequenceEqual(new[] { DispatchCheckNames.FollowUpApproved });
+        if (isOnlyFollowUpReviewMissing)
+        {
+            await _messageRepository.ReturnFollowUpForReviewAsync(message.Id, businessId,
+                "Not sent: the review approval expired before the follow-up could be sent; review it again.");
+            return (DispatchStepResult.ApprovalRevoked, null);
+        }
 
         if (isOnlyContentChanged)
         {

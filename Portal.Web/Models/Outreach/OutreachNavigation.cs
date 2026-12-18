@@ -2,6 +2,9 @@ using Portal.Infrastructure.Services.Outreach;
 
 namespace Portal.Web.Models.Outreach;
 
+/// <summary>The First emails / Follow-ups switch at the top of both review pages (mockup tab 14).</summary>
+public sealed record ReviewModeSwitch(int CampaignId, int FirstEmails, int FollowUpsDue, bool IsFollowUps);
+
 /// <summary>Which count an entry shows.</summary>
 public enum OutreachNavCount
 {
@@ -48,7 +51,7 @@ public static class OutreachNavigation
     {
         new OutreachNavEntry(ReviewKey, "Review emails", "Review emails", "/Outreach/ReviewEmails",
             Svg + "<path d=\"M4 4h16v12H5.2L4 17.2z\"/><path d=\"m8 10 2.5 2.5L16 7\"/></svg>",
-            new[] { "ReviewEmails", "Review" }, OutreachNavCount.Review),
+            new[] { "ReviewEmails", "Review", "ReviewFollowUps" }, OutreachNavCount.Review),
         new OutreachNavEntry(DeliveryKey, "Delivery Problems", "Delivery problems", "/Outreach/DeliveryProblems",
             Svg + "<path d=\"M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z\"/><path d=\"M12 9v4\"/><path d=\"M12 17h.01\"/></svg>",
             new[] { "DeliveryProblems" }, OutreachNavCount.Unknown),

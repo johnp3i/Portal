@@ -118,7 +118,8 @@ public class ReviewQueueService
         }
     }
 
-    private static (ComposedOutreachMessage? Preview, IReadOnlyList<string> Missing, string? FromLine) BuildPreview(ApprovalCheckInput input)
+    /// <summary>The composer output for the preview, or the missing elements; shared with the follow-up review.</summary>
+    internal static (ComposedOutreachMessage? Preview, IReadOnlyList<string> Missing, string? FromLine) BuildPreview(ApprovalCheckInput input)
     {
         if (input.Sender == null || input.Profile == null)
             return (null, new[] { input.Sender == null ? "Sender account" : "Outreach profile" }, null);

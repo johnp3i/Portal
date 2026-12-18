@@ -41,6 +41,7 @@ public class OutreachController : Controller
     private readonly ReviewQueueService _reviewQueueService;
     private readonly ColdOutreachLimitsService _limitsService;
     private readonly OutreachNavigationService _navigationService;
+    private readonly FollowUpReviewService _followUpReviewService;
     private readonly ILogger<OutreachController> _logger;
 
     public OutreachController(
@@ -63,8 +64,10 @@ public class OutreachController : Controller
         ReviewQueueService reviewQueueService,
         ColdOutreachLimitsService limitsService,
         OutreachNavigationService navigationService,
+        FollowUpReviewService followUpReviewService,
         ILogger<OutreachController> logger)
     {
+        _followUpReviewService = followUpReviewService;
         _navigationService = navigationService;
         _limitsService = limitsService;
         _reviewQueueService = reviewQueueService;
@@ -423,7 +426,9 @@ public class OutreachController : Controller
             var counts = await _navigationService.GetCountsAsync(BusinessId);
             var waiting = counts.Campaigns.Where(campaign => campaign.Total > 0).ToList();
             if (waiting.Count == 1)
-                return RedirectToAction(nameof(Review), new { id = waiting[0].CampaignId });
+                return waiting[0].FirstEmails == 0
+                    ? RedirectToAction(nameof(ReviewFollowUps), new { id = waiting[0].CampaignId })
+                    : RedirectToAction(nameof(Review), new { id = waiting[0].CampaignId });
 
             return View(counts);
         }
@@ -455,10 +460,12 @@ public class OutreachController : Controller
             }
 
             var queue = await _reviewQueueService.GetAsync(BusinessId, campaign, messageId);
+            var counts = await _navigationService.GetCountsAsync(BusinessId);
             return View(new ReviewQueueViewModel
             {
                 Campaign = campaign,
                 Queue = queue,
+                FollowUpsDue = counts.Campaigns.FirstOrDefault(item => item.CampaignId == id)?.FollowUpsDue ?? 0,
                 TestMailboxes = campaign.IsDryRun
                     ? (await _campaignService.GetTestMailboxesAsync(BusinessId, id)).Select(m => m.EmailAddress).ToList()
                     : new List<string>()
@@ -469,6 +476,70 @@ public class OutreachController : Controller
             _logger.LogError(ex, "Failed to load the review queue of campaign {CampaignId}", id);
             TempData["Error"] = "The review queue could not be loaded. Please try again.";
             return RedirectToAction("Campaigns", "Prospecting");
+        }
+    }
+
+    // ================================================================== Follow-up review (task 22.1, mockup tab 14)
+
+    /// <summary>
+    /// The follow-up mode of the review queue: follow-ups Due for review one at a time, with the two
+    /// confirmations, the exact preview and subject, the blocked ones and those not due yet (R22.10 to R22.15).
+    /// </summary>
+    [HttpGet]
+    public async Task<IActionResult> ReviewFollowUps(int id, int? messageId)
+    {
+        try
+        {
+            var campaign = await _campaignService.GetCampaignAsync(BusinessId, id);
+            if (campaign == null)
+                return NotFound();
+            if (campaign.OutreachChannel != OutreachChannel.Email)
+            {
+                TempData["Error"] = "This campaign does not use email.";
+                return RedirectToAction(nameof(Campaign), new { id });
+            }
+
+            return View(new FollowUpReviewViewModel
+            {
+                Campaign = campaign,
+                Queue = await _followUpReviewService.GetQueueAsync(BusinessId, campaign, messageId, DateTime.UtcNow),
+                TestMailboxes = campaign.IsDryRun
+                    ? (await _campaignService.GetTestMailboxesAsync(BusinessId, id)).Select(m => m.EmailAddress).ToList()
+                    : new List<string>()
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to load the follow-up review of campaign {CampaignId}", id);
+            TempData["Error"] = "The follow-up review could not be loaded. Please try again.";
+            return RedirectToAction("Campaigns", "Prospecting");
+        }
+    }
+
+    /// <summary>Approves one follow-up after both confirmations; every condition is checked again (R22.11 to R22.14).</summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AxPostApproveFollowUp([FromBody] FollowUpApproveRequest request)
+    {
+        try
+        {
+            if (!TryReadRowVersion(request?.RowVersion, out var rowVersion))
+                return Json(new { success = false, message = "Please reload the page and try again." });
+
+            var result = await _followUpReviewService.ApproveAsync(BusinessId, request!.MessageId, rowVersion,
+                request.IsMailboxSynchronised, request.IsOutcomesRecorded, UserId, DateTime.UtcNow);
+            return Json(new
+            {
+                success = result.Success,
+                message = result.Success
+                    ? "Follow-up approved. It is sent today within the send window and daily limit, or it returns to Due for review at midnight."
+                    : result.Message
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to approve follow-up {MessageId}", request?.MessageId);
+            return Json(new { success = false, message = "The follow-up could not be approved. Please try again." });
         }
     }
 

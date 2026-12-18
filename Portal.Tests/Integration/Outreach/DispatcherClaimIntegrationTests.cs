@@ -536,6 +536,7 @@ public class DispatcherClaimIntegrationTests
         services.AddScoped<EligibilityService>();
         services.AddScoped<DeliveryFailureActionService>();
         services.AddScoped<OutreachAfterAcceptanceService>();
+        services.AddScoped<FollowUpScheduler>();
         services.AddScoped<OutreachDispatchService>();
         services.AddScoped<ColdOutreachAssistantService>();
 

@@ -5,6 +5,12 @@ using Portal.Infrastructure.Services.Outreach;
 
 namespace Portal.Infrastructure.Repositories.Outreach;
 
+/// <summary>A follow-up waiting for its due date: when its first email was accepted, where, and the delay.</summary>
+public record FollowUpScheduleRow(int FollowUpId, DateTime InitialAcceptedAtUtc, string? TimeZoneId, int DelayBusinessDays);
+
+/// <summary>A Not due follow-up with its due date and the sender's time zone.</summary>
+public record FollowUpDueRow(int FollowUpId, int ProspectId, DateOnly DueDate, string? TimeZoneId);
+
 /// <summary>What waits for review in one open email campaign.</summary>
 public record ReviewCampaignCount(int CampaignId, string CampaignName, bool IsDryRun, int FirstEmails, int FollowUpsDue)
 {
@@ -545,6 +551,224 @@ public class OutreachMessageRepository : OutreachRepositoryBase<OutreachMessage>
                 new SqlParameter("@DueForReview", (byte)FollowUpReviewState.DueForReview),
                 new SqlParameter("@Email", (byte)OutreachChannel.Email),
                 new SqlParameter("@Closed", (byte)3));
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    // ------------------------------------------------------------------ follow-ups (Phase B, R22.9 to R22.15)
+
+    /// <summary>
+    /// Draft follow-ups that are Not due and have no due date yet, whose first email of the same
+    /// Dispatch_Key and mode was accepted: the input for setting the due date (R14.16, R22.9). Also
+    /// covers first emails accepted before follow-ups were built. The delay is the campaign's current
+    /// follow-up delay, or the default when no Campaign_Limits are saved.
+    /// </summary>
+    public async Task<List<FollowUpScheduleRow>> GetFollowUpsWithoutDueDateAsync(int businessId, int defaultDelayBusinessDays)
+    {
+        try
+        {
+            const string query = @"
+                SELECT [outreach].[OutreachMessage].[Id], AcceptedInitial.[AcceptedAtUtc], [outreach].[SenderAccount].[TimeZoneId],
+                       COALESCE([outreach].[CampaignLimit].[FollowUpDelayBusinessDays], @DefaultDelay)
+                FROM [outreach].[OutreachMessage]
+                CROSS APPLY (
+                    SELECT TOP (1) InitialEmail.[AcceptedAtUtc]
+                    FROM [outreach].[OutreachMessage] AS InitialEmail
+                    WHERE InitialEmail.[BusinessId] = [outreach].[OutreachMessage].[BusinessId]
+                      AND InitialEmail.[ProspectCampaignId] = [outreach].[OutreachMessage].[ProspectCampaignId]
+                      AND InitialEmail.[ProspectId] = [outreach].[OutreachMessage].[ProspectId]
+                      AND InitialEmail.[MessageSequence] = 1
+                      AND InitialEmail.[IsDryRun] = [outreach].[OutreachMessage].[IsDryRun]
+                      AND InitialEmail.[OutreachMessageStatusTypeId] = @Accepted
+                      AND InitialEmail.[AcceptedAtUtc] IS NOT NULL
+                    ORDER BY InitialEmail.[AcceptedAtUtc] DESC
+                ) AS AcceptedInitial
+                LEFT JOIN [outreach].[SenderAccount] ON [outreach].[SenderAccount].[Id] = [outreach].[OutreachMessage].[SenderAccountId]
+                LEFT JOIN [outreach].[CampaignLimit] ON [outreach].[CampaignLimit].[ProspectCampaignId] = [outreach].[OutreachMessage].[ProspectCampaignId]
+                                                    AND [outreach].[CampaignLimit].[BusinessId] = [outreach].[OutreachMessage].[BusinessId]
+                WHERE [outreach].[OutreachMessage].[BusinessId] = @BusinessId
+                  AND [outreach].[OutreachMessage].[MessageSequence] = 2
+                  AND [outreach].[OutreachMessage].[OutreachMessageStatusTypeId] = @Draft
+                  AND [outreach].[OutreachMessage].[FollowUpReviewStateTypeId] = @NotDue
+                  AND [outreach].[OutreachMessage].[FollowUpDueDate] IS NULL";
+
+            return await ReadAsync(query, reader => new FollowUpScheduleRow(reader.GetInt32(0), reader.GetDateTime(1),
+                    reader.IsDBNull(2) ? null : reader.GetString(2), reader.GetInt32(3)),
+                new SqlParameter("@BusinessId", businessId),
+                new SqlParameter("@DefaultDelay", defaultDelayBusinessDays),
+                new SqlParameter("@Accepted", (byte)OutreachMessageStatus.Accepted),
+                new SqlParameter("@Draft", (byte)OutreachMessageStatus.Draft),
+                new SqlParameter("@NotDue", (byte)FollowUpReviewState.NotDue));
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    /// <summary>Draft follow-ups that are Not due with a due date, with their prospect and sender time zone.</summary>
+    public async Task<List<FollowUpDueRow>> GetFollowUpsNotDueAsync(int businessId)
+    {
+        try
+        {
+            const string query = @"
+                SELECT [outreach].[OutreachMessage].[Id], [outreach].[OutreachMessage].[ProspectId],
+                       [outreach].[OutreachMessage].[FollowUpDueDate], [outreach].[SenderAccount].[TimeZoneId]
+                FROM [outreach].[OutreachMessage]
+                LEFT JOIN [outreach].[SenderAccount] ON [outreach].[SenderAccount].[Id] = [outreach].[OutreachMessage].[SenderAccountId]
+                WHERE [outreach].[OutreachMessage].[BusinessId] = @BusinessId
+                  AND [outreach].[OutreachMessage].[MessageSequence] = 2
+                  AND [outreach].[OutreachMessage].[OutreachMessageStatusTypeId] = @Draft
+                  AND [outreach].[OutreachMessage].[FollowUpReviewStateTypeId] = @NotDue
+                  AND [outreach].[OutreachMessage].[FollowUpDueDate] IS NOT NULL";
+
+            return await ReadAsync(query, reader => new FollowUpDueRow(reader.GetInt32(0), reader.GetInt32(1),
+                    DateOnly.FromDateTime(reader.GetDateTime(2)), reader.IsDBNull(3) ? null : reader.GetString(3)),
+                new SqlParameter("@BusinessId", businessId),
+                new SqlParameter("@Draft", (byte)OutreachMessageStatus.Draft),
+                new SqlParameter("@NotDue", (byte)FollowUpReviewState.NotDue));
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    /// <summary>Stores the due date of a Not due Draft follow-up (no status change).</summary>
+    public async Task<bool> SetFollowUpDueDateAsync(int id, int businessId, DateOnly dueDate)
+    {
+        try
+        {
+            const string query = @"
+                UPDATE [outreach].[OutreachMessage]
+                SET [FollowUpDueDate] = @DueDate, [UpdatedAtUtc] = GETUTCDATE()
+                WHERE [Id] = @Id AND [BusinessId] = @BusinessId AND [MessageSequence] = 2
+                  AND [OutreachMessageStatusTypeId] = @Draft AND [FollowUpReviewStateTypeId] = @NotDue";
+
+            return await ExecuteAsync(query,
+                new SqlParameter("@Id", id),
+                new SqlParameter("@BusinessId", businessId),
+                DateParam("@DueDate", dueDate),
+                new SqlParameter("@Draft", (byte)OutreachMessageStatus.Draft),
+                new SqlParameter("@NotDue", (byte)FollowUpReviewState.NotDue)) == 1;
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    /// <summary>Not due -> Due for review for a Draft follow-up (R22.9; no status change).</summary>
+    public async Task<bool> MarkFollowUpDueAsync(int id, int businessId)
+    {
+        try
+        {
+            const string query = @"
+                UPDATE [outreach].[OutreachMessage]
+                SET [FollowUpReviewStateTypeId] = @DueForReview, [UpdatedAtUtc] = GETUTCDATE()
+                WHERE [Id] = @Id AND [BusinessId] = @BusinessId AND [MessageSequence] = 2
+                  AND [OutreachMessageStatusTypeId] = @Draft AND [FollowUpReviewStateTypeId] = @NotDue";
+
+            return await ExecuteAsync(query,
+                new SqlParameter("@Id", id),
+                new SqlParameter("@BusinessId", businessId),
+                new SqlParameter("@Draft", (byte)OutreachMessageStatus.Draft),
+                new SqlParameter("@NotDue", (byte)FollowUpReviewState.NotDue),
+                new SqlParameter("@DueForReview", (byte)FollowUpReviewState.DueForReview)) == 1;
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Follow_Up_Review approval (R22.11, R22.12): a Due for review Draft follow-up becomes Approved
+    /// with the content hash, the reviewer, the review time and the expiry. The row must be unchanged
+    /// since the reviewer loaded it (RowVersion).
+    /// </summary>
+    public async Task<bool> ApproveFollowUpAsync(int id, int businessId, string contentHash, string reviewerUserId,
+        int? policyVersion, DateTime reviewedAtUtc, DateTime expiresAtUtc, byte[] rowVersion)
+    {
+        try
+        {
+            var rows = await TransitionAsync(
+                "[Id] = @Id AND [RowVersion] = @RowVersion AND [MessageSequence] = 2 AND [FollowUpReviewStateTypeId] = @DueForReview",
+                new[]
+                {
+                    new SqlParameter("@Id", id),
+                    RowVersionParam("@RowVersion", rowVersion),
+                    new SqlParameter("@Hash", contentHash),
+                    new SqlParameter("@UserId", reviewerUserId),
+                    new SqlParameter("@Kind", (byte)ApprovalKind.Manual),
+                    new SqlParameter("@PolicyVersion", Db(policyVersion)),
+                    DateTimeParam("@ReviewedAt", reviewedAtUtc),
+                    DateTimeParam("@ExpiresAt", expiresAtUtc),
+                    new SqlParameter("@DueForReview", (byte)FollowUpReviewState.DueForReview),
+                    new SqlParameter("@ReviewApproved", (byte)FollowUpReviewState.ReviewApproved)
+                },
+                businessId, new[] { OutreachMessageStatus.Draft }, OutreachMessageStatus.Approved, MessageTransitionKind.Normal,
+                @"[ApprovedContentHash] = @Hash, [ApprovedByUserId] = @UserId, [ApprovedAtUtc] = @ReviewedAt,
+                  [ApprovalKindTypeId] = @Kind, [ApprovedPolicyVersion] = @PolicyVersion, [FailedConditions] = NULL, [StatusReason] = NULL,
+                  [FollowUpReviewStateTypeId] = @ReviewApproved, [FollowUpReviewedByUserId] = @UserId,
+                  [FollowUpReviewedAtUtc] = @ReviewedAt, [FollowUpApprovalExpiresAtUtc] = @ExpiresAt");
+            return rows == 1;
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    private const string ReturnForReviewSet = @"
+        [FollowUpReviewStateTypeId] = @DueForReview, [FollowUpReviewedByUserId] = NULL, [FollowUpReviewedAtUtc] = NULL,
+        [FollowUpApprovalExpiresAtUtc] = NULL, [StatusReason] = @Reason, " + ClearApprovalSet;
+
+    /// <summary>
+    /// Expired follow-up review approvals back to Due for review (R22.13): Approved or Queued
+    /// follow-ups whose expiry has passed return to Draft with the approval cleared, and need a new
+    /// review. A follow-up already in Sending is never touched. Returns the number moved.
+    /// </summary>
+    public async Task<int> ExpireFollowUpApprovalsAsync(int businessId, DateTime nowUtc)
+    {
+        try
+        {
+            return await TransitionAsync(
+                "[MessageSequence] = 2 AND [FollowUpReviewStateTypeId] = @ReviewApproved AND [FollowUpApprovalExpiresAtUtc] <= @Now",
+                new[]
+                {
+                    DateTimeParam("@Now", nowUtc),
+                    new SqlParameter("@ReviewApproved", (byte)FollowUpReviewState.ReviewApproved),
+                    new SqlParameter("@DueForReview", (byte)FollowUpReviewState.DueForReview),
+                    new SqlParameter("@Reason", "The review approval expired before the follow-up was sent; review it again.")
+                },
+                businessId, new[] { OutreachMessageStatus.Approved, OutreachMessageStatus.Queued }, OutreachMessageStatus.Draft,
+                MessageTransitionKind.Normal, ReturnForReviewSet);
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    /// <summary>One Approved or Queued follow-up back to Due for review (the dispatcher found its approval expired).</summary>
+    public async Task<bool> ReturnFollowUpForReviewAsync(int id, int businessId, string reason)
+    {
+        try
+        {
+            var rows = await TransitionAsync("[Id] = @Id AND [MessageSequence] = 2",
+                new[]
+                {
+                    new SqlParameter("@Id", id),
+                    new SqlParameter("@DueForReview", (byte)FollowUpReviewState.DueForReview),
+                    new SqlParameter("@Reason", Truncate(reason, 1000))
+                },
+                businessId, new[] { OutreachMessageStatus.Approved, OutreachMessageStatus.Queued }, OutreachMessageStatus.Draft,
+                MessageTransitionKind.Normal, ReturnForReviewSet);
+            return rows == 1;
         }
         catch (Exception ex)
         {

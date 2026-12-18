@@ -24,7 +24,7 @@
     <div>
         <div class="eyebrow"><span class="dot"></span> Prospecting · Review queue</div>
         <h1 class="topbar-heading">Review emails &mdash; @campaign.Name</h1>
-        <p class="topbar-subtitle">Approve each email exactly as the recipient will see it. Approved emails are sent only when the campaign, sender, policy and checklist allow it. Follow-ups are not listed here; they have their own review.</p>
+        <p class="topbar-subtitle">Approve each email exactly as the recipient will see it. Approved emails are sent only when the campaign, sender, policy and checklist allow it. Follow-ups have their own review: use the Follow-ups switch below.</p>
     </div>
     <div style="display:flex;gap:8px;flex-shrink:0;">
         <button type="button" class="btn btn-secondary" style="white-space:nowrap;" onclick="oxOpenHelp('oxHelpDrafts')">? How email outreach works</button>
@@ -41,6 +41,9 @@
 
 <!-- Position and counters -->
 <section class="glass card-pad" style="margin-bottom:22px;">
+    <div style="margin-bottom:14px;">
+        @await Html.PartialAsync("_ReviewModeSwitch", new Portal.Web.Models.Outreach.ReviewModeSwitch(campaign.Id, queue.TotalCount, Model.FollowUpsDue, false))
+    </div>
     <div style="display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;">
         <div>
             @if (queue.TotalCount > 0)

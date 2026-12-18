@@ -50,11 +50,15 @@
                             <td style="text-align:right;">@campaign.FirstEmails</td>
                             <td style="text-align:right;">@campaign.FollowUpsDue</td>
                             <td style="text-align:right;white-space:nowrap;">
-                                @if (campaign.Total > 0)
+                                @if (campaign.FirstEmails > 0)
                                 {
-                                    <a class="btn btn-primary btn-sm" href="/Outreach/Review/@campaign.CampaignId">Review</a>
+                                    <a class="btn btn-primary btn-sm" href="/Outreach/Review/@campaign.CampaignId">Review first emails</a>
                                 }
-                                else
+                                @if (campaign.FollowUpsDue > 0)
+                                {
+                                    <a class="btn btn-primary btn-sm" style="margin-left:8px;" href="/Outreach/ReviewFollowUps/@campaign.CampaignId">Review follow-ups</a>
+                                }
+                                @if (campaign.Total == 0)
                                 {
                                     <span class="ox-small ox-muted">Nothing to review</span>
                                 }

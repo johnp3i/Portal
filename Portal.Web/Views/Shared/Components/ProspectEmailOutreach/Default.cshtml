@@ -176,7 +176,34 @@
                     <div class="ox-small ox-muted">Follow-up</div>
                     @if (Model.FollowUp != null)
                     {
-                        <span class="pill pill-sm pill-grey">@ProspectEmailOutreachViewModel.FollowUpLabel(Model.FollowUp.FollowUpReviewState) · always reviewed by you</span>
+                        var followUp = Model.FollowUp;
+                        var dueText = followUp.FollowUpDueDate?.ToString("d MMM", System.Globalization.CultureInfo.InvariantCulture);
+                        if (followUp.Status == OutreachMessageStatus.Cancelled)
+                        {
+                            <span class="pill pill-sm pill-grey">Cancelled</span>
+                            if (!string.IsNullOrWhiteSpace(followUp.StatusReason))
+                            {
+                                <div class="ox-small ox-muted">@followUp.StatusReason</div>
+                            }
+                        }
+                        else if (followUp.Status is OutreachMessageStatus.Accepted or OutreachMessageStatus.Sending or OutreachMessageStatus.Failed or OutreachMessageStatus.Unknown)
+                        {
+                            <span class="pill pill-sm @ProspectEmailOutreachViewModel.StatusPill(followUp.Status)">@ProspectEmailOutreachViewModel.StatusLabel(followUp.Status)</span>
+                        }
+                        else if (followUp.FollowUpReviewState == FollowUpReviewState.DueForReview)
+                        {
+                            <span class="pill pill-sm pill-amber">Due for review@(dueText == null ? "" : " since " + dueText)</span>
+                            <a href="/Outreach/ReviewFollowUps/@Model.Campaign.Id?messageId=@followUp.Id" class="ox-help-link" style="margin-left:6px;">Review follow-up</a>
+                        }
+                        else if (followUp.FollowUpReviewState == FollowUpReviewState.ReviewApproved)
+                        {
+                            <span class="pill pill-sm pill-green">Review approved</span>
+                            <span class="ox-small ox-muted">@(followUp.FollowUpApprovalExpiresAtUtc.HasValue ? "valid until " + followUp.FollowUpApprovalExpiresAtUtc.Value.ToString("d MMM HH:mm", System.Globalization.CultureInfo.InvariantCulture) + " UTC" : "")</span>
+                        }
+                        else
+                        {
+                            <span class="pill pill-sm pill-grey">Not due@(dueText == null ? " · due date set when the first email is accepted" : " · due " + dueText)</span>
+                        }
                     }
                     else
                     {

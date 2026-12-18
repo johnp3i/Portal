@@ -488,6 +488,8 @@ builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.DeliveryProbl
 builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.ReviewQueueService>();
 builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.ColdOutreachLimitsService>();
 builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.OutreachNavigationService>();
+builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.FollowUpScheduler>();
+builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.FollowUpReviewService>();
 builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.OutcomeService>();
 builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.ColdOutreachReportService>();
 

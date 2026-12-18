@@ -1,0 +1,10 @@
+@model Portal.Web.Models.Outreach.ReviewModeSwitch
+@* First emails / Follow-ups switch of the review queue (mockup tab 14). *@
+<div style="display:flex;gap:8px;flex-wrap:wrap;">
+    <a class="btn @(Model.IsFollowUps ? "btn-secondary" : "btn-primary")" href="/Outreach/Review/@Model.CampaignId">
+        First emails <span class="pill pill-sm @(Model.IsFollowUps ? "pill-grey" : "pill-blue")" style="margin-left:4px;">@Model.FirstEmails</span>
+    </a>
+    <a class="btn @(Model.IsFollowUps ? "btn-primary" : "btn-secondary")" href="/Outreach/ReviewFollowUps/@Model.CampaignId">
+        Follow-ups <span class="pill pill-sm @(Model.FollowUpsDue > 0 ? "pill-amber" : "pill-grey")" style="margin-left:4px;">@Model.FollowUpsDue due</span>
+    </a>
+</div>
