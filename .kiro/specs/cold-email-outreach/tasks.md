@@ -140,7 +140,7 @@ All new code follows the workspace rules: full table names with no aliases in SQ
 
   - [x] 7.5 Checkpoint - Run the decision logic tests
     - Run `dotnet test Portal.Tests --filter FullyQualifiedName~Outreach` and fix every failure before continuing
-- [ ] 8. Core services
+- [x] 8. Core services
   - [x] 8.1 Implement the gate service and access attribute
     - `OutreachGateService.IsEntitledAsync` using the tenant-less `IsModuleInPlanAsync(businessId, module)` and the enabled grant, Super_Admin grant management with recorded terms acceptance, and `OutreachAccessAttribute` applied together with `[ModuleAccess(PortalModules.Sales)]`, returning the not-available page or a JSON failure
     - _Requirements: 1.4 to 1.10, 1.12, 29.13_
@@ -367,7 +367,8 @@ All new code follows the workspace rules: full table names with no aliases in SQ
     - _Requirements: 21.12, 21.13, 29.10_
 
 - [ ] 19. Phase A closing
-  - [ ] 19.1 Check the registrations and add the navigation entry
+  - [x] 19.1 Check the registrations and add the navigation entry
+    - Done: every phase A component is registered in `Program.cs` (options and the live settings provider, all outreach repositories and services, the mail sender, the alert service, the opt-out rate limiter policy, the hosted dispatcher); nothing was missing. Navigation behind the email gate: Email Log, Email Limits, Delivery Problems, Suppression List in the side menu, and the Email limits & activity, Email log, Email senders, Email settings and Review emails links on the Campaigns page. `OutreachOptions:EnableDispatcher` is `false` in the committed `appsettings.json` and `true` only in `appsettings.Development.json`, which is git-ignored, so it never leaves the developer machine
     - Check that every phase A component added so far is registered in `Program.cs` (options, repositories, services, the mail sender, the alert service, the opt-out rate limiter policy and the hosted dispatcher) and add anything missing; check the navigation entries behind the gate (the Email log entry of task 14.3, the Email senders and Email settings links of task 11) and add one for Delivery problems; confirm `EnableDispatcher` is `false` in `appsettings.json` and on only in the environment file where it is wanted
     - _Requirements: 1.4, 13.1, 20.13_
 
@@ -375,7 +376,8 @@ All new code follows the workspace rules: full table names with no aliases in SQ
     - Reflect migrations 235 to 238 and 241 in `Portal.Database/Migrations/FullSchema_Deploy.sql` the way earlier migrations are reflected
     - _Requirements: 29.12_
 
-  - [ ] 19.3 Write the manual scenarios document
+  - [x] 19.3 Write the manual scenarios document
+    - Done: `.kiro/docs/scenarios/cold-email-outreach-testing.md` with 11 scenarios (gate, sender account, dry run in Gmail and Outlook, opt-out page, kill switches and dispatcher safety, approval and the review queue, outcomes, go-live scopes and policy, delivery failures, pacing, limits and the Daily Report), the open operational checks and the production deployment checklist
     - Create `.kiro/docs/scenarios/cold-email-outreach-testing.md` covering the phase A scenarios of the design's verification approach that the automated tests do not cover (gate, sender account and connection test, dry run in Gmail and Outlook, opt-out page in a browser, kill switches, go-live scopes, pacing over time), and listing the operational checks that remain open: key ring location and backup, certificate match of the mail server, forwarded headers for the rate limit, and the external legal gates
     - _Requirements: 29.12_
 

@@ -1,0 +1,253 @@
+# Testing Scenarios: Cold Email Outreach (Phase A)
+
+Cold email outreach lets the pilot business send low-volume, approved B2B emails to researched
+prospects from its own mailbox. Phase A covers the gate, sender accounts, outreach profiles and
+compliance policies, the campaign email settings and go-live checklist, dry run, the review
+queue, the dispatcher, opt-out and suppression, outcomes, delivery problems, the email log, the
+Cold Outreach assistant page and the Cold Outreach Daily Report.
+
+The automated tests (`dotnet test ... --filter FullyQualifiedName~Outreach`) cover the decision
+logic and the SQL paths: approval checks, the claim transaction, quota, opt-out, suppression,
+outcomes, delivery rules, limits. The scenarios below cover what they cannot: real mailboxes,
+real browsers, real time passing, and restarts. Record the result of each scenario in the
+campaign's go-live notes.
+
+Follow-ups (Phase B), auto-approve and the failure rules editor (Phase A3), retention and subject
+access (Phase C) and the inbox reader (Phase D) are not built yet; their scenarios are added when
+they are.
+
+## Prerequisites
+
+- Migrations **235, 236, 237, 238, 241 and 242** applied to the database you test against, in
+  that order. Each is idempotent; running one twice changes nothing.
+- The pilot business has a grant row in `[outreach].[BusinessEnhancedModule]` (enabled, terms
+  accepted) and a plan that includes the Sales module.
+- `OutreachOptions:EnableDispatcher` is `false` in `appsettings.json` and `true` only in
+  `appsettings.Development.json` (git-ignored). Without it nothing is ever sent.
+- A Super Admin account for approving sender accounts and compliance policies.
+- Five test mailboxes you can read, at least one Gmail and one Outlook.
+- A real mailbox for the sender account (host, port, username, password).
+
+Useful pages:
+
+| Page | URL |
+|------|-----|
+| Campaigns (Email limits & activity, Email log, Email senders) | `/Prospecting/Campaigns` |
+| Campaign email settings and go-live checklist | `/Outreach/Campaign/{id}` |
+| Review queue | `/Outreach/Review/{campaignId}` |
+| Sender accounts and outreach profiles | `/Outreach/Senders` |
+| Cold Outreach assistant: limits, today, activity log | `/Outreach/Assistant` |
+| Email log | `/Outreach/EmailLog` |
+| Delivery problems | `/Outreach/DeliveryProblems` |
+| Suppression list | `/Outreach/Suppressions` |
+| Opt-out page (public) | `/o/{token}` |
+| Digital Assistants (card, Daily Report) | `/Assistants` |
+
+---
+
+## Scenario 1: Gate
+
+1. Sign in as a user of a business **without** a grant row.
+2. **Expected:** no Email log, Email Limits, Delivery Problems or Suppression List entries in the
+   side menu; no Email settings, Review emails or email buttons on the Campaigns page; no Cold
+   Outreach card or Daily Report on `/Assistants`; the prospect page has no email section.
+3. Open `/Outreach/EmailLog`, `/Outreach/Assistant` and `/Outreach/Review/1` directly.
+4. **Expected:** the "not available" page. An Ajax call such as `AxPostSaveAssistantLimits`
+   returns a JSON failure and changes nothing.
+5. Sign in as the pilot business. **Expected:** all of the above are visible and work.
+6. Disable the grant row in the database, reload. **Expected:** the module disappears on the next
+   request without a restart, and within one dispatcher cycle every Draft, Approved and Queued
+   email of the business is Cancelled. Enable it again afterwards.
+
+---
+
+## Scenario 2: Sender account and connection test
+
+1. On `/Outreach/Senders`, add a sender with a **wrong password** and run Test connection.
+2. **Expected:** a clear failure message that contains no password; the account stays Pending
+   approval and cannot be approved.
+3. Repeat with the **wrong security mode** (SSL on connect against a STARTTLS port, or the
+   reverse). **Expected:** a clear failure, no fallback to an unencrypted connection.
+4. If you can, point it at a host whose certificate name does not match. **Expected:** refused
+   because of the certificate; never accepted silently.
+5. Use the platform's own notification mailbox username. **Expected:** rejected; a sender account
+   can never reuse the platform mail identity.
+6. Enter the right settings, Test connection passes, a Super Admin approves it.
+7. View the page source and the network responses of the edit form. **Expected:** the password
+   never appears anywhere.
+8. Change the host or the from address and save. **Expected:** the account returns to Pending
+   approval, needs a new passing test, and the mail authentication go-live item is cleared.
+
+---
+
+## Scenario 3: Dry run in Gmail and Outlook
+
+1. Put a campaign in dry run with up to five test mailboxes (campaign email settings page).
+2. Import two or three prospects with Outreach Subject and Outreach Body, verify their addresses
+   and approve them in the review queue.
+3. Let the dispatcher send inside the send window.
+4. **Expected in each test mailbox:**
+   - Only the test mailboxes receive anything; no prospect is addressed (check To, Cc and Bcc).
+   - The Message-ID ends with the sender's domain, never the machine name.
+   - `List-Unsubscribe` and `List-Unsubscribe-Post` headers are present.
+   - The footer shows the legal entity, registration, office, the research source, the privacy
+     notice and the opt-out link, and renders well in both Gmail and Outlook.
+   - The emails arrive spaced out (between the minimum and maximum spacing), never as a burst.
+5. **Expected in the Email log:** each email is Accepted with the DRY RUN pill; the campaign's
+   opt-out figure does not count dry-run emails.
+
+---
+
+## Scenario 4: Opt-out page in a browser
+
+1. Open the opt-out link of a **real** (not dry-run) accepted email in a browser.
+2. **Expected:** a confirmation page with a button; simply opening the link (as a link scanner
+   would) records nothing. Check the Suppression list: unchanged.
+3. Confirm, optionally with the domain box and a reason.
+4. **Expected:** a thank-you page; the address (and domain if chosen) appears in the Suppression
+   list with source Opt-out page; the prospect's unsent emails are Cancelled.
+5. Confirm again from the same link. **Expected:** the same thank-you page, no second entry.
+6. Change one character of the token. **Expected:** a neutral page that reveals nothing about
+   the business or the prospect.
+7. Open the opt-out link of a **dry-run** email and confirm. **Expected:** the page works but
+   nothing is written.
+8. Reload the page many times quickly (more than the per-minute limit). **Expected:** a plain
+   "Please try again later" page; nothing is recorded.
+
+---
+
+## Scenario 5: Kill switches and dispatcher safety
+
+1. Queue several approved emails, then **pause the campaign** with a reason.
+   **Expected:** the dialog says mail already submitted is not recalled; the campaign's Draft,
+   Approved and Queued emails are Cancelled; an email already Sending finishes; the reason is in
+   the activity log on `/Outreach/Assistant`. Resume needs a reason too.
+2. Repeat with **pause sender** on `/Outreach/Senders`. **Expected:** the same, for that sender's
+   emails only.
+3. Repeat with **Disable and cancel unsent** on the Cold Outreach card or the assistant page.
+   **Expected:** a reason is required (empty or over 500 characters is refused); every unsent
+   email of the business is Cancelled; enabling again needs no reason.
+4. While an email is being sent, stop the app. Start it again.
+   **Expected:** that email becomes Unknown, is never retried automatically, and appears in
+   Delivery problems with Reconcile.
+5. Stop and start the app twice quickly while emails are queued.
+   **Expected:** no email is sent twice (check the test mailboxes and the Email log).
+6. Set the sender's account daily cap to **2** on `/Outreach/Assistant` with four emails queued.
+   **Expected:** exactly two are sent today; "Sent today" shows 2 of 2 and the next send moves to
+   the next local day's window; the other two go then.
+
+---
+
+## Scenario 6: Approval and the review queue
+
+1. Open Review emails for a campaign with Draft first emails.
+   **Expected:** "1 of N", the exact preview, the checks, and the Needs attention list.
+2. Approve & next. **Expected:** the next email opens; the approved one leaves the queue.
+3. Add `www.example.com` to a body with Edit and save.
+   **Expected:** the email stays in view, cannot be approved, and is listed under Needs attention
+   with the reason. Remove the link and it can be approved again.
+4. Approve an email, then edit its text on the prospect page.
+   **Expected:** it returns to Draft and needs a new approval.
+5. Change the campaign's outreach profile. **Expected:** the approvals of its unsent emails are
+   revoked and the number revoked is shown.
+6. In the database, change the subject of an Approved email without touching its approval hash.
+   **Expected:** at send time the dispatcher refuses it, returns it to Draft and raises an alert.
+
+---
+
+## Scenario 7: Outcomes
+
+1. On a prospect with a real accepted email, record each outcome in turn on a test prospect:
+   positive reply, question, negative reply, opt-out by reply, hard bounce, temporary failure.
+2. **Expected:** each is added to the timeline; a negative reply and an opt-out put the address
+   on the Suppression list (sources Objection and Opt-out by reply) and cancel its unsent emails;
+   a hard bounce needs a reason from the permanent recipient rules and suppresses the address.
+3. Record two hard bounces within the first 20 sends of a campaign.
+   **Expected:** the campaign's email is paused with the reason "2 hard bounces in first 20
+   sends" and an alert is raised.
+
+---
+
+## Scenario 8: Go-live scopes and the compliance policy
+
+1. Create a second campaign on a sender whose mail authentication item is already complete.
+   **Expected:** only the campaign-level items (such as the dry run) are needed to go live.
+2. Change the sender's host or from address. **Expected:** the mail authentication item is
+   cleared for every campaign of that sender.
+3. With the UK policy still **Draft**, approve an email of a real (not dry-run) UK campaign.
+   **Expected:** the approval works; the email waits and the "why it has not been sent yet" list
+   on the prospect page names the policy; nothing is sent until a Super Admin approves the
+   policy.
+
+---
+
+## Scenario 9: Delivery failures
+
+These need a mail server you control or real bounce responses; use test addresses only.
+
+1. Send to an address the server rejects with **5.1.1**.
+   **Expected:** Failed, no retry, the address suppressed, counted as a hard bounce; Delivery
+   problems offers Correct address, not Retry.
+2. A **4.2.2** mailbox-full reply. **Expected:** retried once after 24 hours, then it stays Failed;
+   Delivery problems offers Retry.
+3. An **authentication failure** (535). **Expected:** the sender is paused, no retry is sent, and
+   Delivery problems shows "Sender paused. See the sender page."
+4. A reply that matches **no rule**. **Expected:** Failed, never retried, shown as Unclassified
+   with "No rule, never retried."
+5. A **timeout after the data was sent**. **Expected:** Unknown whatever the rules say; Reconcile
+   only.
+
+---
+
+## Scenario 10: Pacing over time
+
+1. Queue two emails for one sender inside the send window.
+2. **Expected:** the second goes out only after the sender's next send time; on
+   `/Outreach/Assistant` the "Next scheduled send" shows that time in the sender's time zone.
+3. Restart the app between the two sends. **Expected:** the gap is not shortened.
+4. Leave emails queued past the window end (16:00 London by default). **Expected:** nothing is
+   sent after the window closes; the next send shows the next working day's opening; no catch-up
+   burst the next morning beyond the daily limits.
+
+---
+
+## Scenario 11: Limits, activity log and the Daily Report
+
+1. On `/Outreach/Assistant`, type `99` in a campaign daily limit.
+   **Expected:** the field turns red with "99 is too high. The highest is 10."; a red box above
+   the table says nothing is saved until it is fixed; Save shows the same list and saves nothing.
+2. Change one value correctly and save.
+   **Expected:** "1 value(s) changed"; exactly one new entry in the activity log with your name,
+   the old and the new value.
+3. On `/Assistants`, open the Cold Outreach Daily Report card, set two Send to addresses and press
+   Send a test now. **Expected:** each address gets its own email; the card's activity log lists
+   both.
+
+---
+
+## Open operational checks
+
+These are not covered by code or tests and must be confirmed before the first real batch:
+
+- **Data Protection key ring:** confirm where the key ring that protects sender passwords is
+  stored on the production server and that it is backed up. If it is lost or replaced, every
+  stored sender password becomes unreadable and the senders go Failing until the passwords are
+  entered again.
+- **Mail server certificate:** confirm the certificate of the sender's SMTP host matches the host
+  name entered in the sender account (Scenario 2, step 4).
+- **Forwarded headers for the opt-out rate limit:** in production the visitor address comes from
+  `CF-Connecting-IP`. Confirm the origin firewall only admits Cloudflare, so the header cannot be
+  forged and the limit applies per visitor, not to Cloudflare's edge as a whole.
+- **Legal gates:** the UK compliance policy stays Draft until the legal opinion is received; the
+  footer wording and the Business Prospecting Privacy Notice are confirmed by that review.
+
+## Production deployment checklist
+
+1. Apply migrations **235, 236, 237, 238, 241, 242** in that order (they are not in
+   `FullSchema_Deploy.sql`, which still holds only the phase-1 schema).
+2. Keep `OutreachOptions:EnableDispatcher` off in production until the first real batch is
+   approved; switch it on in the production environment's settings only then.
+3. Rotate the secrets that were exposed earlier (database passwords, reCAPTCHA and Stripe keys)
+   and keep them in User Secrets or the server's environment, not in `appsettings` files.
+4. Approve the UK compliance policy only after the legal opinion.
+5. Run Scenario 1 and Scenario 3 once on production with dry run before switching it off.
