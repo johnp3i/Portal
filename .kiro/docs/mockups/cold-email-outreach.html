@@ -109,6 +109,28 @@
   .nv-hub{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
   .nv-hub .kpi .v{font-size:24px}
   .nv-pro li{margin:3px 0}
+  /* tab 15 close-up: the Portal's real menu sizes (site.css nav-item / nav-sub-item) */
+  .rm{background:#F7FAFC;border:1px solid var(--line);border-radius:20px;padding:16px 12px;width:260px;font-family:Inter,sans-serif}
+  .rm.col{width:74px}
+  .rm-title{font-size:11px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:#7C8EA0;padding:0 10px 10px}
+  .rm-item{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:16px;color:#5E7385;font-weight:700;font-size:14px}
+  .rm-sub{display:flex;align-items:center;gap:10px;padding:9px 14px 9px 42px;border-radius:12px;color:#5E7385;font-weight:600;font-size:13px;margin-top:1px}
+  .rm-sub.on{color:#0D5EA6;font-weight:700;background:rgba(13,94,166,.1);border-left:3px solid #0D5EA6}
+  .rm-ico{width:16px;height:16px;border-radius:4px;border:2px solid currentColor;opacity:.55;flex:none}
+  .rm-lbl{font-size:10px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#7C8EA0;padding:12px 14px 4px 42px}
+  .rm-l3{display:flex;align-items:center;gap:9px;padding:7px 12px 7px 56px;border-radius:10px;color:#5E7385;font-weight:600;font-size:12.5px;position:relative;margin-top:1px}
+  .rm-l3::before{content:"";position:absolute;left:48px;top:0;bottom:0;width:1.5px;background:rgba(87,184,232,.45)}
+  .rm-l3.on{color:#0D5EA6;font-weight:700;background:rgba(13,94,166,.08)}
+  .rm-l3.on::before{background:#0D5EA6;width:3px;left:47px}
+  .rm-l3 .rm-ico{width:14px;height:14px}
+  .rm-cnt{margin-left:auto;background:#0D5EA6;color:#fff;border-radius:999px;font-size:10px;font-weight:800;padding:1px 7px}
+  .rm-cnt.amb{background:#C8912E}
+  .rm-div{height:1px;background:rgba(13,94,166,.12);margin:8px 14px 6px 42px}
+  .rm.col .rm-item,.rm.col .rm-sub,.rm.col .rm-l3{justify-content:center;padding:11px 0;position:relative}
+  .rm.col .rm-l3::before{display:none}
+  .rm.col .rm-sub.on{border-left:none}
+  .rm.col .rm-dot{position:absolute;top:5px;right:12px;width:8px;height:8px;border-radius:50%;background:#0D5EA6}
+  .rm.col .rm-dot.amb{background:#C8912E}
   .timeline div{position:relative;padding:6px 0;font-size:13px}
   .timeline div::before{content:"";position:absolute;left:-23px;top:12px;width:10px;height:10px;border-radius:99px;background:var(--cyan)}
   /* public page */
@@ -1104,6 +1126,75 @@ LLP</textarea><div class="hint">Add a status only after legal confirmation.</div
       <div class="grid2" style="margin-top:16px">
         <div class="note"><b>Good:</b><ul class="nv-pro" style="margin:6px 0 0 18px"><li>Every outreach page is one click away from anywhere, from both the menu and the strip.</li><li>Counts show what is waiting without opening anything.</li><li>Sender accounts get a proper place.</li><li>Each page keeps only its own actions.</li></ul></div>
         <div class="note warn"><b>Watch:</b><ul class="nv-pro" style="margin:6px 0 0 18px"><li>The side menu grows by two entries (six instead of four), grouped under one heading.</li><li>Businesses without outreach see no change: the whole block is hidden.</li></ul></div>
+      </div>
+    </section>
+
+    <!-- ===== OPTION A: the third level up close ===== -->
+    <section class="card gap">
+      <div class="section-label">Option A up close &middot; how the group sits in the real menu <span class="small muted" style="text-transform:none;letter-spacing:0">(same sizes as the Portal's side menu; squares stand for the icons)</span></div>
+      <p class="small muted" style="margin-bottom:14px">"Email Outreach" is a small label, not a clickable third level. The six entries sit one step further in than Prospecting, behind a thin cyan guide line that shows they belong together. The current page gets the blue line and tint, like every other menu entry.</p>
+      <div style="display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start">
+        <div>
+          <div class="small" style="font-weight:800;margin-bottom:8px">A1 &middot; Label + guide line</div>
+          <div class="rm">
+            <div class="rm-title">Opportunities</div>
+            <div class="rm-item"><span class="rm-ico"></span>Lead Board</div>
+            <div class="rm-sub"><span class="rm-ico"></span>Insights</div>
+            <div class="rm-sub"><span class="rm-ico"></span>Prospecting</div>
+            <div class="rm-sub"><span class="rm-ico"></span>Prospect Activity</div>
+            <div class="rm-lbl">Email outreach</div>
+            <div class="rm-l3 on"><span class="rm-ico"></span>Review emails<span class="rm-cnt">5</span></div>
+            <div class="rm-l3"><span class="rm-ico"></span>Delivery Problems<span class="rm-cnt amb">1</span></div>
+            <div class="rm-l3"><span class="rm-ico"></span>Email Log</div>
+            <div class="rm-l3"><span class="rm-ico"></span>Suppression List</div>
+            <div class="rm-l3"><span class="rm-ico"></span>Limits &amp; Activity</div>
+            <div class="rm-l3"><span class="rm-ico"></span>Sender Accounts</div>
+            <div class="rm-sub" style="margin-top:6px"><span class="rm-ico"></span>My Development</div>
+            <div class="rm-sub"><span class="rm-ico"></span>Contacts</div>
+          </div>
+        </div>
+        <div>
+          <div class="small" style="font-weight:800;margin-bottom:8px">A2 &middot; Same level, divider lines only</div>
+          <div class="rm">
+            <div class="rm-title">Opportunities</div>
+            <div class="rm-item"><span class="rm-ico"></span>Lead Board</div>
+            <div class="rm-sub"><span class="rm-ico"></span>Insights</div>
+            <div class="rm-sub"><span class="rm-ico"></span>Prospecting</div>
+            <div class="rm-sub"><span class="rm-ico"></span>Prospect Activity</div>
+            <div class="rm-div"></div>
+            <div class="rm-sub on"><span class="rm-ico"></span>Review emails<span class="rm-cnt">5</span></div>
+            <div class="rm-sub"><span class="rm-ico"></span>Delivery Problems<span class="rm-cnt amb">1</span></div>
+            <div class="rm-sub"><span class="rm-ico"></span>Email Log</div>
+            <div class="rm-sub"><span class="rm-ico"></span>Suppression List</div>
+            <div class="rm-sub"><span class="rm-ico"></span>Limits &amp; Activity</div>
+            <div class="rm-sub"><span class="rm-ico"></span>Sender Accounts</div>
+            <div class="rm-div"></div>
+            <div class="rm-sub"><span class="rm-ico"></span>My Development</div>
+            <div class="rm-sub"><span class="rm-ico"></span>Contacts</div>
+          </div>
+        </div>
+        <div>
+          <div class="small" style="font-weight:800;margin-bottom:8px">Collapsed sidebar (both)</div>
+          <div class="rm col">
+            <div class="rm-item"><span class="rm-ico"></span></div>
+            <div class="rm-sub"><span class="rm-ico"></span></div>
+            <div class="rm-sub"><span class="rm-ico"></span></div>
+            <div class="rm-sub"><span class="rm-ico"></span></div>
+            <div class="rm-l3 on" style="background:rgba(13,94,166,.1);border-radius:12px"><span class="rm-ico" style="opacity:1;color:#0D5EA6"></span><span class="rm-dot"></span></div>
+            <div class="rm-l3"><span class="rm-ico"></span><span class="rm-dot amb"></span></div>
+            <div class="rm-l3"><span class="rm-ico"></span></div>
+            <div class="rm-l3"><span class="rm-ico"></span></div>
+            <div class="rm-l3"><span class="rm-ico"></span></div>
+            <div class="rm-l3"><span class="rm-ico"></span></div>
+            <div class="rm-sub"><span class="rm-ico"></span></div>
+          </div>
+        </div>
+        <div style="flex:1;min-width:240px">
+          <div class="note" style="margin-top:26px"><b>A1</b> reads as a group at a glance and leaves no doubt which entries are about email. The indent is 14px more than Prospecting, so every label still fits on one line at the normal width.</div>
+          <div class="note"><b>A2</b> keeps every entry at the Prospecting level and separates the email block with two thin lines. Flatter, but the six entries look like ordinary Prospecting pages.</div>
+          <div class="note"><b>Collapsed sidebar:</b> the label and guide line disappear, the icons line up with the others, a coloured dot replaces the number, and hovering shows the name, as today.</div>
+          <div class="note"><b>Recommendation: A1.</b></div>
+        </div>
       </div>
     </section>
 
