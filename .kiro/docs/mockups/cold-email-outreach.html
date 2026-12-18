@@ -165,6 +165,7 @@
     <button data-t="s13">13 Daily outreach report</button>
     <button data-t="s14">14 Follow-up review (Phase B)</button>
     <button data-t="s15">15 Navigation &amp; shortcuts</button>
+    <button data-t="s16">16 Results, attribution &amp; groups (Phase B)</button>
   </div>
 
   <!-- ============ 1. SENDER ACCOUNTS ============ -->
@@ -1053,6 +1054,116 @@ LLP</textarea><div class="hint">Add a status only after legal confirmation.</div
     </section>
   </div>
 
+  <!-- ============ 16. RESULTS, ATTRIBUTION & EVALUATION GROUPS (PHASE B) ============ -->
+  <div class="screen" id="s16">
+    <div class="breadcrumb">Phase B &middot; <b>Reporting</b></div>
+    <div class="legend" style="background:rgba(13,94,166,.05);border-color:rgba(13,94,166,.15)">Phase B reporting, in four places: <b>A</b> an Email results card and campaign notes on the existing campaign Overview page; <b>B</b> a Results card on the prospect page for trials and paid subscriptions; <b>C</b> the Evaluation groups list (new seventh entry in the Email outreach menu and strip); <b>D</b> the create/edit form of a group. The group report itself is tab 6. Real emails only: dry runs never count.</div>
+
+    <!-- ===== A. Campaign Overview: Email results + notes ===== -->
+    <div class="section-label" style="margin-top:6px">A &middot; Campaign Overview page (existing), new cards below the funnel</div>
+    <section class="card gap">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap">
+        <div class="section-label" style="margin-bottom:0">Email results &middot; UK Events 1 <span class="pill p-blu">PHASE B</span></div>
+        <span class="small muted">Real emails only &middot; report date Fri 18 Dec 2026</span>
+      </div>
+      <div class="kpis" style="margin-top:14px">
+        <div class="kpi"><div class="l">Contacted</div><div class="v">30</div><div class="d">unique prospects &middot; 38 emails accepted</div></div>
+        <div class="kpi"><div class="l">Replies</div><div class="v">4</div><div class="d">2 positive &middot; 1 question &middot; 0 neutral &middot; 1 negative</div></div>
+        <div class="kpi"><div class="l">Paid subscriptions</div><div class="v">1</div><div class="d">trials 3 &middot; activated 2 &middot; 22 Unknown</div></div>
+        <div class="kpi"><div class="l">Conversion rate</div><div class="v">3.33%</div><div class="d">2 Oct &ndash; 18 Dec 2026</div></div>
+      </div>
+      <div class="grid3" style="margin-top:14px">
+        <div class="kv"><span>Known bounces</span><b>1</b></div>
+        <div class="kv"><span>Opt-outs</span><b>1</b></div>
+        <div class="kv"><span>Attribution entered</span><b>8 of 30</b></div>
+      </div>
+      <div class="note">Conversion = paid subscriptions &divide; unique prospects contacted, two decimals. A prospect counts once however many emails it received. "Unknown" means no attribution was entered for that prospect: it is left out of the paid, trial and activated figures, never counted as zero. The window runs from the first real accepted email to today. With nobody contacted yet the rate shows <b>Not available</b>, never 0%.</div>
+    </section>
+
+    <section class="card gap">
+      <div class="section-label">Campaign notes</div>
+      <div class="filters">
+        <div class="field" style="min-width:200px"><label>Category</label><select><option>Objections</option><option>Reply patterns</option><option>Onboarding friction</option><option>Support requests</option></select></div>
+        <div class="field" style="flex:1;min-width:280px"><label>Note (1 to 4,000 characters)</label><textarea style="min-height:70px">Two venues said they already use spreadsheets shared with freelancers; price was not the objection, switching effort was.</textarea></div>
+        <div style="padding-bottom:2px"><button class="btn btn-primary" onclick="swInfo('Note saved','Saved with your name and the time.')">Add note</button></div>
+      </div>
+      <div class="scroll" style="margin-top:14px">
+        <table>
+          <thead><tr><th>When (UTC)</th><th>Category</th><th>Note</th><th>By</th></tr></thead>
+          <tbody>
+            <tr><td>16 Dec 2026 10:12</td><td><span class="pill p-amb">OBJECTIONS</span></td><td style="white-space:normal">Two venues said they already use spreadsheets shared with freelancers; price was not the objection, switching effort was.</td><td>John Papamichael</td></tr>
+            <tr><td>11 Dec 2026 15:40</td><td><span class="pill p-blu">REPLY PATTERNS</span></td><td style="white-space:normal">Replies come within 2 hours or not at all. Tuesday mornings answered most.</td><td>John Papamichael</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="pager"><div class="info">Showing 1-2 of 2</div><div><button class="on">1</button></div></div>
+    </section>
+
+    <!-- ===== B. Prospect page: Results ===== -->
+    <div class="section-label">B &middot; Prospect page, email section: Results card (shown once a real email was accepted)</div>
+    <section class="card gap">
+      <div class="section-label">Results &middot; Riverbank Video Ltd</div>
+      <div class="filters">
+        <div class="field" style="min-width:160px"><label>Trial registrations</label><input value="1"></div>
+        <div class="field" style="min-width:160px"><label>Activated trials</label><input value="1"></div>
+        <div class="field" style="min-width:160px"><label>Paid subscriptions</label><input value="" placeholder="Unknown"></div>
+        <div class="field" style="flex:1;min-width:260px"><label>Note (optional, up to 1,000 characters)</label><input value="Trial started 9 Dec, two crew members invited."></div>
+        <div style="padding-bottom:2px"><button class="btn btn-primary" onclick="swInfo('Results saved','Saved with your name and the time. Blank fields stay Unknown.')">Save results</button></div>
+      </div>
+      <div class="note">Whole numbers from 0. Leave a field blank when you do not know yet: it stays <b>Unknown</b> and is left out of the campaign and group figures. 0 means you checked and there is none. Last saved by John Papamichael, 10 Dec 2026 09:30 UTC.</div>
+    </section>
+
+    <!-- ===== C. Evaluation groups list ===== -->
+    <div class="section-label">C &middot; Evaluation groups (seventh entry in the Email outreach menu and strip)</div>
+    <section class="card gap">
+      <div class="nv-strip" style="margin-top:0">
+        <a href="#">Review emails</a><a href="#">Delivery problems</a><a href="#">Email log</a><a href="#">Suppression list</a><a href="#">Limits &amp; activity</a><a href="#">Sender accounts</a><a href="#" class="on">Evaluation groups</a>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px">
+        <p class="small muted" style="margin:0;max-width:720px">Judge the conversion hypothesis per region across several campaigns of the same market. A campaign can be in more than one group; the campaign's own results never change.</p>
+        <button class="btn btn-primary" onclick="swInfo('New evaluation group','Opens the form shown in D.')">+ New evaluation group</button>
+      </div>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Group</th><th>Market</th><th>Region</th><th class="num">Campaigns</th><th class="num">Contacted</th><th class="num">Paid</th><th>Conversion</th><th></th></tr></thead>
+          <tbody>
+            <tr><td><b>UK &mdash; first round</b></td><td>UK</td><td>South East England</td><td class="num">3 <span class="small muted">(1 excluded)</span></td><td class="num">94</td><td class="num">2</td><td><b>2.13%</b> <span class="small muted">2 Oct &ndash; 18 Dec</span></td><td><a class="btn btn-primary btn-sm" href="#">Open report</a> <a class="btn btn-secondary btn-sm" href="#">Edit</a></td></tr>
+            <tr><td><b>UK &mdash; Bristol</b></td><td>UK</td><td>Bristol</td><td class="num">1</td><td class="num">0</td><td class="num">0</td><td><span class="muted">Not available</span></td><td><a class="btn btn-primary btn-sm" href="#">Open report</a> <a class="btn btn-secondary btn-sm" href="#">Edit</a></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="pager"><div class="info">Showing 1-2 of 2</div><div><button class="on">1</button></div></div>
+    </section>
+
+    <!-- ===== D. Create / edit a group ===== -->
+    <div class="section-label">D &middot; Create or edit an evaluation group</div>
+    <section class="card gap">
+      <div class="grid3">
+        <div class="field"><label>Name (unique, 1 to 100 characters)</label><input value="UK — first round"></div>
+        <div class="field"><label>Market</label><select><option>UK</option><option>US</option><option>FR</option></select><div class="hint">Only campaigns of this market can be added. Fixed once campaigns are in the group.</div></div>
+        <div class="field"><label>Region label (optional, up to 100)</label><input value="South East England"></div>
+      </div>
+      <div class="section-label" style="margin-top:18px">Campaigns of market UK</div>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Campaign</th><th>Status</th><th>Mode</th><th>In the group</th><th>Reason when excluded (up to 500 characters)</th></tr></thead>
+          <tbody>
+            <tr><td><b>UK Events 1</b></td><td><span class="pill p-grn">ACTIVE</span></td><td>Real</td><td><label><input type="radio" name="g1" checked> Included</label> &nbsp; <label><input type="radio" name="g1"> Excluded</label></td><td><input style="width:100%;padding:6px 8px;border:1.5px solid rgba(13,94,166,.15);border-radius:8px" disabled placeholder="—"></td></tr>
+            <tr><td><b>UK Events 2</b></td><td><span class="pill p-grn">ACTIVE</span></td><td>Real</td><td><label><input type="radio" name="g2" checked> Included</label> &nbsp; <label><input type="radio" name="g2"> Excluded</label></td><td><input style="width:100%;padding:6px 8px;border:1.5px solid rgba(13,94,166,.15);border-radius:8px" disabled placeholder="—"></td></tr>
+            <tr><td><b>UK Video 1</b></td><td><span class="pill p-grn">ACTIVE</span></td><td>Real</td><td><label><input type="radio" name="g3" checked> Included</label> &nbsp; <label><input type="radio" name="g3"> Excluded</label></td><td><input style="width:100%;padding:6px 8px;border:1.5px solid rgba(13,94,166,.15);border-radius:8px" disabled placeholder="—"></td></tr>
+            <tr><td><b>UK Events pilot (test)</b></td><td><span class="pill p-gry">CLOSED</span></td><td>Dry run</td><td><label><input type="radio" name="g4"> Included</label> &nbsp; <label><input type="radio" name="g4" checked> Excluded</label></td><td><input style="width:100%;padding:6px 8px;border:1.5px solid rgba(13,94,166,.15);border-radius:8px" value="Internal test list, not a real cohort"></td></tr>
+            <tr><td><b>Cold Emails Campaign</b></td><td><span class="pill p-grn">ACTIVE</span></td><td>Dry run</td><td><label><input type="radio" name="g5"> Included</label> &nbsp; <label><input type="radio" name="g5"> Excluded</label> &nbsp; <span class="small muted">not chosen</span></td><td><input style="width:100%;padding:6px 8px;border:1.5px solid rgba(13,94,166,.15);border-radius:8px" disabled placeholder="—"></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="note">Every campaign of the market is listed. A campaign left "not chosen" is simply not a candidate; an excluded one is shown in the report with its reason. Adding, removing or excluding a campaign is logged with your name and the time, and applies to the next report. Dry-run emails never count, even in an included campaign.</div>
+      <div class="actions" style="margin-top:16px">
+        <button class="btn btn-primary" onclick="saveGroup()">Save group</button>
+        <a class="btn btn-secondary" href="#">Cancel</a>
+      </div>
+    </section>
+  </div>
+
   <!-- ============ 15. NAVIGATION & SHORTCUTS (3 OPTIONS) ============ -->
   <div class="screen" id="s15">
     <div class="breadcrumb">Layout / <b>Navigation and shortcuts for email outreach</b></div>
@@ -1723,6 +1834,11 @@ Johnny - Chaplin Academy</div>
   // ---- tab 11: Email log ----
   function showLogDetail(){
     Swal.fire({title:'Email details', html:'Opens the details of this email: status, recipients, Message-ID, approval, history and every send attempt.<br>The detail card below the table shows the content.', icon:'info', confirmButtonColor:C});
+  }
+  // ---- tab 16: Evaluation group form ----
+  function saveGroup(){
+    Swal.fire({title:'Save the evaluation group?', html:'1 campaign added and 1 excluded with a reason.<br>Each change is logged and applies to the next report.<br>Campaign results do not change.', icon:'question', showCancelButton:true, confirmButtonText:'Save group', cancelButtonText:'Cancel', confirmButtonColor:C})
+      .then(function(r){ if(r.isConfirmed){ swInfo('Saved','The group report now uses the new campaign list.'); } });
   }
   // ---- tab 14: Follow-up review ----
   function fuReady(){ return document.getElementById('fuSynced').checked && document.getElementById('fuRecorded').checked; }
