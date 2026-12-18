@@ -588,7 +588,7 @@ www.3inventors.com</div>
         <h1>UK &mdash; first round</h1>
         <p class="sub">Market UK &middot; Region South East England. The conversion hypothesis is judged across the included campaigns, not per single campaign.</p>
       </div>
-      <div class="actions"><button class="btn btn-secondary" onclick="swInfo('Edit membership','Choose which UK campaigns are included.')">Edit campaigns</button></div>
+      <div class="actions"><button class="btn btn-secondary" onclick="swInfo('Help','Opens the outreach help, section: Evaluation groups.')">? How evaluation groups work</button> <button class="btn btn-secondary" onclick="swInfo('Edit membership','Choose which UK campaigns are included.')">Edit campaigns</button></div>
     </div>
 
     <div class="kpis gap">
@@ -1064,7 +1064,7 @@ LLP</textarea><div class="hint">Add a status only after legal confirmation.</div
     <section class="card gap">
       <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap">
         <div class="section-label" style="margin-bottom:0">Email results &middot; UK Events 1 <span class="pill p-blu">PHASE B</span></div>
-        <span class="small muted">Real emails only &middot; report date Fri 18 Dec 2026</span>
+        <span class="small muted">Real emails only &middot; report date Fri 18 Dec 2026 &middot; <a href="#" style="color:var(--blue);font-weight:800" onclick="swInfo('Help','Opens the outreach help, section: Email results and trial / paid attribution.'); return false;">What these figures mean</a></span>
       </div>
       <div class="kpis" style="margin-top:14px">
         <div class="kpi"><div class="l">Contacted</div><div class="v">30</div><div class="d">unique prospects &middot; 38 emails accepted</div></div>
@@ -1121,7 +1121,7 @@ LLP</textarea><div class="hint">Add a status only after legal confirmation.</div
       </div>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px">
         <p class="small muted" style="margin:0;max-width:720px">Judge the conversion hypothesis per region across several campaigns of the same market. A campaign can be in more than one group; the campaign's own results never change.</p>
-        <button class="btn btn-primary" onclick="swInfo('New evaluation group','Opens the form shown in D.')">+ New evaluation group</button>
+<div class="actions"><button class="btn btn-secondary" onclick="swInfo('Help','Opens the outreach help, section: Evaluation groups (why they exist, the worked example, included / excluded / not chosen, why the market is fixed).')">? How evaluation groups work</button> <button class="btn btn-primary" onclick="swInfo('New evaluation group','Opens the form shown in D.')">+ New evaluation group</button></div>
       </div>
       <div class="scroll">
         <table>
@@ -1140,7 +1140,7 @@ LLP</textarea><div class="hint">Add a status only after legal confirmation.</div
     <section class="card gap">
       <div class="grid3">
         <div class="field"><label>Name (unique, 1 to 100 characters)</label><input value="UK — first round"></div>
-        <div class="field"><label>Market</label><select><option>UK</option><option>US</option><option>FR</option></select><div class="hint">Only campaigns of this market can be added. Fixed once campaigns are in the group.</div></div>
+        <div class="field"><label>Market</label><select disabled><option>UK</option><option>US</option><option>FR</option></select><div class="hint">Fixed: this group already has campaigns. A group judges one market; create a separate group to compare another.</div></div>
         <div class="field"><label>Region label (optional, up to 100)</label><input value="South East England"></div>
       </div>
       <div class="section-label" style="margin-top:18px">Campaigns of market UK</div>
@@ -1158,6 +1158,7 @@ LLP</textarea><div class="hint">Add a status only after legal confirmation.</div
       </div>
       <div class="note">Every campaign of the market is listed. A campaign left "not chosen" is simply not a candidate; an excluded one is shown in the report with its reason. Adding, removing or excluding a campaign is logged with your name and the time, and applies to the next report. Dry-run emails never count, even in an included campaign.</div>
       <div class="actions" style="margin-top:16px">
+        <button class="btn btn-secondary" onclick="swInfo('Help','Opens the outreach help, section: Evaluation groups.')">? How evaluation groups work</button>
         <button class="btn btn-primary" onclick="saveGroup()">Save group</button>
         <a class="btn btn-secondary" href="#">Cancel</a>
       </div>

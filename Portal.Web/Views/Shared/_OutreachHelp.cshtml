@@ -202,6 +202,68 @@ Business Prospecting Privacy Notice v1, published 2027-01-12</pre>
                 </div>
             </details>
 
+            <details id="oxHelpFollowUps">
+                <summary>Follow-ups: when they are due and how to review them</summary>
+                <div class="ox-help-content">
+                    <ul>
+                        <li>A follow-up comes from the <b>Follow-up Subject</b> and <b>Follow-up Body</b> columns of the import. It waits until its first email is accepted by the mail server.</li>
+                        <li>It becomes <b>Due for review</b> after the campaign's follow-up delay (7 business days by default, set on Limits &amp; Activity), counted from the day the first email was accepted. Weekends are skipped; there is no holiday calendar.</li>
+                        <li>An email of the prospect in <b>Unknown</b> status keeps the follow-up waiting until you reconcile it. A reply, an opt-out or a bounce cancels it as soon as you record it.</li>
+                        <li>Review it on <b>Review emails &gt; Follow-ups</b>. First open the sender's mailbox and record every reply, bounce and opt-out, then tick the two confirmations. They are recorded with every follow-up you approve.</li>
+                        <li>An approval is valid until <b>23:59:59 the same day</b> in the sender's time zone. If the follow-up is not sent by then (send window closed, daily limit reached), it returns to Due for review and needs a new review. Review on the day you send.</li>
+                        <li>The follow-up is sent in the same thread as the first email, with the first email's subject. Automatic stop-on-reply is not available: a reply that arrives after your review is not seen.</li>
+                    </ul>
+                </div>
+            </details>
+
+            <details id="oxHelpResults">
+                <summary>Email results and trial / paid attribution</summary>
+                <div class="ox-help-content">
+                    <p>The Email results card on a campaign's Overview page counts real emails only; dry runs never count.</p>
+                    <ul>
+                        <li><b>Contacted</b>: prospects with at least one email accepted by the mail server, each counted once however many emails it received.</li>
+                        <li><b>Replies, bounces, opt-outs</b>: from the outcomes you record and the suppression list.</li>
+                        <li><b>Trials, activations, paid subscriptions</b>: entered by hand on each prospect's <b>Results</b> card, because the Portal cannot see Chaplin Pro sign-ups. This is the one manual step the report depends on.</li>
+                        <li><b>Blank means Unknown, 0 means none.</b> Leave a field blank until you know. An Unknown prospect is left out of the paid, trial and activated figures, so it never quietly lowers the rate.</li>
+                        <li><b>Conversion rate</b> = paid subscriptions &divide; contacted, two decimals. It shows <b>Not available</b> when nobody has been contacted, never 0%. Next to it is the window it covers: from the first real accepted email to today.</li>
+                        <li><b>Campaign notes</b> record what you learn (objections, reply patterns, onboarding friction, support requests) with your name and the time.</li>
+                    </ul>
+                </div>
+            </details>
+
+            <details id="oxHelpGroups">
+                <summary>Evaluation groups: judging results across campaigns</summary>
+                <div class="ox-help-content">
+                    <p><b>Why they exist.</b> One campaign is usually too small to tell you anything. If a campaign contacts 30 prospects and 1 pays, that is 3.33%, but one more sale would make it 6.67%: the number mostly reflects luck. To test whether cold email converts at about 2% in a region you need more prospects than one campaign has. An evaluation group adds several campaigns of the same market together and judges them as one cohort.</p>
+                    <p><b>Example.</b> Three UK campaigns aimed at events and video companies in the South East:</p>
+                    <table class="data-table" style="margin-bottom:10px;">
+                        <thead><tr><th>Campaign</th><th style="text-align:right;">Contacted</th><th style="text-align:right;">Paid</th><th style="text-align:right;">Own rate</th></tr></thead>
+                        <tbody>
+                            <tr><td>UK Events 1</td><td style="text-align:right;">30</td><td style="text-align:right;">1</td><td style="text-align:right;">3.33%</td></tr>
+                            <tr><td>UK Events 2</td><td style="text-align:right;">32</td><td style="text-align:right;">0</td><td style="text-align:right;">0.00%</td></tr>
+                            <tr><td>UK Video 1</td><td style="text-align:right;">32</td><td style="text-align:right;">1</td><td style="text-align:right;">3.13%</td></tr>
+                            <tr><td><b>Group "UK — first round"</b></td><td style="text-align:right;"><b>94</b></td><td style="text-align:right;"><b>2</b></td><td style="text-align:right;"><b>2.13%</b></td></tr>
+                        </tbody>
+                    </table>
+                    <p>The 2.13% is the number to judge the hypothesis on.</p>
+                    <p><b>What a group changes, and what it does not</b></p>
+                    <ul>
+                        <li>It only adds campaigns together. Each campaign's own results stay exactly the same, and a campaign can be in several groups.</li>
+                        <li><b>A prospect counts once per group.</b> A company emailed in two included campaigns is one contacted prospect, and its paid subscription counts once. That is why the group total can be lower than the sum of the campaigns.</li>
+                        <li>Dry-run emails never count, even in an included campaign. Unknown attribution is left out of the paid count.</li>
+                    </ul>
+                    <p><b>Included, excluded, not chosen</b></p>
+                    <ul>
+                        <li><b>Included</b>: its figures are part of the group.</li>
+                        <li><b>Excluded</b>: you looked at it and kept it out on purpose. The report lists it with your reason (for example "Internal test list, not a real cohort"), so the decision is recorded.</li>
+                        <li><b>Not chosen</b>: never considered for this group; it does not appear in the report.</li>
+                    </ul>
+                    <p><b>Why the market is fixed.</b> A group answers a question about one market, for example "does UK B2B cold email convert at 2%?". Mixing markets with different legal rules and audiences would make the result meaningless, so the market cannot change once the group has a campaign. To compare another market, create a separate group.</p>
+                    <p><b>The comparison.</b> Next to each included campaign the report shows its first-email subject (or how many distinct subjects it uses) and its daily limits, so when one campaign does better you can see whether the message or the sending pace might explain it.</p>
+                    <p>Every change to a group's campaigns is logged with your name and the time and applies to the next report.</p>
+                </div>
+            </details>
+
             <details id="oxHelpStatuses">
                 <summary>Email statuses</summary>
                 <div class="ox-help-content">
