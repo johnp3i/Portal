@@ -1,6 +1,8 @@
 ## ASP.NET Core / .NET
 bin/
 obj/
+# Local build-and-test output folder (dotnet build -o .\build_check)
+build_check/
 publish/
 out/
 
