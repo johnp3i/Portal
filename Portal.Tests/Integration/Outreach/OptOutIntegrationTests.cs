@@ -175,7 +175,71 @@ public class OptOutIntegrationTests
             $"SELECT LEN([Reason]) FROM [outreach].[Suppression] WHERE [BusinessId] = {business}")));
     }
 
+    // ------------------------------------------------------------------ one-click (RFC 8058)
+
+    [SkippableFact]
+    public async Task OneClickPost_WithoutNonce_SuppressesTheAddressOnly_AndAnswersPlainText()
+    {
+        Skip.IfNot(_fixture.IsAvailable, _fixture.UnavailableReason);
+        var (business, campaign, sender) = await SeedAsync();
+        var (message, token, prospect) = await InsertMessageAsync(business, campaign, sender, "info@oneclick.example", Queued);
+        var (colleague, _, _) = await InsertMessageAsync(business, campaign, sender, "sales@oneclick.example", Approved);
+
+        await using var context = _fixture.CreateContext();
+        var response = await Controller(context).Confirm(token, nonce: null, includeDomain: true, reason: "ignored",
+            listUnsubscribe: Portal.Web.Controllers.OptOutController.OneClickValue);
+
+        var content = Assert.IsType<Microsoft.AspNetCore.Mvc.ContentResult>(response);
+        Assert.StartsWith("text/plain", content.ContentType);
+        Assert.Equal(1, await SuppressionCountAsync(business));   // the address only, never the domain
+        Assert.Null(await _fixture.ScalarAsync($"SELECT [Reason] FROM [outreach].[Suppression] WHERE [BusinessId] = {business}"));
+        Assert.Equal(Cancelled, await StatusAsync(message));
+        Assert.Equal(Approved, await StatusAsync(colleague));
+        Assert.Equal(1, await NoteCountAsync(prospect));
+
+        // The provider may retry: the same answer, nothing new.
+        await using var again = _fixture.CreateContext();
+        Assert.IsType<Microsoft.AspNetCore.Mvc.ContentResult>(await Controller(again).Confirm(token, null, false, null, "One-Click"));
+        Assert.Equal(1, await SuppressionCountAsync(business));
+    }
+
+    [SkippableFact]
+    public async Task PostWithoutNonceOrOneClick_RecordsNothing()
+    {
+        Skip.IfNot(_fixture.IsAvailable, _fixture.UnavailableReason);
+        var (business, campaign, sender) = await SeedAsync();
+        var (message, token, _) = await InsertMessageAsync(business, campaign, sender, "info@forged.example", Queued);
+
+        await using var context = _fixture.CreateContext();
+        var response = await Controller(context).Confirm(token, nonce: null, includeDomain: false, reason: null, listUnsubscribe: "yes please");
+
+        Assert.IsType<Microsoft.AspNetCore.Mvc.ViewResult>(response);   // the confirmation page again
+        Assert.Equal(0, await SuppressionCountAsync(business));
+        Assert.Equal(Queued, await StatusAsync(message));
+    }
+
+    [SkippableFact]
+    public async Task OneClickPost_WithADryRunToken_WritesNothing()
+    {
+        Skip.IfNot(_fixture.IsAvailable, _fixture.UnavailableReason);
+        var (business, campaign, sender) = await SeedAsync();
+        var (message, token, _) = await InsertMessageAsync(business, campaign, sender, "info@dryclick.example", Approved, isDryRun: true);
+
+        await using var context = _fixture.CreateContext();
+        Assert.IsType<Microsoft.AspNetCore.Mvc.ContentResult>(await Controller(context).Confirm(token, null, false, null, "One-Click"));
+
+        Assert.Equal(0, await SuppressionCountAsync(business));
+        Assert.Equal(Approved, await StatusAsync(message));
+    }
+
     // ------------------------------------------------------------------ setup
+
+    private static Portal.Web.Controllers.OptOutController Controller(PortalDbContext context) =>
+        new(Service(context), new Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider(), new OutreachOptions(),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<Portal.Web.Controllers.OptOutController>.Instance)
+        {
+            ControllerContext = new Microsoft.AspNetCore.Mvc.ControllerContext { HttpContext = new Microsoft.AspNetCore.Http.DefaultHttpContext() }
+        };
 
     private static OptOutService Service(PortalDbContext context)
     {

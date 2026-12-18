@@ -113,6 +113,13 @@ Useful pages:
    nothing is written.
 8. Reload the page many times quickly (more than the per-minute limit). **Expected:** a plain
    "Please try again later" page; nothing is recorded.
+9. One-click: in Gmail (or Outlook), open a **real** accepted email to a test address and use the
+   mail client's own **Unsubscribe** link next to the sender name (shown once the provider trusts
+   the sender; it may not appear for a new sender). **Expected:** the address appears in the
+   Suppression list with source Opt-out page and no reason, no domain entry is created, and the
+   prospect's unsent emails are Cancelled. If the button does not appear, simulate it:
+   `curl -X POST -d "List-Unsubscribe=One-Click" https://<host>/o/<token>` returns a short
+   plain-text confirmation and records the same.
 
 ---
 

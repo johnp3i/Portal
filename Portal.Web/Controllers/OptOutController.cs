@@ -11,7 +11,9 @@ namespace Portal.Web.Controllers;
 /// The public opt-out page at /o/{token} (R20, design "Opt-out"). No login, no cookies, no analytics,
 /// and not gated by plan or grant, so a recipient can always opt out. GET records nothing; POST
 /// records. CSRF protection without cookies: the form carries a time-limited nonce bound to the
-/// token (purpose Outreach.OptOutConfirm.v1, 30 minutes, R20.15). Both actions share the
+/// token (purpose Outreach.OptOutConfirm.v1, 30 minutes, R20.15). The one exception is the RFC 8058
+/// one-click POST ("List-Unsubscribe=One-Click") sent by the mail client's own Unsubscribe button,
+/// which needs no nonce and suppresses the address only. Both actions share the
 /// per-client rate limit "outreach-optout" (R20.13). The token is never logged.
 /// </summary>
 [AllowAnonymous]
@@ -69,7 +71,8 @@ public class OptOutController : Controller
 
     // POST /o/{token}
     [HttpPost("{token}")]
-    public async Task<IActionResult> Confirm(string token, [FromForm] string? nonce, [FromForm] bool includeDomain, [FromForm] string? reason)
+    public async Task<IActionResult> Confirm(string token, [FromForm] string? nonce, [FromForm] bool includeDomain, [FromForm] string? reason,
+        [FromForm(Name = "List-Unsubscribe")] string? listUnsubscribe)
     {
         SetPrivacyHeaders();
         OptOutPageInfo info;
@@ -85,6 +88,12 @@ public class OptOutController : Controller
 
         if (!info.IsValid)
             return Neutral();
+
+        // RFC 8058 one-click: the mail client's own Unsubscribe button POSTs "List-Unsubscribe=One-Click"
+        // with no nonce and no user interaction. The unguessable token is the authorisation, so the
+        // address (never the domain) is suppressed. A dry-run token still writes nothing.
+        if (IsOneClick(listUnsubscribe))
+            return await OneClickAsync(token);
 
         // R20.15: a missing, expired or foreign nonce records nothing; the page is shown again with a fresh one.
         if (!IsNonceValid(nonce, token))
@@ -116,6 +125,35 @@ public class OptOutController : Controller
             // R20.12: everything was rolled back; never show "you will not be contacted again".
             _logger.LogError(ex, "Opt-out could not be recorded; the request was rolled back.");
             return Error(info.ContactEmail);
+        }
+    }
+
+    public const string OneClickValue = "One-Click";
+
+    private static bool IsOneClick(string? listUnsubscribe) =>
+        string.Equals(listUnsubscribe?.Trim(), OneClickValue, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Records a one-click opt-out and answers with a short plain-text 200, which is all a mail
+    /// provider reads. A failure answers 500, so nothing claims the opt-out was recorded (R20.12).
+    /// </summary>
+    private async Task<IActionResult> OneClickAsync(string token)
+    {
+        try
+        {
+            var result = await _optOutService.ConfirmAsync(token, includeDomain: false, reason: null, DateTime.UtcNow);
+            if (result.Outcome == OptOutConfirmOutcome.Invalid)
+                return Neutral();
+
+            if (result.IsAddressCreated)
+                _logger.LogInformation("One-click opt-out recorded: {Cancelled} unsent message(s) cancelled.", result.CancelledMessages);
+
+            return Content("You have been unsubscribed. You will not receive further marketing emails from us.", "text/plain; charset=utf-8");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "One-click opt-out could not be recorded; the request was rolled back.");
+            return StatusCode(StatusCodes.Status500InternalServerError);
         }
     }
 

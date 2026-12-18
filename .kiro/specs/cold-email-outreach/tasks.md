@@ -382,7 +382,9 @@ All new code follows the workspace rules: full table names with no aliases in SQ
     - Create `.kiro/docs/scenarios/cold-email-outreach-testing.md` covering the phase A scenarios of the design's verification approach that the automated tests do not cover (gate, sender account and connection test, dry run in Gmail and Outlook, opt-out page in a browser, kill switches, go-live scopes, pacing over time), and listing the operational checks that remain open: key ring location and backup, certificate match of the mail server, forwarded headers for the rate limit, and the external legal gates
     - _Requirements: 29.12_
 
-- [ ] 20. Checkpoint - Phase A2 complete
+- [x] 20. Checkpoint - Phase A2 complete
+  - Done: 352 outreach tests pass with SQL Server (0 skipped).
+  - Review done: approval, claim and opt-out paths checked against the requirements. One finding fixed: the emails advertise `List-Unsubscribe-Post: List-Unsubscribe=One-Click` (R19.5), but the POST handler required the confirmation-page nonce, so the mail client's own Unsubscribe button recorded nothing. `OptOutController.Confirm` now accepts an RFC 8058 one-click POST without a nonce: address only, no domain, no reason, plain-text 200, 500 on failure; a dry-run token still writes nothing; the form path still needs the nonce (founder accepted the token-only trade-off). Tests in `Integration/Outreach/OptOutIntegrationTests` (one-click records the address, a POST without nonce or one-click records nothing, dry-run one-click writes nothing); scenario 4 step 9
   - Build the whole solution, run all outreach tests, and review the approval, claim and opt-out paths against the requirements before the first real batch
 
 - [ ] 21. Phase A3: after the first 30 manual approvals

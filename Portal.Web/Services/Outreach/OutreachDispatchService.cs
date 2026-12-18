@@ -427,7 +427,6 @@ public class OutreachDispatchService
         return (claimed, DispatchStepResult.Claimed);
     }
 
-    /// <summary>Records a failed re-check (R6.6, R11.10, R15.2 to R15.4, R15.9).</summary>
     /// <summary>An alert decided inside the claim transaction, raised only after it ends (no email while rows are locked).</summary>
     private sealed record PendingAlert(string Key, string Message, int BusinessId);
 
