@@ -91,6 +91,24 @@
   .mail .ft{padding:12px 20px 16px;font-size:11px;color:#6b7c8c;border-top:1px dashed rgba(13,94,166,.18);line-height:1.5}
   .mf{background:rgba(87,184,232,.18);border-radius:4px;padding:0 3px;font-weight:700;color:#0B4E89}
   .timeline{border-left:2px solid var(--line);padding-left:16px;margin-left:6px}
+  /* tab 15: navigation options */
+  .nv-opt{display:grid;grid-template-columns:230px 1fr;gap:22px;align-items:start}
+  .nv-side{background:#fff;border:1px solid var(--line);border-radius:20px;padding:14px 10px;font-size:13px}
+  .nv-title{font-size:10px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--muted2);padding:6px 10px}
+  .nv-item{display:flex;justify-content:space-between;align-items:center;padding:7px 10px;border-radius:10px;color:var(--muted);font-weight:700}
+  .nv-item.sub{padding-left:22px;font-weight:600}
+  .nv-item.on{background:rgba(13,94,166,.08);color:var(--blue)}
+  .nv-item.dim{opacity:.55}
+  .nv-group{border-left:2px solid rgba(87,184,232,.45);margin:4px 0 4px 10px}
+  .nv-count{background:var(--blue);color:#fff;border-radius:999px;font-size:10px;font-weight:800;padding:1px 7px}
+  .nv-count.amb{background:#C8912E}
+  .nv-strip{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--line);margin:4px 0 16px}
+  .nv-strip a{padding:9px 13px;font-size:12px;font-weight:800;color:var(--muted);border-bottom:2.5px solid transparent;display:inline-flex;gap:6px;align-items:center}
+  .nv-strip a.on{color:var(--blue);border-bottom-color:var(--blue)}
+  .nv-row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+  .nv-hub{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  .nv-hub .kpi .v{font-size:24px}
+  .nv-pro li{margin:3px 0}
   .timeline div{position:relative;padding:6px 0;font-size:13px}
   .timeline div::before{content:"";position:absolute;left:-23px;top:12px;width:10px;height:10px;border-radius:99px;background:var(--cyan)}
   /* public page */
@@ -124,6 +142,7 @@
     <button data-t="s12">12 Suppression list</button>
     <button data-t="s13">13 Daily outreach report</button>
     <button data-t="s14">14 Follow-up review (Phase B)</button>
+    <button data-t="s15">15 Navigation &amp; shortcuts</button>
   </div>
 
   <!-- ============ 1. SENDER ACCOUNTS ============ -->
@@ -1010,6 +1029,187 @@ LLP</textarea><div class="hint">Add a status only after legal confirmation.</div
       </div>
       <div class="note">"Accepted" means the mail server took the email. It does not prove it reached the inbox. Server responses are shortened and never show passwords or tokens.</div>
     </section>
+  </div>
+
+  <!-- ============ 15. NAVIGATION & SHORTCUTS (3 OPTIONS) ============ -->
+  <div class="screen" id="s15">
+    <div class="breadcrumb">Layout / <b>Navigation and shortcuts for email outreach</b></div>
+    <div class="topbar">
+      <div>
+        <div class="eyebrow"><span class="dot"></span> Navigation &middot; three options</div>
+        <h1>Where email outreach lives</h1>
+        <p class="sub">Today the outreach links are spread over the side menu (4 entries between Prospect Activity and My Development), the Campaigns top bar (3 email buttons), each campaign row, and a different set of buttons on every outreach page. Sender accounts are reachable only from the Campaigns page, and nothing shows what is waiting for you. Each option below fixes that differently. Counts are sample data.</p>
+      </div>
+    </div>
+
+    <div class="legend"><b>Today, for comparison:</b> side menu &rarr; Lead Board, Insights, Prospecting, Prospect Activity, <b>Email Log, Email Limits, Delivery Problems, Suppression List</b>, My Development, Contacts&hellip; &middot; Campaigns top bar &rarr; Email limits &amp; activity, Email log, Email senders, View Activity, + New Campaign &middot; row &rarr; Work list, Overview, Review emails, Email settings, Edit.</div>
+
+    <!-- ===== OPTION A ===== -->
+    <section class="card gap">
+      <div class="section-label">Option A &middot; Grouped block in the side menu + a tab strip on every outreach page <span class="pill p-grn" style="margin-left:6px">RECOMMENDED</span></div>
+      <div class="nv-opt">
+        <div class="nv-side">
+          <div class="nv-title">Opportunities</div>
+          <div class="nv-item">Lead Board</div>
+          <div class="nv-item sub">Insights</div>
+          <div class="nv-item sub">Prospecting</div>
+          <div class="nv-item sub">Prospect Activity</div>
+          <div class="nv-item sub" style="color:var(--text)">Email Outreach</div>
+          <div class="nv-group">
+            <div class="nv-item sub on">Review emails <span class="nv-count">5</span></div>
+            <div class="nv-item sub">Delivery Problems <span class="nv-count amb">1</span></div>
+            <div class="nv-item sub">Email Log</div>
+            <div class="nv-item sub">Suppression List</div>
+            <div class="nv-item sub">Limits &amp; Activity</div>
+            <div class="nv-item sub">Sender Accounts</div>
+          </div>
+          <div class="nv-item sub">My Development</div>
+          <div class="nv-item sub">Contacts</div>
+        </div>
+        <div>
+          <div class="small muted" style="margin-bottom:6px">Top of every outreach page (here: Review emails)</div>
+          <div class="nv-strip">
+            <a href="#" class="on">Review emails <span class="nv-count">5</span></a>
+            <a href="#">Delivery problems <span class="nv-count amb">1</span></a>
+            <a href="#">Email log</a>
+            <a href="#">Suppression list</a>
+            <a href="#">Limits &amp; activity</a>
+            <a href="#">Sender accounts</a>
+          </div>
+          <div class="small muted" style="margin-bottom:6px">"Review emails" with more than one campaign waiting: a short chooser</div>
+          <div class="scroll" style="margin-bottom:16px">
+            <table>
+              <thead><tr><th>Campaign</th><th class="num">First emails</th><th class="num">Follow-ups due</th><th></th></tr></thead>
+              <tbody>
+                <tr><td><b>UK Events 1</b></td><td class="num">3</td><td class="num">2</td><td><a class="btn btn-primary btn-sm" href="#">Review</a></td></tr>
+                <tr><td><b>Cold Emails Campaign</b> <span class="pill p-blu">DRY RUN</span></td><td class="num">0</td><td class="num">0</td><td><span class="small muted">Nothing to review</span></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="small muted" style="margin-bottom:6px">Campaigns page top bar and an email campaign row</div>
+          <div class="nv-row" style="justify-content:flex-end;margin-bottom:10px">
+            <a class="btn btn-secondary" href="#">Email outreach</a>
+            <a class="btn btn-secondary" href="#">View Activity</a>
+            <a class="btn btn-primary" href="#">+ New Campaign</a>
+          </div>
+          <div class="nv-row" style="justify-content:flex-end">
+            <a class="btn btn-primary btn-sm" href="#">Work list &rarr;</a>
+            <a class="btn btn-secondary btn-sm" href="#">Overview</a>
+            <a class="btn btn-secondary btn-sm" href="#">Review emails <span class="nv-count">5</span></a>
+            <a class="btn btn-secondary btn-sm" href="#">Email settings</a>
+            <a class="btn btn-secondary btn-sm" href="#">Edit</a>
+          </div>
+        </div>
+      </div>
+      <div class="grid2" style="margin-top:16px">
+        <div class="note"><b>Good:</b><ul class="nv-pro" style="margin:6px 0 0 18px"><li>Every outreach page is one click away from anywhere, from both the menu and the strip.</li><li>Counts show what is waiting without opening anything.</li><li>Sender accounts get a proper place.</li><li>Each page keeps only its own actions.</li></ul></div>
+        <div class="note warn"><b>Watch:</b><ul class="nv-pro" style="margin:6px 0 0 18px"><li>The side menu grows by two entries (six instead of four), grouped under one heading.</li><li>Businesses without outreach see no change: the whole block is hidden.</li></ul></div>
+      </div>
+    </section>
+
+    <!-- ===== OPTION B ===== -->
+    <section class="card gap">
+      <div class="section-label">Option B &middot; One side-menu entry that opens an Email Outreach overview page</div>
+      <div class="nv-opt">
+        <div class="nv-side">
+          <div class="nv-title">Opportunities</div>
+          <div class="nv-item">Lead Board</div>
+          <div class="nv-item sub">Insights</div>
+          <div class="nv-item sub">Prospecting</div>
+          <div class="nv-item sub">Prospect Activity</div>
+          <div class="nv-item sub on">Email Outreach <span class="nv-count">6</span></div>
+          <div class="nv-item sub">My Development</div>
+          <div class="nv-item sub">Contacts</div>
+        </div>
+        <div>
+          <div class="small muted" style="margin-bottom:6px">/Outreach: the overview page (same strip as option A on every outreach page)</div>
+          <div class="nv-strip">
+            <a href="#" class="on">Overview</a>
+            <a href="#">Review emails <span class="nv-count">5</span></a>
+            <a href="#">Delivery problems <span class="nv-count amb">1</span></a>
+            <a href="#">Email log</a>
+            <a href="#">Suppression list</a>
+            <a href="#">Limits &amp; activity</a>
+            <a href="#">Sender accounts</a>
+          </div>
+          <div class="nv-hub gap">
+            <div class="kpi"><div class="l">Waiting for review</div><div class="v">5</div><div class="d">3 first emails, 2 follow-ups &middot; <a href="#" style="color:var(--blue);font-weight:800">Review</a></div></div>
+            <div class="kpi"><div class="l">Delivery problems</div><div class="v" style="color:#C8912E">1</div><div class="d">1 Unknown to reconcile &middot; <a href="#" style="color:var(--blue);font-weight:800">Open</a></div></div>
+            <div class="kpi"><div class="l">Sent today</div><div class="v">3 / 5</div><div class="d">next send 11:42 London &middot; assistant <span class="pill p-grn">ON</span></div></div>
+          </div>
+          <div class="scroll">
+            <table>
+              <thead><tr><th>Email campaign</th><th>Status</th><th class="num">To review</th><th class="num">Sent today</th><th></th></tr></thead>
+              <tbody>
+                <tr><td><b>UK Events 1</b></td><td><span class="pill p-grn">ACTIVE</span></td><td class="num">5</td><td class="num">3</td><td><a class="btn btn-primary btn-sm" href="#">Review</a> <a class="btn btn-secondary btn-sm" href="#">Settings</a></td></tr>
+                <tr><td><b>Cold Emails Campaign</b> <span class="pill p-blu">DRY RUN</span></td><td><span class="pill p-grn">ACTIVE</span></td><td class="num">0</td><td class="num">0</td><td><a class="btn btn-secondary btn-sm" href="#">Settings</a></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="small muted" style="margin:14px 0 6px">Campaigns page: top bar loses the email buttons; rows as in option A</div>
+          <div class="nv-row" style="justify-content:flex-end">
+            <a class="btn btn-secondary" href="#">Email outreach</a>
+            <a class="btn btn-secondary" href="#">View Activity</a>
+            <a class="btn btn-primary" href="#">+ New Campaign</a>
+          </div>
+        </div>
+      </div>
+      <div class="grid2" style="margin-top:16px">
+        <div class="note"><b>Good:</b><ul class="nv-pro" style="margin:6px 0 0 18px"><li>The side menu shrinks to one entry.</li><li>One place answers "what needs me today", with today's sending at a glance.</li></ul></div>
+        <div class="note warn"><b>Watch:</b><ul class="nv-pro" style="margin:6px 0 0 18px"><li>One extra page to build and keep up to date.</li><li>Reaching a specific page from elsewhere in the Portal takes two clicks.</li><li>Its figures overlap the Daily Report and the Limits page.</li></ul></div>
+      </div>
+    </section>
+
+    <!-- ===== OPTION C ===== -->
+    <section class="card gap">
+      <div class="section-label">Option C &middot; Collapsible menu group, no strip; email shortcuts in one drop-down on the Campaigns page</div>
+      <div class="nv-opt">
+        <div class="nv-side">
+          <div class="nv-title">Opportunities</div>
+          <div class="nv-item">Lead Board</div>
+          <div class="nv-item sub">Insights</div>
+          <div class="nv-item sub">Prospecting</div>
+          <div class="nv-item sub">Prospect Activity</div>
+          <div class="nv-item sub" style="color:var(--text)">Email Outreach &#9662; <span class="nv-count">6</span></div>
+          <div class="nv-group">
+            <div class="nv-item sub on">Review emails</div>
+            <div class="nv-item sub">Delivery Problems</div>
+            <div class="nv-item sub">Email Log</div>
+            <div class="nv-item sub">Suppression List</div>
+            <div class="nv-item sub">Limits &amp; Activity</div>
+            <div class="nv-item sub">Sender Accounts</div>
+          </div>
+          <div class="nv-item sub">My Development</div>
+          <div class="small muted" style="padding:6px 10px">Open on outreach pages, folded elsewhere; one total count on the heading.</div>
+        </div>
+        <div>
+          <div class="small muted" style="margin-bottom:6px">Outreach page header: no strip, a single back link</div>
+          <div class="nv-row" style="justify-content:space-between;margin-bottom:16px">
+            <div><b style="font-family:Manrope,Inter,sans-serif;font-size:20px">Delivery problems</b></div>
+            <a class="btn btn-secondary" href="#">&larr; Back to Campaigns</a>
+          </div>
+          <div class="small muted" style="margin-bottom:6px">Campaigns page top bar: one drop-down with every email page</div>
+          <div class="nv-row" style="justify-content:flex-end;margin-bottom:6px">
+            <a class="btn btn-secondary" href="#" onclick="swInfo('Email &#9662;','Opens: Review emails (5), Delivery problems (1), Email log, Suppression list, Limits & activity, Sender accounts.'); return false;">Email &#9662;</a>
+            <a class="btn btn-secondary" href="#">View Activity</a>
+            <a class="btn btn-primary" href="#">+ New Campaign</a>
+          </div>
+          <div class="small muted" style="margin:10px 0 6px">Campaign row: email actions folded into one drop-down</div>
+          <div class="nv-row" style="justify-content:flex-end">
+            <a class="btn btn-primary btn-sm" href="#">Work list &rarr;</a>
+            <a class="btn btn-secondary btn-sm" href="#">Overview</a>
+            <a class="btn btn-secondary btn-sm" href="#" onclick="swInfo('Email &#9662;','Opens: Review emails (5), Email settings, Email log of this campaign.'); return false;">Email (5) &#9662;</a>
+            <a class="btn btn-secondary btn-sm" href="#">Edit</a>
+          </div>
+        </div>
+      </div>
+      <div class="grid2" style="margin-top:16px">
+        <div class="note"><b>Good:</b><ul class="nv-pro" style="margin:6px 0 0 18px"><li>The menu stays short when you are not working on email.</li><li>The Campaigns page has the fewest buttons.</li></ul></div>
+        <div class="note warn"><b>Watch:</b><ul class="nv-pro" style="margin:6px 0 0 18px"><li>Moving between outreach pages always goes through the menu.</li><li>Drop-downs hide the counts behind a click.</li><li>A collapsible group is a new pattern in the Portal's menu.</li></ul></div>
+      </div>
+    </section>
+
+    <div class="note"><b>Recommendation: option A.</b> It needs no new page, uses only patterns the Portal already has (menu sub-items and a row of links), keeps every outreach page one click away, and puts the counts where you look. The follow-up mode of tab 14 then sits behind "Review emails" with its First emails / Follow-ups switch.</div>
   </div>
 
   <!-- ============ 14. FOLLOW-UP REVIEW (PHASE B) ============ -->
