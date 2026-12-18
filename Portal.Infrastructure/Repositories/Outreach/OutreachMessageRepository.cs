@@ -5,6 +5,12 @@ using Portal.Infrastructure.Services.Outreach;
 
 namespace Portal.Infrastructure.Repositories.Outreach;
 
+/// <summary>What waits for review in one open email campaign.</summary>
+public record ReviewCampaignCount(int CampaignId, string CampaignName, bool IsDryRun, int FirstEmails, int FollowUpsDue)
+{
+    public int Total => FirstEmails + FollowUpsDue;
+}
+
 /// <summary>A message moved by the restart recovery (Sending -> Unknown).</summary>
 public record InterruptedOutreachMessage(int Id, int BusinessId, int ProspectCampaignId, int ProspectId);
 
@@ -498,6 +504,47 @@ public class OutreachMessageRepository : OutreachRepositoryBase<OutreachMessage>
                 new SqlParameter("@BusinessId", businessId),
                 new SqlParameter("@Queued", (byte)OutreachMessageStatus.Queued));
             return rows.ToDictionary(row => row.Sender, row => (row.Count, row.Earliest));
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Every email campaign of the business that is not closed, with its Draft first emails and its
+    /// follow-ups Due for review. As in the review queue, a campaign counts only the messages of its
+    /// current mode (dry-run messages in dry run, real ones otherwise). For the menu, the strip and
+    /// the "Review emails" chooser. Bypasses no tenant filter: plain SQL on the explicit businessId.
+    /// </summary>
+    public async Task<List<ReviewCampaignCount>> GetReviewCountsAsync(int businessId)
+    {
+        try
+        {
+            const string query = @"
+                SELECT [sales].[ProspectCampaign].[Id], [sales].[ProspectCampaign].[Name], [sales].[ProspectCampaign].[IsDryRun],
+                       COUNT(CASE WHEN [outreach].[OutreachMessage].[MessageSequence] = 1 THEN 1 END),
+                       COUNT(CASE WHEN [outreach].[OutreachMessage].[MessageSequence] = 2
+                                   AND [outreach].[OutreachMessage].[FollowUpReviewStateTypeId] = @DueForReview THEN 1 END)
+                FROM [sales].[ProspectCampaign]
+                LEFT JOIN [outreach].[OutreachMessage]
+                       ON [outreach].[OutreachMessage].[ProspectCampaignId] = [sales].[ProspectCampaign].[Id]
+                      AND [outreach].[OutreachMessage].[BusinessId] = @BusinessId
+                      AND [outreach].[OutreachMessage].[OutreachMessageStatusTypeId] = @Draft
+                      AND [outreach].[OutreachMessage].[IsDryRun] = [sales].[ProspectCampaign].[IsDryRun]
+                WHERE [sales].[ProspectCampaign].[BusinessId] = @BusinessId
+                  AND [sales].[ProspectCampaign].[OutreachChannelTypeId] = @Email
+                  AND [sales].[ProspectCampaign].[Status] <> @Closed
+                GROUP BY [sales].[ProspectCampaign].[Id], [sales].[ProspectCampaign].[Name], [sales].[ProspectCampaign].[IsDryRun]
+                ORDER BY [sales].[ProspectCampaign].[Name]";
+
+            return await ReadAsync(query, reader => new ReviewCampaignCount(reader.GetInt32(0), reader.GetString(1), reader.GetBoolean(2),
+                    reader.GetInt32(3), reader.GetInt32(4)),
+                new SqlParameter("@BusinessId", businessId),
+                new SqlParameter("@Draft", (byte)OutreachMessageStatus.Draft),
+                new SqlParameter("@DueForReview", (byte)FollowUpReviewState.DueForReview),
+                new SqlParameter("@Email", (byte)OutreachChannel.Email),
+                new SqlParameter("@Closed", (byte)3));
         }
         catch (Exception ex)
         {

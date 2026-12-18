@@ -15,6 +15,7 @@ public class ModuleNavigationViewComponent : ViewComponent
 
     private readonly Portal.Infrastructure.Services.Outreach.IOutreachGateService _outreachGate;
     private readonly Microsoft.Extensions.Caching.Memory.IMemoryCache _cache;
+    private readonly Portal.Infrastructure.Services.Outreach.OutreachNavigationService _outreachNavigation;
     private readonly ILogger<ModuleNavigationViewComponent> _logger;
 
     public ModuleNavigationViewComponent(
@@ -24,8 +25,10 @@ public class ModuleNavigationViewComponent : ViewComponent
         IPlanCheckService planCheckService,
         Portal.Infrastructure.Services.Outreach.IOutreachGateService outreachGate,
         Microsoft.Extensions.Caching.Memory.IMemoryCache cache,
+        Portal.Infrastructure.Services.Outreach.OutreachNavigationService outreachNavigation,
         ILogger<ModuleNavigationViewComponent> logger)
     {
+        _outreachNavigation = outreachNavigation;
         _outreachGate = outreachGate;
         _cache = cache;
         _logger = logger;
@@ -90,7 +93,22 @@ public class ModuleNavigationViewComponent : ViewComponent
         // Email log entry (R35.2): only for a business that passes the outreach gate. Cached for
         // 60 seconds so the menu does not query the grant and plan on every page; the pages
         // themselves are always gated without a cache.
-        ViewData["IsOutreachEmailEnabled"] = businessId > 0 && await IsOutreachEntitledCachedAsync(businessId);
+        var isOutreachEnabled = businessId > 0 && await IsOutreachEntitledCachedAsync(businessId);
+        ViewData["IsOutreachEmailEnabled"] = isOutreachEnabled;
+
+        // Counts on Review emails and Delivery Problems (mockup tab 15, A1). Read live so they change
+        // as soon as an email is approved or reconciled; a failure only hides the numbers.
+        if (isOutreachEnabled)
+        {
+            try
+            {
+                ViewData["OutreachNavCounts"] = await _outreachNavigation.GetCountsAsync(businessId);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Outreach menu counts could not be read for business {BusinessId}", businessId);
+            }
+        }
 
         return View(permissions);
     }

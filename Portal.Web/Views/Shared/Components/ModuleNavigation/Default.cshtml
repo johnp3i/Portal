@@ -95,26 +95,23 @@
         </a>
         @if (ViewData["IsOutreachEmailEnabled"] as bool? == true)
         {
-            var isEmailLogActive = currentController.Equals("Outreach", StringComparison.OrdinalIgnoreCase) && currentAction.Equals("EmailLog", StringComparison.OrdinalIgnoreCase);
-            <a class="nav-sub-item @(isEmailLogActive ? "active" : "")" href="/Outreach/EmailLog">
-                <span class="nav-icon"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/></svg></span>
-                <span class="nav-text">Email Log</span>
-            </a>
-            var isEmailLimitsActive = currentController.Equals("Outreach", StringComparison.OrdinalIgnoreCase) && currentAction.Equals("Assistant", StringComparison.OrdinalIgnoreCase);
-            <a class="nav-sub-item @(isEmailLimitsActive ? "active" : "")" href="/Outreach/Assistant">
-                <span class="nav-icon"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 21v-7"/><path d="M4 10V3"/><path d="M12 21v-9"/><path d="M12 8V3"/><path d="M20 21v-5"/><path d="M20 12V3"/><path d="M1 14h6"/><path d="M9 8h6"/><path d="M17 16h6"/></svg></span>
-                <span class="nav-text">Email Limits</span>
-            </a>
-            var isDeliveryProblemsActive = currentController.Equals("Outreach", StringComparison.OrdinalIgnoreCase) && currentAction.Equals("DeliveryProblems", StringComparison.OrdinalIgnoreCase);
-            <a class="nav-sub-item @(isDeliveryProblemsActive ? "active" : "")" href="/Outreach/DeliveryProblems">
-                <span class="nav-icon"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg></span>
-                <span class="nav-text">Delivery Problems</span>
-            </a>
-            var isSuppressionsActive = currentController.Equals("Outreach", StringComparison.OrdinalIgnoreCase) && currentAction.Equals("Suppressions", StringComparison.OrdinalIgnoreCase);
-            <a class="nav-sub-item @(isSuppressionsActive ? "active" : "")" href="/Outreach/Suppressions">
-                <span class="nav-icon"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M5.7 5.7l12.6 12.6"/></svg></span>
-                <span class="nav-text">Suppression List</span>
-            </a>
+            // Email outreach group (mockup tab 15, A1): a label, not a clickable level; the entries
+            // sit one step in behind a guide line. The same six entries as the strip on outreach pages.
+            var navCounts = ViewData["OutreachNavCounts"] as Portal.Infrastructure.Services.Outreach.OutreachNavigationCounts;
+            <div class="nav-group-label">Email outreach</div>
+            foreach (var entry in Portal.Web.Models.Outreach.OutreachNavigation.Entries)
+            {
+                var isActive = entry.IsActive(currentController, currentAction);
+                var count = entry.Count(navCounts);
+                <a class="nav-sub-item nav-l3 @(isActive ? "active" : "")" href="@entry.Url">
+                    <span class="nav-icon">@Html.Raw(entry.Icon)</span>
+                    <span class="nav-text">@entry.Label</span>
+                    @if (count > 0)
+                    {
+                        <span class="nav-count @(entry.IsWarning ? "amb" : "")" aria-label="@count waiting">@count</span>
+                    }
+                </a>
+            }
         }
         <a class="nav-sub-item @(isMyDevelopmentActive ? "active" : "")" asp-controller="Prospecting" asp-action="MyDevelopment">
             <span class="nav-icon"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="0.5" fill="currentColor"/></svg></span>

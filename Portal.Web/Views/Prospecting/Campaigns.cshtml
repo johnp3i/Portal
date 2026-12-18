@@ -4,6 +4,7 @@
 @{
     ViewData["Title"] = "Prospecting Campaigns";
     var products = ViewBag.Products as List<SalesProduct> ?? new List<SalesProduct>();
+    var reviewCounts = ViewBag.ReviewCounts as Dictionary<int, int> ?? new Dictionary<int, int>();
 
     string StatusPill(byte status) => status switch
     {
@@ -22,9 +23,7 @@
     <div style="display:flex;gap:8px;">
         @if (ViewBag.IsOutreachEntitled == true)
         {
-            <a class="btn btn-secondary" href="/Outreach/Assistant">Email limits &amp; activity</a>
-            <a class="btn btn-secondary" href="/Outreach/EmailLog">Email log</a>
-            <a class="btn btn-secondary" href="/Outreach/Senders">Email senders</a>
+            <a class="btn btn-secondary" href="/Outreach/ReviewEmails">Email outreach</a>
         }
         <a class="btn btn-secondary" href="/Prospecting/Activity">View Activity</a>
         <button class="btn btn-primary" onclick="openCreateCampaignModal()">+ New Campaign</button>
@@ -82,7 +81,14 @@
                             {
                                 @if (c.IsEmailChannel)
                                 {
-                                    <a href="/Outreach/Review/@c.Id" class="tbl-action tbl-action--secondary">Review emails</a>
+                                    var waiting = reviewCounts.TryGetValue(c.Id, out var n) ? n : 0;
+                                    <a href="/Outreach/Review/@c.Id" class="tbl-action tbl-action--secondary" style="display:inline-flex;align-items:center;gap:6px;">
+                                        Review emails
+                                        @if (waiting > 0)
+                                        {
+                                            <span class="nav-count" aria-label="@waiting waiting">@waiting</span>
+                                        }
+                                    </a>
                                 }
                                 <a href="/Outreach/Campaign/@c.Id" class="tbl-action tbl-action--secondary">Email settings</a>
                             }

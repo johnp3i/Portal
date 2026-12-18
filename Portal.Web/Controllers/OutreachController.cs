@@ -40,6 +40,7 @@ public class OutreachController : Controller
     private readonly DeliveryProblemService _deliveryProblemService;
     private readonly ReviewQueueService _reviewQueueService;
     private readonly ColdOutreachLimitsService _limitsService;
+    private readonly OutreachNavigationService _navigationService;
     private readonly ILogger<OutreachController> _logger;
 
     public OutreachController(
@@ -61,8 +62,10 @@ public class OutreachController : Controller
         DeliveryProblemService deliveryProblemService,
         ReviewQueueService reviewQueueService,
         ColdOutreachLimitsService limitsService,
+        OutreachNavigationService navigationService,
         ILogger<OutreachController> logger)
     {
+        _navigationService = navigationService;
         _limitsService = limitsService;
         _reviewQueueService = reviewQueueService;
         _outcomeService = outcomeService;
@@ -407,6 +410,30 @@ public class OutreachController : Controller
     }
 
     // ================================================================== Review queue (task 15.1, mockup tab 7)
+
+    /// <summary>
+    /// "Review emails" in the menu and the strip (mockup tab 15, A1): straight to the queue when only
+    /// one campaign has something waiting, otherwise a short chooser of every open email campaign.
+    /// </summary>
+    [HttpGet]
+    public async Task<IActionResult> ReviewEmails()
+    {
+        try
+        {
+            var counts = await _navigationService.GetCountsAsync(BusinessId);
+            var waiting = counts.Campaigns.Where(campaign => campaign.Total > 0).ToList();
+            if (waiting.Count == 1)
+                return RedirectToAction(nameof(Review), new { id = waiting[0].CampaignId });
+
+            return View(counts);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to load the review chooser");
+            TempData["Error"] = "The review list could not be loaded. Please try again.";
+            return RedirectToAction("Campaigns", "Prospecting");
+        }
+    }
 
     /// <summary>
     /// Draft initial messages of an email campaign, one at a time with its position, the exact

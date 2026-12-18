@@ -30,7 +30,7 @@
 }
 
 @section Head {
-    <link rel="stylesheet" href="~/css/outreach.css?v=2" />
+    <link rel="stylesheet" href="~/css/outreach.css?v=5" />
 }
 
 @Html.AntiForgeryToken()
@@ -45,7 +45,6 @@
     <div style="display:flex;gap:8px;flex-shrink:0;">
         <button type="button" class="btn btn-secondary" style="white-space:nowrap;" onclick="oxOpenHelp()">? How email outreach works</button>
         <a class="btn btn-secondary" style="white-space:nowrap;" href="/Prospecting/Campaigns">&larr; Back to Campaigns</a>
-        <a class="btn btn-secondary" style="white-space:nowrap;" href="/Outreach/Assistant#oxLimits">Edit limits</a>
         <a class="btn btn-secondary" style="white-space:nowrap;" href="/Prospecting/Prospects?campaignId=@campaign.Id">Work list</a>
         @if (campaign.OutreachChannel == Portal.Infrastructure.Entities.Outreach.OutreachChannel.Email)
         {
@@ -53,6 +52,9 @@
         }
     </div>
 </div>
+
+@* No strip entry is current here: the settings page belongs to one campaign. *@
+@await Html.PartialAsync("_OutreachStrip", "")
 
 @if (Model.IsEmail && campaign.IsDryRun)
 {

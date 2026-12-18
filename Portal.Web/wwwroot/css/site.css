@@ -43,6 +43,19 @@ a{text-decoration:none;color:inherit}
 .nav-sub-item.active{color:var(--blue);font-weight:700;background:rgba(13,94,166,.1);border-left:3px solid var(--blue)}
 .nav-sub-item + .nav-sub-item{margin-top:1px}
 .nav-sub-item .nav-text{transition:opacity .2s,width .2s;overflow:hidden}
+/* Email outreach group (mockup tab 15, A1): a label, then entries one step in behind a guide line */
+.nav-group-label{font-size:10px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--muted2);padding:12px 14px 4px 42px;white-space:nowrap;overflow:hidden}
+.nav-sub-item.nav-l3{position:relative;padding:7px 12px 7px 56px;font-size:12.5px;gap:9px;border-radius:10px}
+.nav-sub-item.nav-l3::before{content:"";position:absolute;left:48px;top:0;bottom:0;width:1.5px;background:rgba(87,184,232,.45)}
+.nav-sub-item.nav-l3.active{border-left:none;background:rgba(13,94,166,.08)}
+.nav-sub-item.nav-l3.active::before{left:47px;width:3px;background:var(--blue)}
+.nav-sub-item.nav-l3 .nav-icon svg{width:14px;height:14px}
+.nav-count{margin-left:auto;background:var(--blue);color:#fff;border-radius:999px;font-size:10px;font-weight:800;padding:1px 7px;line-height:16px}
+.nav-count.amb{background:#C8912E}
+.app.sidebar-collapsed .nav-group-label{opacity:0;height:0;padding:0;margin:0}
+.app.sidebar-collapsed .nav-sub-item.nav-l3{padding:12px 0px 12px 10px}
+.app.sidebar-collapsed .nav-sub-item.nav-l3::before{display:none}
+.app.sidebar-collapsed .nav-count{position:absolute;top:6px;right:10px;width:8px;height:8px;padding:0;font-size:0;line-height:0}
 .app.sidebar-collapsed .nav-item .nav-text{opacity:0;width:0}
 .app.sidebar-collapsed .nav-item{justify-content:center;padding:12px 0px 12px 12px}
 .app.sidebar-collapsed .nav-sub-item{justify-content:center;padding:12px 0px 12px 10px;border-left:none}

@@ -141,11 +141,30 @@ public class ProspectingController : Controller
     }
 
     [HttpGet]
-    public async Task<IActionResult> Campaigns()
+    public async Task<IActionResult> Campaigns(
+        [FromServices] Portal.Infrastructure.Services.Outreach.OutreachNavigationService outreachNavigation)
     {
         var campaigns = await _campaignService.GetCampaignsAsync();
         ViewBag.Products = await _productService.GetActiveProductsAsync();
-        ViewBag.IsOutreachEntitled = await IsOutreachEntitledAsync();
+        var isOutreachEntitled = await IsOutreachEntitledAsync();
+        ViewBag.IsOutreachEntitled = isOutreachEntitled;
+
+        // The count badge on "Review emails" per email campaign (mockup tab 15, A1). Shares the
+        // per-request result with the menu; a failure only hides the numbers.
+        var reviewCounts = new Dictionary<int, int>();
+        if (isOutreachEntitled && int.TryParse(User.FindFirstValue("BusinessId"), out var businessId))
+        {
+            try
+            {
+                reviewCounts = (await outreachNavigation.GetCountsAsync(businessId)).Campaigns
+                    .ToDictionary(campaign => campaign.CampaignId, campaign => campaign.Total);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Outreach review counts could not be read for the Campaigns page.");
+            }
+        }
+        ViewBag.ReviewCounts = reviewCounts;
         return View(campaigns);
     }
 

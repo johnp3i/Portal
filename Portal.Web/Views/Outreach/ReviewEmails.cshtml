@@ -1,0 +1,70 @@
+@using Portal.Web.Models.Outreach
+@model Portal.Infrastructure.Services.Outreach.OutreachNavigationCounts
+@{
+    ViewData["Title"] = "Review emails";
+}
+
+@section Head {
+    <link rel="stylesheet" href="~/css/outreach.css?v=5" />
+}
+
+<div class="topbar">
+    <div>
+        <div class="eyebrow"><span class="dot"></span> Prospecting · Email outreach</div>
+        <h1 class="topbar-heading">Review emails</h1>
+        <p class="topbar-subtitle">Every open email campaign with the first emails waiting for approval and the follow-ups due for review. Pick a campaign to review its emails one at a time.</p>
+    </div>
+    <div style="display:flex;gap:8px;flex-shrink:0;">
+        <a class="btn btn-secondary" style="white-space:nowrap;" href="/Prospecting/Campaigns">&larr; Back to Campaigns</a>
+    </div>
+</div>
+
+@await Html.PartialAsync("_OutreachStrip", OutreachNavigation.ReviewKey)
+
+<section class="glass card-pad">
+    @if (Model.Campaigns.Count == 0)
+    {
+        <div class="empty-state">
+            <p>No open email campaign yet. Set a campaign's channel to Email on its email settings page.</p>
+            <a class="btn btn-secondary" href="/Prospecting/Campaigns">Open Campaigns</a>
+        </div>
+    }
+    else
+    {
+        <div class="ox-table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr><th>Campaign</th><th style="text-align:right;">First emails</th><th style="text-align:right;">Follow-ups due</th><th></th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var campaign in Model.Campaigns)
+                    {
+                        <tr>
+                            <td>
+                                <b>@campaign.CampaignName</b>
+                                @if (campaign.IsDryRun)
+                                {
+                                    <span class="pill pill-sm pill-cyan">DRY RUN</span>
+                                }
+                            </td>
+                            <td style="text-align:right;">@campaign.FirstEmails</td>
+                            <td style="text-align:right;">@campaign.FollowUpsDue</td>
+                            <td style="text-align:right;white-space:nowrap;">
+                                @if (campaign.Total > 0)
+                                {
+                                    <a class="btn btn-primary btn-sm" href="/Outreach/Review/@campaign.CampaignId">Review</a>
+                                }
+                                else
+                                {
+                                    <span class="ox-small ox-muted">Nothing to review</span>
+                                }
+                                <a class="btn btn-secondary btn-sm" style="margin-left:8px;" href="/Outreach/Campaign/@campaign.CampaignId">Email settings</a>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    <div class="ox-note">A dry-run campaign counts only its dry-run drafts, which go to the test mailboxes. Follow-ups become due for review after the campaign's follow-up delay, counted in business days from the day the first email was accepted.</div>
+</section>

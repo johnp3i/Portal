@@ -104,6 +104,42 @@ public class ReviewQueueIntegrationTests
         Assert.Empty(queue.Attention);
     }
 
+    [SkippableFact]
+    public async Task NavigationCounts_CountDraftFirstEmailsAndDueFollowUps_InTheCampaignsMode()
+    {
+        Skip.IfNot(_fixture.IsAvailable, _fixture.UnavailableReason);
+        var setup = await SeedAsync();
+        await InsertDraftAsync(setup, "info@a.example");
+        await InsertDraftAsync(setup, "info@b.example");
+        await InsertDraftAsync(setup, "info@dry.example", isDryRun: true);          // other mode: not counted
+        var approved = await InsertDraftAsync(setup, "info@approved.example");
+        await ApproveAsync(setup, approved);                                         // left the queue
+        var notDue = await InsertDraftAsync(setup, "info@notdue.example", sequence: 2);
+        var due = await InsertDraftAsync(setup, "info@due.example", sequence: 2);
+        await _fixture.ScalarAsync($@"
+            UPDATE [outreach].[OutreachMessage] SET [FollowUpReviewStateTypeId] = {(byte)FollowUpReviewState.NotDue} WHERE [Id] = {notDue};
+            UPDATE [outreach].[OutreachMessage] SET [FollowUpReviewStateTypeId] = {(byte)FollowUpReviewState.DueForReview} WHERE [Id] = {due};
+            SELECT 1;");
+
+        // A closed email campaign of the same business is never listed.
+        var closed = Convert.ToInt32(await _fixture.ScalarAsync($@"
+            INSERT INTO [sales].[ProspectCampaign]
+                ([BusinessId], [Name], [Status], [OutreachChannelTypeId], [SenderAccountId], [OutreachProfileId], [MarketCode], [IsDryRun])
+            VALUES ({setup.BusinessId}, N'Closed', 3, 2, {setup.SenderId}, {setup.ProfileId}, 'UK', 0);
+            SELECT CAST(SCOPE_IDENTITY() AS INT);"));
+
+        await using var context = _fixture.CreateContext();
+        var counts = await new OutreachNavigationService(new OutreachMessageRepository(context)).GetCountsAsync(setup.BusinessId);
+
+        var campaign = Assert.Single(counts.Campaigns);
+        Assert.Equal(setup.CampaignId, campaign.CampaignId);
+        Assert.NotEqual(closed, campaign.CampaignId);
+        Assert.Equal(2, campaign.FirstEmails);
+        Assert.Equal(1, campaign.FollowUpsDue);
+        Assert.Equal(3, counts.ReviewTotal);
+        Assert.Equal(0, counts.UnknownCount);
+    }
+
     // ------------------------------------------------------------------ setup
 
     private sealed record Setup(int BusinessId, int CampaignId, int SenderId, int ProfileId);

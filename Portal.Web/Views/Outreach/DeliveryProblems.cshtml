@@ -30,7 +30,7 @@
 }
 
 @section Head {
-    <link rel="stylesheet" href="~/css/outreach.css?v=2" />
+    <link rel="stylesheet" href="~/css/outreach.css?v=5" />
 }
 
 @Html.AntiForgeryToken()
@@ -43,9 +43,10 @@
     </div>
     <div style="display:flex;gap:8px;flex-shrink:0;">
         <a class="btn btn-secondary" style="white-space:nowrap;" href="/Prospecting/Campaigns">&larr; Back to Campaigns</a>
-        <a class="btn btn-secondary" style="white-space:nowrap;" href="/Outreach/EmailLog">Email log</a>
     </div>
 </div>
+
+@await Html.PartialAsync("_OutreachStrip", Portal.Web.Models.Outreach.OutreachNavigation.DeliveryKey)
 
 <!-- Summary (the whole business, not the filter) -->
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:18px;margin-bottom:22px;">

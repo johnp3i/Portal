@@ -15,7 +15,7 @@
 }
 
 @section Head {
-    <link rel="stylesheet" href="~/css/outreach.css?v=2" />
+    <link rel="stylesheet" href="~/css/outreach.css?v=5" />
 }
 
 @Html.AntiForgeryToken()
@@ -31,6 +31,8 @@
         <a class="btn btn-secondary" style="white-space:nowrap;" href="/Outreach/Campaign/@campaign.Id">&larr; Back to campaign</a>
     </div>
 </div>
+
+@await Html.PartialAsync("_OutreachStrip", Portal.Web.Models.Outreach.OutreachNavigation.ReviewKey)
 
 @if (campaign.IsDryRun)
 {

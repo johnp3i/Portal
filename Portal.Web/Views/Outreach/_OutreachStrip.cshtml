@@ -1,0 +1,35 @@
+@using Portal.Web.Models.Outreach
+@model string
+@inject Portal.Infrastructure.Services.Outreach.OutreachNavigationService NavigationCounts
+@inject Portal.Infrastructure.Services.ICurrentTenantService TenantService
+@inject Microsoft.Extensions.Logging.ILogger<Portal.Web.Models.Outreach.OutreachNavEntry> StripLogger
+@*
+    The same six email outreach entries as the side menu group (mockup tab 15, A1), across the top of
+    every outreach page. The model is the key of the current page (OutreachNavigation.*Key).
+*@
+@{
+    Portal.Infrastructure.Services.Outreach.OutreachNavigationCounts? counts = null;
+    try
+    {
+        counts = await NavigationCounts.GetCountsAsync(TenantService.CurrentBusinessId);
+    }
+    catch (Exception ex)
+    {
+        // The page must still render; only the numbers are missing.
+        StripLogger.LogWarning(ex, "Outreach strip counts could not be read");
+    }
+}
+<nav class="ox-strip" aria-label="Email outreach">
+    @foreach (var entry in OutreachNavigation.Entries)
+    {
+        var count = entry.Count(counts);
+        var isCurrent = entry.Key == Model;
+        <a href="@entry.Url" class="@(isCurrent ? "on" : "")" aria-current="@(isCurrent ? "page" : null)">
+            @entry.StripLabel
+            @if (count > 0)
+            {
+                <span class="nav-count @(entry.IsWarning ? "amb" : "")">@count</span>
+            }
+        </a>
+    }
+</nav>

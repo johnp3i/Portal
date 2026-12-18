@@ -20,7 +20,7 @@
 }
 
 @section Head {
-    <link rel="stylesheet" href="~/css/outreach.css?v=1" />
+    <link rel="stylesheet" href="~/css/outreach.css?v=5" />
 }
 
 @Html.AntiForgeryToken()
@@ -37,6 +37,8 @@
         <button class="btn btn-primary" style="white-space:nowrap;" onclick="openSenderModal()">+ Add sender account</button>
     </div>
 </div>
+
+@await Html.PartialAsync("_OutreachStrip", Portal.Web.Models.Outreach.OutreachNavigation.SendersKey)
 
 <section class="glass card-pad" style="margin-bottom:22px;">
     <div class="ox-section-label">Accounts</div>
