@@ -366,13 +366,14 @@ All new code follows the workspace rules: full table names with no aliases in SQ
     - List with search and 15 rows per page; Super_Admin removal with a required reason and an audit entry
     - _Requirements: 21.12, 21.13, 29.10_
 
-- [ ] 19. Phase A closing
+- [x] 19. Phase A closing
   - [x] 19.1 Check the registrations and add the navigation entry
     - Done: every phase A component is registered in `Program.cs` (options and the live settings provider, all outreach repositories and services, the mail sender, the alert service, the opt-out rate limiter policy, the hosted dispatcher); nothing was missing. Navigation behind the email gate: Email Log, Email Limits, Delivery Problems, Suppression List in the side menu, and the Email limits & activity, Email log, Email senders, Email settings and Review emails links on the Campaigns page. `OutreachOptions:EnableDispatcher` is `false` in the committed `appsettings.json` and `true` only in `appsettings.Development.json`, which is git-ignored, so it never leaves the developer machine
     - Check that every phase A component added so far is registered in `Program.cs` (options, repositories, services, the mail sender, the alert service, the opt-out rate limiter policy and the hosted dispatcher) and add anything missing; check the navigation entries behind the gate (the Email log entry of task 14.3, the Email senders and Email settings links of task 11) and add one for Delivery problems; confirm `EnableDispatcher` is `false` in `appsettings.json` and on only in the environment file where it is wanted
     - _Requirements: 1.4, 13.1, 20.13_
 
-  - [ ] 19.2 Update `FullSchema_Deploy.sql`
+  - [x] 19.2 Update `FullSchema_Deploy.sql`
+    - Not applicable (founder decision): `FullSchema_Deploy.sql` is obsolete. It holds only the phase-1 schema, no later migration was ever added, and the application is deployed by running the numbered migrations in order. The outreach migrations to apply (235, 236, 237, 238, 241, 242) are listed in the scenarios document's deployment checklist. The same applies to 24.1 (migration 239) and 28.1 (migration 240)
     - Reflect migrations 235 to 238 and 241 in `Portal.Database/Migrations/FullSchema_Deploy.sql` the way earlier migrations are reflected
     - _Requirements: 29.12_
 

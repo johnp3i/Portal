@@ -243,8 +243,8 @@ These are not covered by code or tests and must be confirmed before the first re
 
 ## Production deployment checklist
 
-1. Apply migrations **235, 236, 237, 238, 241, 242** in that order (they are not in
-   `FullSchema_Deploy.sql`, which still holds only the phase-1 schema).
+1. Apply migrations **235, 236, 237, 238, 241, 242** in that order. Deployment runs the numbered
+   migrations; `FullSchema_Deploy.sql` is obsolete and is not used.
 2. Keep `OutreachOptions:EnableDispatcher` off in production until the first real batch is
    approved; switch it on in the production environment's settings only then.
 3. Rotate the secrets that were exposed earlier (database passwords, reCAPTCHA and Stripe keys)
