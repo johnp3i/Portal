@@ -99,6 +99,15 @@ public enum DeliveryFailureAction : byte
     PauseSender = 2
 }
 
+/// <summary>[outreach].[CampaignNoteCategoryType] (migration 239).</summary>
+public enum CampaignNoteCategory : byte
+{
+    Objections = 1,
+    ReplyPatterns = 2,
+    OnboardingFriction = 3,
+    SupportRequests = 4
+}
+
 public enum SuppressionKeyType : byte
 {
     Address = 1,

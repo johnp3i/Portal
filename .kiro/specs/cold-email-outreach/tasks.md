@@ -420,7 +420,8 @@ All new code follows the workspace rules: full table names with no aliases in SQ
     - _Requirements: 15.5, 22.9, 22.11, 22.12, 22.13, 22.14_
 
 - [ ] 23. Phase B: reporting
-  - [ ] 23.1 Migration `239_CreateOutreachReportingTables.sql`
+  - [x] 23.1 Migration `239_CreateOutreachReportingTables.sql`
+    - Done: `[outreach].[ProspectAttribution]` (unique per prospect, counts NULL = Unknown, CHECK >= 0), `[outreach].[CampaignNote]` with the static lookup `[outreach].[CampaignNoteCategoryType]` (Objections, Reply patterns, Onboarding friction, Support requests), `[outreach].[EvaluationGroup]` (name unique per business, market UK/US/FR, optional region) and `[outreach].[EvaluationGroupCampaign]` (unique per group and campaign, IsIncluded, ExclusionNote only when excluded). Entities in `OutreachReportingEntities.cs`, `CampaignNoteCategory` enum, DbSets, repositories in `OutreachReportingRepositories.cs` registered in `Program.cs`; 239 added to the SQL test fixture
     - Idempotent script for `ProspectAttribution`, `CampaignNote`, `EvaluationGroup` and `EvaluationGroupCampaign`, with their entities, DbSet registration and repositories
     - _Requirements: 27.2, 27.10, 27.14, 27.16_
 

@@ -206,6 +206,10 @@ public class PortalDbContext : DbContext
     public DbSet<Entities.Outreach.OutcomeRecord> OutreachOutcomeRecords { get; set; } = null!;
     public DbSet<Entities.Outreach.Suppression> OutreachSuppressions { get; set; } = null!;
     public DbSet<Entities.Outreach.AuditEntry> OutreachAuditEntries { get; set; } = null!;
+    public DbSet<Entities.Outreach.ProspectAttribution> OutreachProspectAttributions { get; set; } = null!;
+    public DbSet<Entities.Outreach.CampaignNote> OutreachCampaignNotes { get; set; } = null!;
+    public DbSet<Entities.Outreach.EvaluationGroup> OutreachEvaluationGroups { get; set; } = null!;
+    public DbSet<Entities.Outreach.EvaluationGroupCampaign> OutreachEvaluationGroupCampaigns { get; set; } = null!;
 
     // Insight schema
     public DbSet<FeatureInterest> FeatureInterests { get; set; } = null!;
@@ -4115,6 +4119,51 @@ public class PortalDbContext : DbContext
             entity.Property(e => e.IsActive).IsRequired().HasDefaultValue(true);
             entity.Property(e => e.UpdatedByUserId).HasMaxLength(450);
             entity.Property(e => e.CreatedAtUtc).IsRequired().HasDefaultValueSql("GETUTCDATE()");
+        });
+
+        // Phase B reporting (migration 239). Read and written through raw SQL repositories.
+        modelBuilder.Entity<Entities.Outreach.ProspectAttribution>(entity =>
+        {
+            entity.ToTable("ProspectAttribution", "outreach");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Note).HasMaxLength(1000);
+            entity.Property(e => e.RecordedByUserId).IsRequired().HasMaxLength(450);
+            entity.Property(e => e.CreatedAtUtc).IsRequired().HasDefaultValueSql("GETUTCDATE()");
+            entity.HasIndex(e => e.ProspectId).IsUnique().HasDatabaseName("UQ_ProspectAttribution_Prospect");
+        });
+
+        modelBuilder.Entity<Entities.Outreach.CampaignNote>(entity =>
+        {
+            entity.ToTable("CampaignNote", "outreach");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Category).HasColumnName("CampaignNoteCategoryTypeId");
+            entity.Property(e => e.NoteText).IsRequired().HasMaxLength(4000);
+            entity.Property(e => e.CreatedByUserId).IsRequired().HasMaxLength(450);
+            entity.Property(e => e.CreatedAtUtc).IsRequired().HasDefaultValueSql("GETUTCDATE()");
+        });
+
+        modelBuilder.Entity<Entities.Outreach.EvaluationGroup>(entity =>
+        {
+            entity.ToTable("EvaluationGroup", "outreach");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Name).IsRequired().HasMaxLength(100);
+            entity.Property(e => e.MarketCode).IsRequired().HasMaxLength(2).IsFixedLength().IsUnicode(false);
+            entity.Property(e => e.RegionLabel).HasMaxLength(100);
+            entity.Property(e => e.CreatedByUserId).IsRequired().HasMaxLength(450);
+            entity.Property(e => e.UpdatedByUserId).HasMaxLength(450);
+            entity.Property(e => e.CreatedAtUtc).IsRequired().HasDefaultValueSql("GETUTCDATE()");
+            entity.HasIndex(e => new { e.BusinessId, e.Name }).IsUnique().HasDatabaseName("UQ_EvaluationGroup_Business_Name");
+        });
+
+        modelBuilder.Entity<Entities.Outreach.EvaluationGroupCampaign>(entity =>
+        {
+            entity.ToTable("EvaluationGroupCampaign", "outreach");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.ExclusionNote).HasMaxLength(500);
+            entity.Property(e => e.UpdatedByUserId).IsRequired().HasMaxLength(450);
+            entity.Property(e => e.CreatedAtUtc).IsRequired().HasDefaultValueSql("GETUTCDATE()");
+            entity.HasIndex(e => new { e.EvaluationGroupId, e.ProspectCampaignId }).IsUnique()
+                .HasDatabaseName("UQ_EvaluationGroupCampaign_Group_Campaign");
         });
 
         modelBuilder.Entity<Entities.Outreach.CampaignLimit>(entity =>

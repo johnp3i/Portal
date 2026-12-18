@@ -26,6 +26,7 @@ public sealed class OutreachSqlFixture : IAsyncLifetime
         "236_AlterProspectCampaignAndProspectForOutreach.sql",
         "237_SeedColdOutreachModuleAndAssistant.sql",
         "238_CreateOutreachLookupTables.sql",
+        "239_CreateOutreachReportingTables.sql",
         "241_AddSenderAccountLastTestPassed.sql"
     };
 
