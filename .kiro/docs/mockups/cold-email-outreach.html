@@ -123,6 +123,7 @@
     <button data-t="s11">11 Email log</button>
     <button data-t="s12">12 Suppression list</button>
     <button data-t="s13">13 Daily outreach report</button>
+    <button data-t="s14">14 Follow-up review (Phase B)</button>
   </div>
 
   <!-- ============ 1. SENDER ACCOUNTS ============ -->
@@ -1011,6 +1012,121 @@ LLP</textarea><div class="hint">Add a status only after legal confirmation.</div
     </section>
   </div>
 
+  <!-- ============ 14. FOLLOW-UP REVIEW (PHASE B) ============ -->
+  <div class="screen" id="s14">
+    <div class="breadcrumb">Sales / Prospecting / <a href="#">UK Events 1</a> / <b>Review emails &middot; Follow-ups</b></div>
+    <div class="legend" style="background:rgba(13,94,166,.05);border-color:rgba(13,94,166,.15)">Phase B. The review queue of tab 7 gets a second mode for follow-ups. A follow-up becomes <b>Due for review</b> when the follow-up delay (7 business days by default, weekends skipped) has passed since the first email was accepted, unless the prospect replied, opted out, bounced or has an email in Unknown status. It is sent only after this review, on the same day.</div>
+    <div class="topbar">
+      <div>
+        <div class="eyebrow"><span class="dot"></span> Review queue <span class="pill p-blu">PHASE B</span></div>
+        <h1>Review emails &mdash; UK Events 1</h1>
+        <p class="sub">Approve each follow-up exactly as the recipient will see it, after you have checked the mailbox. An approved follow-up is sent today within the send window and daily limit, or it returns to Due for review at midnight.</p>
+      </div>
+      <div class="actions"><button class="btn btn-secondary" onclick="swInfo('Help','Opens the outreach help, section: Follow-ups.')">? How email outreach works</button> <a class="btn btn-secondary" href="#">&larr; Back to campaign</a></div>
+    </div>
+
+    <!-- Mode switch -->
+    <section class="card gap">
+      <div class="filters" style="justify-content:space-between;align-items:center">
+        <div style="display:flex;gap:8px">
+          <button class="btn btn-secondary" onclick="swInfo('First emails','Shows the first-email queue of tab 7.')">First emails <span class="pill p-gry">3</span></button>
+          <button class="btn btn-primary">Follow-ups <span class="pill p-amb" style="margin-left:4px">2 due</span></button>
+        </div>
+        <div><b style="font-family:Manrope,Inter,sans-serif;font-size:20px">1 of 2</b> <span class="muted small">due for review &middot; 4 more not due yet</span></div>
+      </div>
+    </section>
+
+    <!-- Session confirmations (R22.11) -->
+    <section class="card gap" id="fuConfirm">
+      <div class="section-label">Before you approve any follow-up</div>
+      <label class="check" style="cursor:pointer"><input type="checkbox" id="fuSynced" onchange="fuToggle()" style="width:18px;height:18px;margin-top:2px"> <div><b>The mailbox is synchronised</b><div class="small muted">I opened the sender mailbox (johnny@chaplin.events) and it shows today's mail.</div></div></label>
+      <label class="check" style="cursor:pointer"><input type="checkbox" id="fuRecorded" onchange="fuToggle()" style="width:18px;height:18px;margin-top:2px"> <div><b>Replies, bounces and opt-outs are recorded</b><div class="small muted">Every reply, bounce and opt-out I read is recorded as an outcome on its prospect.</div></div></label>
+      <div class="note">Ticked once for this review session. Every follow-up you approve records both confirmations with your name and the time. They reset when you leave the page.</div>
+      <div class="note warn">Automatic stop-on-reply is not available: the Portal does not read the mailbox yet. A reply that arrives after your review and before the follow-up is sent is not seen. Keep the gap short by reviewing on the day you send.</div>
+    </section>
+
+    <section class="card gap">
+      <div class="two">
+        <div>
+          <div class="section-label">Riverbank Video Ltd &middot; hello@riverbankvideo.co.uk</div>
+          <div class="mail">
+            <div class="hd"><b>From:</b> Chaplin - Johnny &lt;johnny@chaplin.events&gt;<br><b>To:</b> hello@riverbankvideo.co.uk<br><b>Subject:</b> Planning crew and schedules for Riverbank's productions<br><b>In reply to:</b> the first email of 4 Dec 2026 (same thread, same subject)</div>
+            <div class="bd">Hello Riverbank team,
+
+A short follow-up on my note last week about planning crews and shoot schedules in one place. If it would help, I can send a two-minute walkthrough.
+
+Chaplin Pro: https://pro.chaplin.events
+
+Kind regards,
+Johnny - Chaplin Academy</div>
+            <div class="ft">3 Inventors Limited, registered in the Republic of Cyprus, company number HE439817. Registered office: 18 Michael Karaoli, 2108 Aglantzia, Nicosia, Cyprus.<br>This is a commercial introduction to Chaplin Pro. We obtained your business contact details from publicly available business information at riverbankvideo.co.uk/contact.<br>To stop receiving these emails, use this link or simply reply to this email. Opt-outs are honoured immediately.<br>Privacy notice: https://pro.chaplin.events/legal/privacy</div>
+          </div>
+          <div class="small muted" style="margin-top:8px">The subject is the first email's subject, unchanged, so it stays in the same thread. The follow-up's own subject is used only if the first email has no stored Message-ID.</div>
+          <div class="actions" style="margin-top:16px">
+            <button class="btn btn-primary" id="fuApprove" onclick="fuApprove()">Approve &amp; next</button>
+            <button class="btn btn-secondary" onclick="swInfo('Edit','Opens the follow-up subject and body for editing, then returns to this follow-up with a new preview.')">Edit</button>
+            <button class="btn btn-secondary" onclick="swInfo('Skipped','Left Due for review. Moved to follow-up 2 of 2.')">Skip</button>
+            <a class="btn btn-secondary" href="#">Open prospect</a>
+          </div>
+        </div>
+        <div>
+          <div class="section-label">Checks</div>
+          <div class="check"><span class="tick ok">&check;</span><div><b>No reply, opt-out or bounce recorded</b><div class="small muted">No outcome on this prospect</div></div></div>
+          <div class="check"><span class="tick ok">&check;</span><div><b>No email in Unknown status</b></div></div>
+          <div class="check"><span class="tick ok">&check;</span><div><b>Not suppressed, still eligible</b></div></div>
+          <div class="check"><span class="tick ok">&check;</span><div><b>UK compliance policy approved</b></div></div>
+          <div class="section-label" style="margin-top:14px">First email</div>
+          <div class="kv"><span>Accepted</span><b>Fri 4 Dec 2026 10:15</b></div>
+          <div class="kv"><span>Due for review</span><b>Mon 14 Dec 2026</b> <span class="small muted">7 business days</span></div>
+          <div class="kv"><span>Outcomes recorded</span><b>None</b></div>
+          <div class="note">If approved now, the approval is valid until <b>23:59:59 today (Europe/London)</b>. If it is not sent by then, it returns to Due for review and needs a new review.</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card gap">
+      <div class="section-label">Cannot be approved <span class="small muted" style="text-transform:none;letter-spacing:0">(due, but blocked)</span></div>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Prospect</th><th>Reason</th><th></th></tr></thead>
+          <tbody>
+            <tr><td><b>Brightline Events Ltd</b><div class="small muted">info@brightlineevents.co.uk</div></td><td><span class="pill p-amb">Unknown email</span> The first email may or may not have been sent. Reconcile it first.</td><td><a class="btn btn-secondary btn-sm" href="#">Reconcile</a></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="note">A reply, an opt-out or a hard bounce cancels the follow-up straight away, so those prospects are not listed here; they are on the prospect page and in the suppression list.</div>
+    </section>
+
+    <section class="card gap">
+      <div class="section-label">Not due yet</div>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Prospect</th><th>First email accepted</th><th>Due for review</th></tr></thead>
+          <tbody>
+            <tr><td><b>Harbour View Venues</b></td><td>Wed 9 Dec 2026</td><td>Fri 18 Dec 2026</td></tr>
+            <tr><td><b>Northgate Live Ltd</b></td><td>Thu 10 Dec 2026</td><td>Mon 21 Dec 2026</td></tr>
+            <tr><td><b>Oldtown Events Ltd</b></td><td>Thu 10 Dec 2026</td><td>Mon 21 Dec 2026</td></tr>
+            <tr><td><b>Eastlight Productions</b></td><td>Fri 11 Dec 2026</td><td>Tue 22 Dec 2026</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="pager"><div class="info">Showing 1-4 of 4</div><div><button class="on">1</button></div></div>
+    </section>
+
+    <!-- Prospect page addition -->
+    <section class="card gap">
+      <div class="section-label">Prospect page addition &middot; Delivery status, follow-up <span class="small muted" style="text-transform:none;letter-spacing:0">(tab 4)</span></div>
+      <div class="grid3">
+        <div><div class="small muted">Message status</div><span class="pill p-grn">Accepted</span></div>
+        <div><div class="small muted">Approval</div><span class="pill p-grn">Approved</span> <span class="small muted">04 Dec 2026 09:58 UTC</span></div>
+        <div><div class="small muted">Follow-up</div><span class="pill p-amb">Due for review since 14 Dec</span> <a href="#" style="color:var(--blue);font-weight:800;font-size:12px">Review follow-up</a></div>
+      </div>
+      <div class="note">Before the due date the pill reads "Not due &middot; due 14 Dec". After approval: "Review approved &middot; valid until 23:59 today". A reply, opt-out or bounce shows "Cancelled" with the reason.</div>
+    </section>
+
+    <div class="note dry">In a dry-run campaign the same review applies; the approved follow-up goes only to the test mailboxes, in the same thread as the dry-run first email.</div>
+  </div>
+
   <!-- ============ 13. DAILY OUTREACH REPORT ============ -->
   <div class="screen" id="s13">
     <div class="breadcrumb">Settings / <a href="#">Digital Assistants</a> / <b>Cold Outreach Daily Report</b></div>
@@ -1316,6 +1432,23 @@ LLP</textarea><div class="hint">Add a status only after legal confirmation.</div
   // ---- tab 11: Email log ----
   function showLogDetail(){
     Swal.fire({title:'Email details', html:'Opens the details of this email: status, recipients, Message-ID, approval, history and every send attempt.<br>The detail card below the table shows the content.', icon:'info', confirmButtonColor:C});
+  }
+  // ---- tab 14: Follow-up review ----
+  function fuReady(){ return document.getElementById('fuSynced').checked && document.getElementById('fuRecorded').checked; }
+  function fuToggle(){
+    var b = document.getElementById('fuApprove');
+    b.classList.toggle('btn-primary', fuReady());
+    b.classList.toggle('btn-secondary', !fuReady());
+  }
+  fuToggle();
+  function fuApprove(){
+    if (!fuReady()) {
+      Swal.fire({title:'Confirm the mailbox first', html:'Tick both confirmations above before approving a follow-up:<br>the mailbox is synchronised, and replies, bounces and opt-outs are recorded.', icon:'warning', confirmButtonColor:C});
+      document.getElementById('fuConfirm').scrollIntoView({behavior:'smooth'});
+      return;
+    }
+    Swal.fire({title:'Approve this follow-up?', html:'It is sent today within the send window and daily limit, in the same thread as the first email.<br>If it is not sent by 23:59:59 (Europe/London), it returns to Due for review.', icon:'question', showCancelButton:true, confirmButtonText:'Approve', cancelButtonText:'Cancel', confirmButtonColor:C})
+      .then(function(r){ if(r.isConfirmed){ swInfo('Approved','Your two confirmations are recorded with the approval. Moved to follow-up 2 of 2.'); } });
   }
   function optOut(){
     Swal.fire({title:'You will not be contacted again', text:'We have recorded your request.', icon:'success', confirmButtonColor:C});
