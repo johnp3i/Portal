@@ -42,6 +42,12 @@ public class ProspectCampaignListDto
     public int? SalesProductId { get; set; }
     public string? ProductName { get; set; }
     public string? Market { get; set; }
+
+    /// <summary>Two-letter code of the outreach market (see [outreach].[Market]); null when not set.</summary>
+    public string? MarketCode { get; set; }
+
+    /// <summary>User id of the marketer who runs the campaign.</summary>
+    public string? OwnerUserId { get; set; }
     public DateOnly? StartDate { get; set; }
     public DateOnly? EndDate { get; set; }
     public int WeeklyCallTarget { get; set; }
@@ -62,6 +68,12 @@ public class CreateProspectCampaignRequest
     public int? SalesProductId { get; set; }
     public string? Description { get; set; }
     public string? Market { get; set; }
+
+    /// <summary>Two-letter code of the market chosen from [outreach].[Market]; blank for none.</summary>
+    public string? MarketCode { get; set; }
+
+    /// <summary>The marketer who runs the campaign; blank means the user who creates it.</summary>
+    public string? OwnerUserId { get; set; }
     public DateOnly? StartDate { get; set; }
     public DateOnly? EndDate { get; set; }
     public int WeeklyCallTarget { get; set; }
@@ -76,6 +88,15 @@ public class UpdateProspectCampaignRequest
     public int? SalesProductId { get; set; }
     public string? Description { get; set; }
     public string? Market { get; set; }
+
+    /// <summary>Two-letter code of the market chosen from [outreach].[Market]; blank for none.</summary>
+    public string? MarketCode { get; set; }
+
+    /// <summary>The marketer to set; blank keeps the current one. A change needs <see cref="IsMarketerChangeConfirmed"/>.</summary>
+    public string? OwnerUserId { get; set; }
+
+    /// <summary>True when the user went through both confirmations of a marketer change.</summary>
+    public bool IsMarketerChangeConfirmed { get; set; }
     public DateOnly? StartDate { get; set; }
     public DateOnly? EndDate { get; set; }
     public int WeeklyCallTarget { get; set; }

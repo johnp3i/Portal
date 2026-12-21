@@ -1,10 +1,18 @@
-﻿@using Portal.Infrastructure.Entities.Sales
+@using Portal.Infrastructure.Entities.Sales
 @using Portal.Infrastructure.Models.Sales
 @model List<ProspectCampaignListDto>
 @{
     ViewData["Title"] = "Prospecting Campaigns";
     var products = ViewBag.Products as List<SalesProduct> ?? new List<SalesProduct>();
     var reviewCounts = ViewBag.ReviewCounts as Dictionary<int, int> ?? new Dictionary<int, int>();
+    var markets = ViewBag.Markets as List<Portal.Infrastructure.Entities.Outreach.OutreachMarket> ?? new List<Portal.Infrastructure.Entities.Outreach.OutreachMarket>();
+    var marketerNames = ViewBag.MarketerNames as Dictionary<string, string> ?? new Dictionary<string, string>();
+    var businessUsers = ViewBag.BusinessUsers as List<Portal.Infrastructure.Services.BusinessUserOption> ?? new List<Portal.Infrastructure.Services.BusinessUserOption>();
+    var currentUserId = ViewBag.CurrentUserId as string ?? "";
+    var isMarketerAdmin = ViewBag.IsMarketerAdmin as bool? ?? false;
+    // Owners who are no longer active stay selectable on the campaigns they already run.
+    var inactiveOwners = Model.Where(c => c.OwnerUserId != null && !businessUsers.Any(u => u.UserId == c.OwnerUserId))
+        .Select(c => c.OwnerUserId!).Distinct().ToList();
 
     string StatusPill(byte status) => status switch
     {
@@ -49,6 +57,7 @@
                 <tr>
                     <th>Campaign</th>
                     <th>Product</th>
+                    <th>Marketer</th>
                     <th>Prospects</th>
                     <th>Converted</th>
                     <th>Weekly Target</th>
@@ -66,34 +75,44 @@
                     <tr>
                         <td>
                             <a href="/Prospecting/Prospects?campaignId=@c.Id" style="color:var(--blue);font-weight:600;">@c.Name</a>
-                            <div style="font-size:11px;color:#73889a;margin-top:2px;">Created @c.CreatedAtUtc.ToString("dd MMM yyyy")</div>
+                            <div style="font-size:11px;color:#73889a;margin-top:2px;">Created @c.CreatedAtUtc.ToString("dd MMM yyyy")@(c.MarketCode != null ? " · " + c.MarketCode : "")</div>
                         </td>
                         <td>@(c.ProductName ?? "—")</td>
+                        <td>@(c.OwnerUserId != null && marketerNames.TryGetValue(c.OwnerUserId, out var marketer) ? marketer : "—")</td>
                         <td style="font-weight:700;">@c.ProspectCount</td>
                         <td style="font-weight:700;color:#0C734B;">@c.ConvertedCount</td>
                         <td>@c.WeeklyCallTarget @(c.IsEmailChannel ? "emails" : "calls") / wk</td>
                         <td>@period</td>
                         <td><span class="pill @StatusPill(c.Status)">@c.StatusName</span></td>
-                        <td style="white-space:nowrap;text-align:right;">
-                            <a href="/Prospecting/Prospects?campaignId=@c.Id" class="tbl-action tbl-action--primary">Work list →</a>
-                            <a href="/Prospecting/CampaignDashboard/@c.Id" class="tbl-action tbl-action--secondary">Overview</a>
-                            @if (ViewBag.IsOutreachEntitled == true)
-                            {
-                                @if (c.IsEmailChannel)
+                        <td>
+                            <div class="tbl-actions">
+                                <a href="/Prospecting/Prospects?campaignId=@c.Id" class="tbl-action tbl-action--primary slot-worklist">Work list →</a>
+                                <a href="/Prospecting/CampaignDashboard/@c.Id" class="tbl-action tbl-action--overview slot-overview" title="Funnel, email results and campaign notes">
+                                    <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg>
+                                    Overview
+                                </a>
+                                @if (ViewBag.IsOutreachEntitled == true)
                                 {
-                                    var waiting = reviewCounts.TryGetValue(c.Id, out var n) ? n : 0;
-                                    <a href="/Outreach/Review/@c.Id" class="tbl-action tbl-action--secondary" style="display:inline-flex;align-items:center;gap:6px;">
-                                        Review emails
-                                        @if (waiting > 0)
-                                        {
-                                            <span class="nav-count" aria-label="@waiting waiting">@waiting</span>
-                                        }
-                                    </a>
+                                    if (c.IsEmailChannel)
+                                    {
+                                        var waiting = reviewCounts.TryGetValue(c.Id, out var n) ? n : 0;
+                                        <a href="/Outreach/Review/@c.Id" class="tbl-action tbl-action--secondary slot-review">
+                                            Review emails
+                                            @if (waiting > 0)
+                                            {
+                                                <span class="nav-count" aria-label="@waiting waiting">@waiting</span>
+                                            }
+                                        </a>
+                                    }
+                                    else
+                                    {
+                                        <span class="slot-review slot-empty" aria-hidden="true"></span>
+                                    }
+                                    <a href="/Outreach/Campaign/@c.Id" class="tbl-action tbl-action--secondary slot-settings">Email settings</a>
                                 }
-                                <a href="/Outreach/Campaign/@c.Id" class="tbl-action tbl-action--secondary">Email settings</a>
-                            }
-                            <button class="tbl-action tbl-action--secondary"
-                                    onclick="editCampaign(@c.Id,'@c.Name.Replace("'", "\\'")',@(c.SalesProductId?.ToString() ?? "null"),'@(c.Market?.Replace("'", "\\'") ?? "")','@(c.StartDate?.ToString("yyyy-MM-dd") ?? "")','@(c.EndDate?.ToString("yyyy-MM-dd") ?? "")',@c.WeeklyCallTarget,@c.Status)">Edit</button>
+                                <button class="tbl-action tbl-action--secondary slot-edit"
+                                        onclick="editCampaign(@c.Id,'@c.Name.Replace("'", "\\'")',@(c.SalesProductId?.ToString() ?? "null"),'@(c.MarketCode ?? "")','@(c.StartDate?.ToString("yyyy-MM-dd") ?? "")','@(c.EndDate?.ToString("yyyy-MM-dd") ?? "")',@c.WeeklyCallTarget,@c.Status,'@(c.OwnerUserId ?? "")',@((c.OwnerUserId == null || c.OwnerUserId == currentUserId || isMarketerAdmin) ? "true" : "false"))">Edit</button>
+                            </div>
                         </td>
                     </tr>
                 }
@@ -119,7 +138,40 @@
                     }
                 </select>
             </div>
-            <div class="field"><label>Market</label><input type="text" id="campaignMarket" placeholder="e.g. Cyprus" /></div>
+            <div class="field">
+                <label for="campaignMarket">Market</label>
+                <select id="campaignMarket">
+                    <option value="">— None —</option>
+                    @foreach (var market in markets)
+                    {
+                        if (market.IsActive)
+                        {
+                            <option value="@market.Code">@market.Name (@market.Code)</option>
+                        }
+                        else
+                        {
+                            <option value="@market.Code" hidden disabled data-inactive="1">@market.Name (@market.Code) - switched off</option>
+                        }
+                    }
+                </select>
+                <p style="margin:6px 0 0;font-size:12px;color:#5a6a7a;">The list is shared with email outreach and evaluation groups. An old free-text market that matched no name was left as it was; choose the market here to replace it.</p>
+            </div>
+        </div>
+        <div class="field">
+            <label for="campaignMarketer">Marketer</label>
+            <select id="campaignMarketer" data-default-user-id="@currentUserId">
+                <option value="">— Not set —</option>
+                @foreach (var user in businessUsers)
+                {
+                    <option value="@user.UserId" data-name="@user.DisplayName">@user.DisplayName</option>
+                }
+                @foreach (var ownerId in inactiveOwners)
+                {
+                    var ownerName = marketerNames.TryGetValue(ownerId, out var shown) ? shown : "Unknown user";
+                    <option value="@ownerId" data-name="@ownerName" hidden disabled data-inactive="1">@ownerName (no longer active)</option>
+                }
+            </select>
+            <p id="campaignMarketerHelp" style="margin:6px 0 0;font-size:12px;color:#5a6a7a;">The person who runs this campaign. Changing it on an existing campaign asks for two confirmations and is recorded in the audit trail. Once a marketer is set, only that marketer, an owner of the business or a Super Admin can change it.</p>
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;align-items:end;">
             <div class="field"><label>Start Date</label><input type="date" id="campaignStart" /></div>
@@ -149,5 +201,5 @@
 </div>
 
 @section Scripts {
-    <script src="~/js/sales/prospecting.js?v=22"></script>
+    <script src="~/js/sales/prospecting.js?v=25"></script>
 }

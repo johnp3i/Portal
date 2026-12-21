@@ -1,0 +1,120 @@
+@using Portal.Infrastructure.Services.Outreach
+@using Portal.Web.Models.Outreach
+@model GroupForm
+@{
+    var group = Model.Group;
+    var isNew = group == null;
+    ViewData["Title"] = isNew ? "New evaluation group" : "Edit " + group!.Name;
+}
+
+@section Head {
+    <link rel="stylesheet" href="~/css/outreach.css?v=5" />
+}
+
+@Html.AntiForgeryToken()
+
+<div class="topbar">
+    <div>
+        <div class="eyebrow"><span class="dot"></span> Prospecting · Email outreach · Evaluation group</div>
+        <h1 class="topbar-heading">@(isNew ? "New evaluation group" : group!.Name)</h1>
+        <p class="topbar-subtitle">@(isNew
+            ? "Name the group and choose its market first. After saving, you choose which campaigns of that market are included."
+            : "Choose which campaigns of market " + group!.MarketCode + " are included. Each change is logged with your name and the time and applies to the next report.")</p>
+    </div>
+    <div style="display:flex;gap:8px;flex-shrink:0;">
+        <button type="button" class="btn btn-secondary" style="white-space:nowrap;" onclick="oxOpenHelp('oxHelpGroups')">? How evaluation groups work</button>
+        @if (!isNew)
+        {
+            <a class="btn btn-secondary" style="white-space:nowrap;" href="/Outreach/EvaluationGroup/@group!.Id">Open report</a>
+        }
+        <a class="btn btn-secondary" style="white-space:nowrap;" href="/Outreach/EvaluationGroups">&larr; Back to groups</a>
+    </div>
+</div>
+
+@await Html.PartialAsync("_OutreachStrip", OutreachNavigation.GroupsKey)
+
+<section class="glass card-pad" id="oxGroupForm" data-group-id="@(group?.Id.ToString() ?? "")" data-market="@(group?.MarketCode ?? "")">
+    <div style="display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap;">
+        <div class="field" style="min-width:260px;flex:1;">
+            <label for="oxGroupName">Name (unique, 1 to 100 characters)</label>
+            <input id="oxGroupName" maxlength="100" value="@(group?.Name ?? "")" placeholder="For example UK — first round" />
+        </div>
+        <div class="field" style="min-width:180px;">
+            <label for="oxGroupMarket">Market</label>
+            <select id="oxGroupMarket" disabled="@Model.IsMarketFixed">
+                @if (isNew)
+                {
+                    <option value="">Choose a market</option>
+                }
+                @foreach (var market in Model.Markets)
+                {
+                    <option value="@market.Code" selected="@(group?.MarketCode == market.Code)">@market.Name (@market.Code)@(market.IsActive ? "" : " - switched off")</option>
+                }
+            </select>
+            @if (Model.IsMarketFixed)
+            {
+                <div class="ox-small ox-muted" style="margin-top:6px;max-width:320px;">Fixed: this group already has campaigns. A group judges one market; create a separate group to compare another.</div>
+            }
+        </div>
+        <div class="field" style="min-width:260px;flex:1;">
+            <label for="oxGroupRegion">Region label (optional, up to 100 characters)</label>
+            <input id="oxGroupRegion" maxlength="100" value="@(group?.RegionLabel ?? "")" placeholder="For example South East England" />
+        </div>
+    </div>
+
+    @if (!isNew)
+    {
+        <div class="ox-section-label" style="margin-top:22px;">Campaigns of market @group!.MarketCode</div>
+        if (Model.Candidates.Count == 0)
+        {
+            <div class="empty-state"><p>No campaign is listed for market @group.MarketCode. A campaign appears here when its channel is Email (Campaigns &gt; Email settings) and its market is @group.MarketCode.</p></div>
+        }
+        else
+        {
+            <div class="ox-table-wrap">
+                <table class="data-table">
+                    <thead>
+                        <tr><th>Campaign</th><th>Status</th><th>Mode</th><th>In the group</th><th>Reason when excluded (up to 500 characters)</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var candidate in Model.Candidates)
+                        {
+                            var radioName = "oxMember" + candidate.CampaignId;
+                            var isExcluded = candidate.Membership == GroupMembership.Excluded;
+                            <tr class="ox-group-candidate" data-campaign-id="@candidate.CampaignId" data-campaign-name="@candidate.Name" data-initial="@candidate.Membership.ToString().ToLowerInvariant()">
+                                <td><b>@candidate.Name</b></td>
+                                <td><span class="pill pill-sm @OutreachReportFormat.CampaignStatusPill(candidate.Status)">@OutreachReportFormat.CampaignStatus(candidate.Status)</span></td>
+                                <td class="ox-small">@(candidate.IsDryRun ? "Dry run" : "Real")</td>
+                                <td style="white-space:nowrap;">
+                                    <label style="margin-right:12px;"><input type="radio" name="@radioName" value="included" checked="@(candidate.Membership == GroupMembership.Included)" onchange="oxGroupMembershipChanged(this)" /> Included</label>
+                                    <label style="margin-right:12px;"><input type="radio" name="@radioName" value="excluded" checked="@isExcluded" onchange="oxGroupMembershipChanged(this)" /> Excluded</label>
+                                    <label><input type="radio" name="@radioName" value="notchosen" checked="@(candidate.Membership == GroupMembership.NotChosen)" onchange="oxGroupMembershipChanged(this)" /> Not chosen</label>
+                                </td>
+                                <td style="min-width:260px;">
+                                    <input class="ox-exclusion-note" maxlength="500" style="width:100%;" value="@(candidate.ExclusionNote ?? "")"
+                                           placeholder="@(isExcluded ? "Why it is left out" : "—")" disabled="@(!isExcluded)" />
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+<div class="ox-note">Every campaign with the Email channel and this market is listed, whatever its status. A call campaign, or one with no market set, is not a candidate. A campaign left "not chosen" is simply not a candidate; an excluded one is shown in the report with its reason. Adding, removing or excluding a campaign is logged with your name and the time, and applies to the next report. Dry-run emails never count, even in an included campaign.</div>
+    }
+    else
+    {
+        <div class="ox-note">The market cannot change once the group has campaigns, so a group always compares campaigns of one market.</div>
+    }
+
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px;">
+        <button type="button" class="btn btn-primary" onclick="oxSaveGroup()">@(isNew ? "Save and choose campaigns" : "Save group")</button>
+        <a class="btn btn-secondary" href="@(isNew ? "/Outreach/EvaluationGroups" : "/Outreach/EvaluationGroup/" + group!.Id)">Cancel</a>
+    </div>
+</section>
+
+@await Html.PartialAsync("_OutreachHelp")
+
+@section Scripts {
+    <script src="~/js/outreach/outreach-reporting.js?v=1"></script>
+}

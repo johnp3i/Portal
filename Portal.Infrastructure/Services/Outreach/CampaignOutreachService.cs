@@ -56,6 +56,8 @@ public class CampaignOutreachService
     private readonly AuditEntryRepository _auditRepository;
     private readonly OutreachTransaction _transaction;
     private readonly OutreachOptions _options;
+    private readonly OutreachMarketService _marketService;
+    private readonly EvaluationGroupRepository _groupRepository;
 
     public CampaignOutreachService(
         ProspectCampaignRepository campaignRepository,
@@ -70,8 +72,12 @@ public class CampaignOutreachService
         OutreachProfileService profileService,
         AuditEntryRepository auditRepository,
         OutreachTransaction transaction,
-        OutreachOptions options)
+        OutreachOptions options,
+        OutreachMarketService marketService,
+        EvaluationGroupRepository groupRepository)
     {
+        _marketService = marketService;
+        _groupRepository = groupRepository;
         _transaction = transaction;
         _campaignRepository = campaignRepository;
         _prospectRepository = prospectRepository;
@@ -114,8 +120,10 @@ public class CampaignOutreachService
                 errors.Add($"Region label must be 1 to {MaxRegionLabelLength} characters.");
 
             var market = string.IsNullOrWhiteSpace(input.MarketCode) ? null : input.MarketCode.Trim().ToUpperInvariant();
-            if (market != null && !OutreachMarkets.IsValid(market))
-                errors.Add("Market must be UK, US or FR.");
+            if (market != null && market != campaign.MarketCode && await _marketService.FindActiveAsync(market) == null)
+                errors.Add("Market must be a market from the list, and it must be active.");
+            if (market != campaign.MarketCode && await _groupRepository.IsCampaignInAnyGroupAsync(businessId, campaignId))
+                errors.Add("The market cannot change while this campaign is in an evaluation group. Remove it from the group first.");
 
             if (input.WeeklyTarget is < 0 or > MaxWeeklyTarget)
                 errors.Add($"Weekly target must be between 0 and {MaxWeeklyTarget}.");

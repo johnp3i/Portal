@@ -42,6 +42,8 @@ public class OutreachController : Controller
     private readonly ColdOutreachLimitsService _limitsService;
     private readonly OutreachNavigationService _navigationService;
     private readonly FollowUpReviewService _followUpReviewService;
+    private readonly OutreachReportService _reportService;
+    private readonly OutreachMarketService _marketService;
     private readonly ILogger<OutreachController> _logger;
 
     public OutreachController(
@@ -65,8 +67,12 @@ public class OutreachController : Controller
         ColdOutreachLimitsService limitsService,
         OutreachNavigationService navigationService,
         FollowUpReviewService followUpReviewService,
+        OutreachReportService reportService,
+        OutreachMarketService marketService,
         ILogger<OutreachController> logger)
     {
+        _marketService = marketService;
+        _reportService = reportService;
         _followUpReviewService = followUpReviewService;
         _navigationService = navigationService;
         _limitsService = limitsService;
@@ -398,6 +404,7 @@ public class OutreachController : Controller
             EffectiveDailyLimit = OutreachSchedule.EffectiveDailyLimit(sender?.DailyCap ?? _options.MaxDailyCap, limits.EmailDailyLimit, _options.MaxDailyCap),
             SenderDailyCap = sender?.DailyCap,
             MarketPolicy = marketPolicy,
+            Markets = await _marketService.GetChoicesAsync(campaign.MarketCode),
             TestMailboxes = (await _campaignService.GetTestMailboxesAsync(BusinessId, id)).Select(m => m.EmailAddress).ToList(),
             ActivationProblems = campaign.OutreachChannel == OutreachChannel.Email
                 ? await _campaignService.FindActivationProblemsAsync(BusinessId, campaign)
@@ -540,6 +547,148 @@ public class OutreachController : Controller
         {
             _logger.LogError(ex, "Failed to approve follow-up {MessageId}", request?.MessageId);
             return Json(new { success = false, message = "The follow-up could not be approved. Please try again." });
+        }
+    }
+
+    // ================================================================== Reporting (task 23.3, mockup tabs 6 and 16)
+
+    /// <summary>Adds a campaign note from the campaign Overview page (R27.10, R27.11).</summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AxPostAddCampaignNote([FromBody] CampaignNoteRequest request)
+    {
+        try
+        {
+            if (request == null)
+                return Json(new { success = false, message = "Please reload the page and try again." });
+
+            var result = await _reportService.AddCampaignNoteAsync(BusinessId, request.CampaignId, request.Category, request.NoteText, UserId);
+            return Json(new { success = result.Success, message = result.Success ? "Note saved with your name and the time." : result.Message });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to add a note to campaign {CampaignId}", request?.CampaignId);
+            return Json(new { success = false, message = "The note could not be saved. Please try again." });
+        }
+    }
+
+    /// <summary>Saves the trials and paid subscriptions of a prospect; blank stays Unknown (R27.2 to R27.4).</summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AxPostSaveProspectAttribution([FromBody] ProspectAttributionRequest request)
+    {
+        try
+        {
+            if (request == null)
+                return Json(new { success = false, message = "Please reload the page and try again." });
+
+            var result = await _reportService.SaveAttributionAsync(BusinessId, request.ProspectId, request.TrialRegistrations,
+                request.ActivatedTrials, request.PaidSubscriptions, request.Note, UserId, DateTime.UtcNow);
+            return Json(new
+            {
+                success = result.Success,
+                message = result.Success ? "Saved with your name and the time. Blank fields stay Unknown." : result.Message
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to save the attribution of prospect {ProspectId}", request?.ProspectId);
+            return Json(new { success = false, message = "The results could not be saved. Please try again." });
+        }
+    }
+
+    /// <summary>The evaluation groups of the business, 15 per page, with their headline figures (mockup tab 16 C).</summary>
+    [HttpGet]
+    public async Task<IActionResult> EvaluationGroups(int page = 1)
+    {
+        try
+        {
+            var (rows, total, currentPage) = await _reportService.GetGroupsPageAsync(BusinessId, Math.Max(page, 1), DateOnly.FromDateTime(DateTime.UtcNow));
+            return View(new EvaluationGroupsViewModel
+            {
+                Rows = rows,
+                TotalCount = total,
+                Page = currentPage,
+                PageSize = Portal.Infrastructure.Repositories.Outreach.EvaluationGroupRepository.DefaultPageSize
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to load the evaluation groups");
+            TempData["Error"] = "The evaluation groups could not be loaded. Please try again.";
+            return RedirectToAction("Campaigns", "Prospecting");
+        }
+    }
+
+    /// <summary>Create (name, market, region) or edit a group with its campaign memberships (mockup tab 16 D).</summary>
+    [HttpGet]
+    public async Task<IActionResult> EvaluationGroupEdit(int? id)
+    {
+        try
+        {
+            var form = await _reportService.GetGroupFormAsync(BusinessId, id);
+            if (form == null)
+                return NotFound();
+            return View(form);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to load the evaluation group form {GroupId}", id);
+            TempData["Error"] = "The evaluation group could not be loaded. Please try again.";
+            return RedirectToAction(nameof(EvaluationGroups));
+        }
+    }
+
+    /// <summary>Saves a group and its memberships in one transaction; every change is audited (R27.14 to R27.18).</summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AxPostSaveEvaluationGroup([FromBody] SaveEvaluationGroupRequest request)
+    {
+        try
+        {
+            if (request == null)
+                return Json(new { success = false, message = "Please reload the page and try again." });
+
+            var memberships = new List<GroupMembershipInput>();
+            foreach (var item in request.Memberships ?? new List<GroupMembershipRequest>())
+            {
+                if (!Enum.TryParse<GroupMembership>(item.Membership, true, out var membership) || !Enum.IsDefined(membership))
+                    return Json(new { success = false, message = "A campaign has no valid choice. Reload the page and try again." });
+                memberships.Add(new GroupMembershipInput(item.CampaignId, membership, item.ExclusionNote));
+            }
+
+            var result = await _reportService.SaveGroupAsync(BusinessId, request.GroupId, request.Name, request.MarketCode,
+                request.RegionLabel, memberships, UserId);
+            return Json(new
+            {
+                success = result.Success,
+                message = result.Success ? "Saved. Each change is logged and applies to the next report; campaign results do not change." : result.Message,
+                groupId = result.Success ? result.Id : null
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to save evaluation group {GroupId}", request?.GroupId);
+            return Json(new { success = false, message = "The evaluation group could not be saved. Please try again." });
+        }
+    }
+
+    /// <summary>The group report: totals, per-campaign comparison and excluded candidates (mockup tab 6, R27.19 to R27.25).</summary>
+    [HttpGet]
+    public async Task<IActionResult> EvaluationGroup(int id)
+    {
+        try
+        {
+            var report = await _reportService.GetGroupReportAsync(BusinessId, id, DateOnly.FromDateTime(DateTime.UtcNow));
+            if (report == null)
+                return NotFound();
+            return View(report);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to load the report of evaluation group {GroupId}", id);
+            TempData["Error"] = "The group report could not be loaded. Please try again.";
+            return RedirectToAction(nameof(EvaluationGroups));
         }
     }
 

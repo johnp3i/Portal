@@ -501,6 +501,12 @@ public class DispatcherClaimIntegrationTests
 
         services.AddScoped(sp => new BusinessEnhancedModuleRepository(sp.GetRequiredService<PortalDbContext>()));
         services.AddScoped(sp => new CompliancePolicyRepository(sp.GetRequiredService<PortalDbContext>()));
+        services.AddScoped(sp => new OutreachMarketRepository(sp.GetRequiredService<PortalDbContext>()));
+        services.AddScoped(sp => new EvaluationGroupRepository(sp.GetRequiredService<PortalDbContext>()));
+        services.AddScoped<OutreachMarketService>();
+        services.AddScoped(sp => new OutreachMarketRepository(sp.GetRequiredService<PortalDbContext>()));
+        services.AddScoped(sp => new EvaluationGroupRepository(sp.GetRequiredService<PortalDbContext>()));
+        services.AddScoped<OutreachMarketService>();
         services.AddScoped(sp => new OutreachProfileRepository(sp.GetRequiredService<PortalDbContext>()));
         services.AddScoped(sp => new AuditEntryRepository(sp.GetRequiredService<PortalDbContext>()));
         services.AddScoped(sp => new SenderAccountRepository(sp.GetRequiredService<PortalDbContext>()));

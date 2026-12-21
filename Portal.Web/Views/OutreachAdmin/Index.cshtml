@@ -191,5 +191,6 @@ else
 @await Html.PartialAsync("_OutreachHelp")
 
 @section Scripts {
-    <script src="~/js/outreach/outreach-admin.js?v=5"></script>
+    <script>window.oxMarkets = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(ViewData["OutreachMarkets"] ?? new List<object>()));</script>
+    <script src="~/js/outreach/outreach-admin.js?v=6"></script>
 }

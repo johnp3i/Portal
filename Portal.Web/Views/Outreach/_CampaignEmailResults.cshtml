@@ -1,0 +1,118 @@
+@using Portal.Infrastructure.Entities.Outreach
+@using Portal.Infrastructure.Services.Outreach
+@using Portal.Web.Models.Outreach
+@model CampaignEmailResultsViewModel
+@* Email results card and campaign notes on the campaign Overview page (task 23.3, mockup tab 16 A, R27.1 to R27.11). *@
+@{
+    var culture = System.Globalization.CultureInfo.InvariantCulture;
+    var figures = Model.Results.Figures;
+    var notes = Model.Results;
+    var firstNote = notes.NotesTotal == 0 ? 0 : (notes.NotesPage - 1) * notes.NotesPageSize + 1;
+    var lastNote = Math.Min(notes.NotesPage * notes.NotesPageSize, notes.NotesTotal);
+    var unknownPaid = figures.PaidSubscriptions.UnknownProspects;
+
+    string NotesPageUrl(int page) => $"/Prospecting/CampaignDashboard/{Model.CampaignId}?notesPage={page.ToString(culture)}#oxCampaignNotes";
+    string Plural(int count, string one, string many) => count == 1 ? one : many;
+}
+
+<link rel="stylesheet" href="~/css/outreach.css?v=5" />
+
+<section class="glass card-pad" style="margin-top:22px;" id="oxEmailResults">
+    <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;">
+        <div class="ox-section-label" style="margin-bottom:0;">Email results · @Model.CampaignName</div>
+        <span class="ox-small ox-muted">Real emails only · report date @Model.ReportDate.ToString("ddd d MMM yyyy", culture) ·
+            <a href="#" class="ox-help-link" onclick="oxOpenHelp('oxHelpResults'); return false;">What these figures mean</a></span>
+    </div>
+
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:18px;margin-top:14px;">
+        <div class="glass" style="padding:20px 22px;border-radius:16px;">
+            <div style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.8px;color:#8a9bac;">Contacted</div>
+            <div style="font-family:'Manrope',sans-serif;font-size:30px;font-weight:800;color:#0D5EA6;letter-spacing:-1px;margin-top:4px;">@figures.Contacted</div>
+            <div style="font-size:13px;color:#5a6b7c;">unique @Plural(figures.Contacted, "prospect", "prospects") · @figures.AcceptedEmails @Plural(figures.AcceptedEmails, "email", "emails") accepted</div>
+        </div>
+        <div class="glass" style="padding:20px 22px;border-radius:16px;">
+            <div style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.8px;color:#8a9bac;">Replies</div>
+            <div style="font-family:'Manrope',sans-serif;font-size:30px;font-weight:800;color:#0D5EA6;letter-spacing:-1px;margin-top:4px;">@figures.Replies</div>
+            <div style="font-size:13px;color:#5a6b7c;">@figures.PositiveReplies positive · @figures.Questions @Plural(figures.Questions, "question", "questions") · @figures.NeutralReplies neutral · @figures.NegativeReplies negative</div>
+        </div>
+        <div class="glass" style="padding:20px 22px;border-radius:16px;">
+            <div style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.8px;color:#8a9bac;">Paid subscriptions</div>
+            <div style="font-family:'Manrope',sans-serif;font-size:30px;font-weight:800;color:#129867;letter-spacing:-1px;margin-top:4px;">@figures.PaidSubscriptions.Known</div>
+            <div style="font-size:13px;color:#5a6b7c;">trials @figures.TrialRegistrations.Known · activated @figures.ActivatedTrials.Known · @unknownPaid Unknown</div>
+        </div>
+        <div class="glass" style="padding:20px 22px;border-radius:16px;">
+            <div style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.8px;color:#8a9bac;">Conversion rate</div>
+            <div style="font-family:'Manrope',sans-serif;font-size:30px;font-weight:800;color:@(figures.ConversionRatePercent.HasValue ? "#0D5EA6" : "#8a9bac");letter-spacing:-1px;margin-top:4px;">@OutreachReportFormat.Conversion(figures)</div>
+            <div style="font-size:13px;color:#5a6b7c;">@OutreachReportFormat.Window(figures)</div>
+        </div>
+    </div>
+
+    <div style="display:flex;gap:28px;flex-wrap:wrap;margin-top:14px;font-size:14px;color:#5a6b7c;">
+        <div>Known bounces <b style="color:#1a2b3c;">@figures.Bounces</b></div>
+        <div>Opt-outs <b style="color:#1a2b3c;">@figures.OptOuts</b></div>
+        <div>Attribution entered <b style="color:#1a2b3c;">@figures.AttributionEntered of @figures.Contacted</b></div>
+    </div>
+
+    <div class="ox-note">Conversion = paid subscriptions ÷ unique prospects contacted, two decimals. A prospect counts once however many emails it received. "Unknown" means no attribution was entered for that prospect: it is left out of the paid, trial and activated figures, never counted as zero. The window runs from the first real accepted email to today. With nobody contacted yet the rate shows <b>Not available</b>, never 0%. Enter trials and paid subscriptions on each prospect's page.</div>
+</section>
+
+<section class="glass card-pad" style="margin-top:22px;" id="oxCampaignNotes" data-campaign-id="@Model.CampaignId">
+    <div class="ox-section-label">Campaign notes</div>
+    <div style="display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap;">
+        <div class="field" style="min-width:200px;">
+            <label for="oxNoteCategory">Category</label>
+            <select id="oxNoteCategory">
+                @foreach (var category in Enum.GetValues<CampaignNoteCategory>())
+                {
+                    <option value="@((byte)category)">@OutreachReportService.CategoryLabel(category)</option>
+                }
+            </select>
+        </div>
+        <div class="field" style="flex:1;min-width:280px;">
+            <label for="oxNoteText">Note (1 to 4,000 characters)</label>
+            <textarea id="oxNoteText" maxlength="4000" style="min-height:70px;" placeholder="What did you learn? For example an objection you keep hearing."></textarea>
+        </div>
+        <div style="padding-bottom:2px;">
+            <button type="button" class="btn btn-primary" onclick="oxAddCampaignNote()">Add note</button>
+        </div>
+    </div>
+
+    @if (notes.Notes.Count == 0)
+    {
+        <div class="empty-state" style="margin-top:14px;"><p>No notes for this campaign yet.</p></div>
+    }
+    else
+    {
+        <div class="ox-table-wrap" style="margin-top:14px;">
+            <table class="data-table">
+                <thead><tr><th>When (UTC)</th><th>Category</th><th>Note</th><th>By</th></tr></thead>
+                <tbody>
+                    @foreach (var note in notes.Notes)
+                    {
+                        var by = Model.UserNames.TryGetValue(note.CreatedByUserId, out var name) ? name : "Unknown user";
+                        <tr>
+                            <td style="white-space:nowrap;">@note.CreatedAtUtc.ToString("d MMM yyyy HH:mm", culture)</td>
+                            <td style="white-space:nowrap;"><span class="pill pill-sm @CampaignEmailResultsViewModel.CategoryPill(note.Category)">@OutreachReportService.CategoryLabel(note.Category).ToUpperInvariant()</span></td>
+                            <td class="ox-small" style="white-space:pre-wrap;max-width:560px;">@note.NoteText</td>
+                            <td class="ox-small">@by</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:18px;flex-wrap:wrap;gap:12px;">
+        <div style="font-size:14px;color:#5a6a7a;">@(notes.NotesTotal == 0 ? "Showing 0 of 0" : $"Showing {firstNote}-{lastNote} of {notes.NotesTotal}")</div>
+        <div style="display:flex;gap:6px;">
+            @if (notes.NotesPage > 1)
+            {
+                <a class="btn btn-secondary" style="padding:6px 12px;border-radius:8px;font-size:13px;font-weight:700;" href="@NotesPageUrl(notes.NotesPage - 1)">Previous</a>
+            }
+            @if (notes.NotesPage < notes.NotesTotalPages)
+            {
+                <a class="btn btn-secondary" style="padding:6px 12px;border-radius:8px;font-size:13px;font-weight:700;" href="@NotesPageUrl(notes.NotesPage + 1)">Next</a>
+            }
+        </div>
+    </div>
+</section>

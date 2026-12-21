@@ -271,6 +271,27 @@ public class EvaluationGroupRepository : OutreachRepositoryBase<EvaluationGroup>
 
     // ------------------------------------------------------------------ membership
 
+    /// <summary>True when the campaign is a member (included or excluded) of any group of the business.</summary>
+    public async Task<bool> IsCampaignInAnyGroupAsync(int businessId, int campaignId)
+    {
+        try
+        {
+            const string query = @"
+                SELECT COUNT(*)
+                FROM [outreach].[EvaluationGroupCampaign]
+                INNER JOIN [outreach].[EvaluationGroup]
+                        ON [outreach].[EvaluationGroup].[Id] = [outreach].[EvaluationGroupCampaign].[EvaluationGroupId]
+                WHERE [outreach].[EvaluationGroup].[BusinessId] = @BusinessId
+                  AND [outreach].[EvaluationGroupCampaign].[ProspectCampaignId] = @CampaignId";
+
+            return await ScalarAsync<int>(query, new SqlParameter("@BusinessId", businessId), new SqlParameter("@CampaignId", campaignId)) > 0;
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
     /// <summary>The campaigns of a group (included and excluded). The group's business is checked by the join.</summary>
     public async Task<List<EvaluationGroupCampaign>> GetMembersAsync(int businessId, int groupId)
     {

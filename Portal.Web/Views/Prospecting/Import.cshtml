@@ -157,9 +157,10 @@
                 <label for="aiMarket">Market (required)</label>
                 <select id="aiMarket" onchange="generateAiPrompt()">
                     <option value="">Select a market</option>
-                    <option value="UK">United Kingdom</option>
-                    <option value="US">United States</option>
-                    <option value="FR">France</option>
+                    @foreach (var market in (ViewBag.Markets as List<Portal.Infrastructure.Entities.Outreach.OutreachMarket>) ?? new List<Portal.Infrastructure.Entities.Outreach.OutreachMarket>())
+                    {
+                        <option value="@market.Code" data-name="@market.Name">@market.Name</option>
+                    }
                     <option value="OTHER">Other (cold calls only)</option>
                 </select>
             </div>
@@ -198,5 +199,5 @@
 </div>
 
 @section Scripts {
-    <script src="~/js/sales/prospecting.js?v=22"></script>
+    <script src="~/js/sales/prospecting.js?v=23"></script>
 }

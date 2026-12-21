@@ -33,7 +33,8 @@ public sealed record OutreachNavEntry(string Key, string Label, string StripLabe
 }
 
 /// <summary>
-/// The six email outreach entries, in one fixed order (mockup tab 15, option A1). The side menu and
+/// The seven email outreach entries, in one fixed order (mockup tab 15, option A1; Evaluation
+/// groups added by task 23.3, mockup tab 16). The side menu and
 /// the strip at the top of every outreach page both read this list.
 /// </summary>
 public static class OutreachNavigation
@@ -44,6 +45,7 @@ public static class OutreachNavigation
     public const string SuppressionKey = "suppression";
     public const string LimitsKey = "limits";
     public const string SendersKey = "senders";
+    public const string GroupsKey = "groups";
 
     private const string Svg = "<svg width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" viewBox=\"0 0 24 24\">";
 
@@ -66,6 +68,9 @@ public static class OutreachNavigation
             new[] { "Assistant" }, OutreachNavCount.None),
         new OutreachNavEntry(SendersKey, "Sender Accounts", "Sender accounts", "/Outreach/Senders",
             Svg + "<circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8\"/></svg>",
-            new[] { "Senders" }, OutreachNavCount.None)
+            new[] { "Senders" }, OutreachNavCount.None),
+        new OutreachNavEntry(GroupsKey, "Evaluation Groups", "Evaluation groups", "/Outreach/EvaluationGroups",
+            Svg + "<path d=\"M3 3v18h18\"/><path d=\"M7 15l4-4 3 3 5-6\"/></svg>",
+            new[] { "EvaluationGroups", "EvaluationGroup", "EvaluationGroupEdit" }, OutreachNavCount.None)
     };
 }

@@ -1,0 +1,99 @@
+@using Portal.Infrastructure.Services.Outreach
+@using Portal.Web.Models.Outreach
+@model EvaluationGroupsViewModel
+@{
+    ViewData["Title"] = "Evaluation groups";
+    var culture = System.Globalization.CultureInfo.InvariantCulture;
+    var first = Model.TotalCount == 0 ? 0 : (Model.Page - 1) * Model.PageSize + 1;
+    var last = Math.Min(Model.Page * Model.PageSize, Model.TotalCount);
+    string PageUrl(int page) => "/Outreach/EvaluationGroups?page=" + page.ToString(culture);
+}
+
+@section Head {
+    <link rel="stylesheet" href="~/css/outreach.css?v=5" />
+}
+
+<div class="topbar">
+    <div>
+        <div class="eyebrow"><span class="dot"></span> Prospecting · Email outreach</div>
+        <h1 class="topbar-heading">Evaluation groups</h1>
+        <p class="topbar-subtitle">Judge the conversion hypothesis per region across several campaigns of the same market. A campaign can be in more than one group; the campaign's own results never change.</p>
+    </div>
+    <div style="display:flex;gap:8px;flex-shrink:0;">
+        <button type="button" class="btn btn-secondary" style="white-space:nowrap;" onclick="oxOpenHelp('oxHelpGroups')">? How evaluation groups work</button>
+        <a class="btn btn-primary" style="white-space:nowrap;" href="/Outreach/EvaluationGroupEdit">+ New evaluation group</a>
+    </div>
+</div>
+
+@await Html.PartialAsync("_OutreachStrip", OutreachNavigation.GroupsKey)
+
+<section class="glass card-pad">
+    @if (Model.Rows.Count == 0)
+    {
+        <div class="empty-state">
+            <p>No evaluation groups yet. Create one to judge several campaigns of a market together.</p>
+            <a class="btn btn-primary" href="/Outreach/EvaluationGroupEdit">+ New evaluation group</a>
+        </div>
+    }
+    else
+    {
+        <div class="ox-table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr><th>Group</th><th>Market</th><th>Region</th><th style="text-align:right;">Campaigns</th><th style="text-align:right;">Contacted</th><th style="text-align:right;">Paid</th><th>Conversion</th><th></th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in Model.Rows)
+                    {
+                        <tr>
+                            <td><b>@row.Group.Name</b></td>
+                            <td>@row.Group.MarketCode</td>
+                            <td class="ox-small">@(row.Group.RegionLabel ?? "—")</td>
+                            <td style="text-align:right;white-space:nowrap;">
+                                @row.Included
+                                @if (row.Excluded > 0)
+                                {
+                                    <span class="ox-small ox-muted">(@row.Excluded excluded)</span>
+                                }
+                            </td>
+                            <td style="text-align:right;">@row.Figures.Contacted</td>
+                            <td style="text-align:right;">@row.Figures.PaidSubscriptions.Known</td>
+                            <td style="white-space:nowrap;">
+                                @if (row.Figures.ConversionRatePercent.HasValue)
+                                {
+                                    <b>@OutreachReportFormat.Conversion(row.Figures)</b>
+                                    <span class="ox-small ox-muted">@OutreachReportFormat.Window(row.Figures)</span>
+                                }
+                                else
+                                {
+                                    <span class="ox-muted">Not available</span>
+                                }
+                            </td>
+                            <td style="text-align:right;white-space:nowrap;">
+                                <a class="btn btn-primary btn-sm" href="/Outreach/EvaluationGroup/@row.Group.Id">Open report</a>
+                                <a class="btn btn-secondary btn-sm" style="margin-left:6px;" href="/Outreach/EvaluationGroupEdit/@row.Group.Id">Edit</a>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:18px;flex-wrap:wrap;gap:12px;">
+        <div style="font-size:14px;color:#5a6a7a;">@(Model.TotalCount == 0 ? "Showing 0 of 0" : $"Showing {first}-{last} of {Model.TotalCount}")</div>
+        <div style="display:flex;gap:6px;">
+            @if (Model.Page > 1)
+            {
+                <a class="btn btn-secondary" style="padding:6px 12px;border-radius:8px;font-size:13px;font-weight:700;" href="@PageUrl(Model.Page - 1)">Previous</a>
+            }
+            @if (Model.Page < Model.TotalPages)
+            {
+                <a class="btn btn-secondary" style="padding:6px 12px;border-radius:8px;font-size:13px;font-weight:700;" href="@PageUrl(Model.Page + 1)">Next</a>
+            }
+        </div>
+    </div>
+    <div class="ox-note">Figures count real emails only. A prospect contacted in more than one included campaign counts once in the group. Conversion = paid subscriptions ÷ unique prospects contacted.</div>
+</section>
+
+@await Html.PartialAsync("_OutreachHelp")

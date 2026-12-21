@@ -9,8 +9,10 @@ namespace Portal.Infrastructure.Services.Sales;
 /// </summary>
 public interface IProspectCampaignService
 {
-    Task<ServiceResult> CreateCampaignAsync(CreateProspectCampaignRequest request);
-    Task<ServiceResult> UpdateCampaignAsync(UpdateProspectCampaignRequest request);
+    /// <summary>Creates a campaign; <paramref name="ownerUserId"/> is the marketer who runs it (the creator by default).</summary>
+    Task<ServiceResult> CreateCampaignAsync(CreateProspectCampaignRequest request, string? ownerUserId = null);
+    /// <summary>Updates a campaign. A changed marketer or market is audited with <paramref name="actedByUserId"/>.</summary>
+    Task<ServiceResult> UpdateCampaignAsync(UpdateProspectCampaignRequest request, string? actedByUserId = null, bool isSuperAdmin = false);
     Task<List<ProspectCampaignListDto>> GetCampaignsAsync();
     Task<ProspectCampaignDashboardDto?> GetDashboardAsync(int campaignId);
 

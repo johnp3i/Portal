@@ -33,13 +33,31 @@ public class ProspectCampaignService : IProspectCampaignService
         [1] = "Positive", [2] = "Neutral", [3] = "Negative"
     };
 
+    private readonly Portal.Infrastructure.Services.Outreach.OutreachMarketService _marketService;
+    private readonly Portal.Infrastructure.Repositories.Outreach.EvaluationGroupRepository _groupRepository;
+    private readonly UserNameResolver _userNameResolver;
+    private readonly Portal.Infrastructure.Repositories.Outreach.AuditEntryRepository _auditRepository;
+    private readonly Portal.Infrastructure.Services.Outreach.OutreachTransaction _transaction;
+
+    private const string AuditEntity = "Campaign";
+
     public ProspectCampaignService(
         ProspectCampaignRepository campaignRepository,
         ProspectActivityRepository activityRepository,
         ISalesProductService productService,
         IActivityTypeLookupService activityTypeLookup,
-        ICurrentTenantService tenantService)
+        ICurrentTenantService tenantService,
+        Portal.Infrastructure.Services.Outreach.OutreachMarketService marketService,
+        Portal.Infrastructure.Repositories.Outreach.EvaluationGroupRepository groupRepository,
+        UserNameResolver userNameResolver,
+        Portal.Infrastructure.Repositories.Outreach.AuditEntryRepository auditRepository,
+        Portal.Infrastructure.Services.Outreach.OutreachTransaction transaction)
     {
+        _userNameResolver = userNameResolver;
+        _auditRepository = auditRepository;
+        _transaction = transaction;
+        _marketService = marketService;
+        _groupRepository = groupRepository;
         _campaignRepository = campaignRepository;
         _activityRepository = activityRepository;
         _productService = productService;
@@ -50,11 +68,21 @@ public class ProspectCampaignService : IProspectCampaignService
     internal static string CampaignStatusName(byte status)
         => CampaignStatusNames.TryGetValue(status, out var name) ? name : "Unknown";
 
-    public async Task<ServiceResult> CreateCampaignAsync(CreateProspectCampaignRequest request)
+    public async Task<ServiceResult> CreateCampaignAsync(CreateProspectCampaignRequest request, string? ownerUserId = null)
     {
         try
         {
             var businessId = _tenantService.CurrentBusinessId;
+
+            // The market comes from [outreach].[Market]; the free-text column is kept in step with its name.
+            var market = await _marketService.FindActiveAsync(request.MarketCode);
+            if (!string.IsNullOrWhiteSpace(request.MarketCode) && market == null)
+                return ServiceResult.Fail("Choose a market from the list.");
+
+            // The marketer is the creator unless another active user of the business is chosen.
+            var owner = string.IsNullOrWhiteSpace(request.OwnerUserId) ? ownerUserId : request.OwnerUserId.Trim();
+            if (owner != null && owner != ownerUserId && !await IsActiveUserAsync(owner))
+                return ServiceResult.Fail("Choose a marketer from the list of active users.");
 
             if (string.IsNullOrWhiteSpace(request.Name))
                 return ServiceResult.Fail("Campaign name is required.");
@@ -71,7 +99,9 @@ public class ProspectCampaignService : IProspectCampaignService
                 Name = request.Name.Trim(),
                 SalesProductId = request.SalesProductId,
                 Description = request.Description,
-                Market = request.Market,
+                Market = market?.Name,
+                MarketCode = market?.Code,
+                OwnerUserId = owner,
                 StartDate = request.StartDate,
                 EndDate = request.EndDate,
                 WeeklyCallTarget = request.WeeklyCallTarget,
@@ -88,7 +118,7 @@ public class ProspectCampaignService : IProspectCampaignService
         }
     }
 
-    public async Task<ServiceResult> UpdateCampaignAsync(UpdateProspectCampaignRequest request)
+    public async Task<ServiceResult> UpdateCampaignAsync(UpdateProspectCampaignRequest request, string? actedByUserId = null, bool isSuperAdmin = false)
     {
         try
         {
@@ -113,14 +143,94 @@ public class ProspectCampaignService : IProspectCampaignService
             existing.Name = request.Name.Trim();
             existing.SalesProductId = request.SalesProductId;
             existing.Description = request.Description;
-            existing.Market = request.Market;
+
+            // An unchanged market is always accepted (it may have been switched off since). A
+            // changed one must be active, and cannot change while the campaign is in an evaluation
+            // group, because a group judges one market. Blank keeps a legacy free-text market as it is.
+            var requestedCode = string.IsNullOrWhiteSpace(request.MarketCode) ? null : request.MarketCode.Trim().ToUpperInvariant();
+            var oldMarketCode = existing.MarketCode;
+            var oldOwnerUserId = existing.OwnerUserId;
+            if (requestedCode != existing.MarketCode)
+            {
+                if (requestedCode != null)
+                {
+                    var chosen = await _marketService.FindActiveAsync(requestedCode);
+                    if (chosen == null)
+                        return ServiceResult.Fail("Choose a market from the list.");
+                    existing.Market = chosen.Name;
+                    existing.MarketCode = chosen.Code;
+                }
+                else
+                {
+                    existing.Market = null;
+                    existing.MarketCode = null;
+                }
+
+                if (await _groupRepository.IsCampaignInAnyGroupAsync(businessId, existing.Id))
+                    return ServiceResult.Fail("The market cannot change while this campaign is in an evaluation group. Remove it from the group first.");
+            }
+            // A changed marketer needs both confirmations of the form (checked again here), an active user of the business, and is audited.
+            var requestedOwner = string.IsNullOrWhiteSpace(request.OwnerUserId) ? existing.OwnerUserId : request.OwnerUserId.Trim();
+            var isOwnerChanged = requestedOwner != existing.OwnerUserId;
+            if (isOwnerChanged)
+            {
+                // Who may change it: anyone while no marketer is set; afterwards only the current
+                // marketer, an owner of the business, or a Super Admin.
+                if (existing.OwnerUserId != null
+                    && existing.OwnerUserId != actedByUserId
+                    && !isSuperAdmin
+                    && !await _userNameResolver.IsBusinessOwnerAsync(actedByUserId))
+                    return ServiceResult.Fail("Only the current marketer, an owner of the business or a Super Admin can change the marketer. Nothing was saved.");
+
+                if (!request.IsMarketerChangeConfirmed)
+                    return ServiceResult.Fail("Changing the marketer needs both confirmations. Nothing was saved.");
+                if (!await IsActiveUserAsync(requestedOwner!))
+                    return ServiceResult.Fail("Choose a marketer from the list of active users.");
+                existing.OwnerUserId = requestedOwner;
+            }
+
             existing.StartDate = request.StartDate;
             existing.EndDate = request.EndDate;
             existing.WeeklyCallTarget = request.WeeklyCallTarget;
             existing.Status = request.Status;
             existing.Notes = request.Notes;
 
-            await _campaignRepository.UpdateAsync(existing);
+            var isMarketChanged = existing.MarketCode != oldMarketCode;
+            if (!isOwnerChanged && !isMarketChanged)
+            {
+                await _campaignRepository.UpdateAsync(existing);
+                return ServiceResult.Ok();
+            }
+
+            var names = isOwnerChanged
+                ? await _userNameResolver.ResolveNamesAsync(new[] { oldOwnerUserId, existing.OwnerUserId })
+                : new Dictionary<string, string>();
+            string NameOf(string? userId) => userId == null ? "nobody" : names.TryGetValue(userId, out var name) ? name : "unknown user";
+
+            await _transaction.RunAsync(async () =>
+            {
+                await _campaignRepository.UpdateAsync(existing);
+                if (isOwnerChanged)
+                    await _auditRepository.InsertAsync(new Portal.Infrastructure.Entities.Outreach.AuditEntry
+                    {
+                        BusinessId = businessId,
+                        EntityType = AuditEntity,
+                        EntityId = existing.Id,
+                        ActionType = "MarketerChanged",
+                        ActedByUserId = actedByUserId,
+                        Detail = $"Marketer: {NameOf(oldOwnerUserId)} -> {NameOf(existing.OwnerUserId)}."
+                    });
+                if (isMarketChanged)
+                    await _auditRepository.InsertAsync(new Portal.Infrastructure.Entities.Outreach.AuditEntry
+                    {
+                        BusinessId = businessId,
+                        EntityType = AuditEntity,
+                        EntityId = existing.Id,
+                        ActionType = "MarketChanged",
+                        ActedByUserId = actedByUserId,
+                        Detail = $"Market: {oldMarketCode ?? "none"} -> {existing.MarketCode ?? "none"}."
+                    });
+            });
             return ServiceResult.Ok();
         }
         catch (Exception ex)
@@ -128,6 +238,10 @@ public class ProspectCampaignService : IProspectCampaignService
             throw;
         }
     }
+
+    /// <summary>True when the user is an active member of the current business.</summary>
+    private async Task<bool> IsActiveUserAsync(string userId) =>
+        (await _userNameResolver.GetActiveUsersAsync()).Any(user => user.UserId == userId);
 
     public async Task<List<ProspectCampaignListDto>> GetCampaignsAsync()
     {
@@ -155,6 +269,8 @@ public class ProspectCampaignService : IProspectCampaignService
                     SalesProductId = c.SalesProductId,
                     ProductName = c.SalesProductId.HasValue && productNames.TryGetValue(c.SalesProductId.Value, out var pn) ? pn : null,
                     Market = c.Market,
+                    MarketCode = c.MarketCode,
+                    OwnerUserId = c.OwnerUserId,
                     StartDate = c.StartDate,
                     EndDate = c.EndDate,
                     WeeklyCallTarget = c.WeeklyCallTarget,

@@ -3,6 +3,9 @@ using Portal.Infrastructure.Data;
 
 namespace Portal.Infrastructure.Services;
 
+/// <summary>An active user of a business, with the full name shown in pickers.</summary>
+public record BusinessUserOption(string UserId, string DisplayName);
+
 /// <summary>
 /// Batch-resolves UserIds to display names from MembershipDbContext.
 /// Format: "{FirstName} {LastInitial}." — e.g., "John P."
@@ -56,6 +59,52 @@ public class UserNameResolver
             }
 
             return result;
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    /// <summary>True when the user is an active owner of the current business.</summary>
+    public async Task<bool> IsBusinessOwnerAsync(string? userId)
+    {
+        try
+        {
+            if (string.IsNullOrEmpty(userId))
+                return false;
+
+            var businessId = _tenantService.CurrentBusinessId;
+            return await _membershipDbContext.UserBusinesses
+                .AnyAsync(ub => ub.BusinessId == businessId && ub.UserId == userId && ub.IsOwner && ub.IsActive);
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    /// <summary>The active users of the current business, by name, for pickers such as the campaign marketer.</summary>
+    public async Task<List<BusinessUserOption>> GetActiveUsersAsync()
+    {
+        try
+        {
+            var businessId = _tenantService.CurrentBusinessId;
+
+            var users = await _membershipDbContext.UserBusinesses
+                .Include(ub => ub.User)
+                .Where(ub => ub.BusinessId == businessId && ub.IsActive)
+                .Select(ub => new { ub.UserId, ub.User.FirstName, ub.User.LastName, ub.User.Email })
+                .ToListAsync();
+
+            return users
+                .Select(user =>
+                {
+                    var fullName = $"{user.FirstName} {user.LastName}".Trim();
+                    return new BusinessUserOption(user.UserId, fullName.Length > 0 ? fullName : user.Email ?? "User");
+                })
+                .OrderBy(option => option.DisplayName, StringComparer.OrdinalIgnoreCase)
+                .ToList();
         }
         catch (Exception ex)
         {

@@ -46,6 +46,14 @@
         document.getElementById('campaignModalTitle').textContent = 'New Campaign';
         document.getElementById('campaignId').value = '';
         ['campaignName', 'campaignMarket', 'campaignNotes'].forEach(function (id) { document.getElementById(id).value = ''; });
+        setMarketOptionsVisible(null);
+        // A new campaign is run by its creator unless another user is chosen.
+        var newMarketer = document.getElementById('campaignMarketer');
+        setMarketerOptions(newMarketer, '');
+        newMarketer.value = newMarketer.dataset.defaultUserId || '';
+        newMarketer.dataset.original = '';
+        newMarketer.disabled = false;
+        newMarketer.title = '';
         document.getElementById('campaignProduct').value = '';
         document.getElementById('campaignStart').value = '';
         document.getElementById('campaignEnd').value = '';
@@ -54,12 +62,56 @@
         document.getElementById('campaignModal').style.display = 'flex';
     };
 
-    window.editCampaign = function (id, name, productId, market, start, end, target, status) {
+    // A market that was switched off stays selectable only on a campaign that already uses it.
+    function setMarketOptionsVisible(currentCode) {
+        var select = document.getElementById('campaignMarket');
+        Array.prototype.forEach.call(select.options, function (option) {
+            if (option.dataset.inactive !== '1') return;
+            var inUse = currentCode && option.value === currentCode;
+            option.hidden = !inUse;
+            option.disabled = !inUse;
+        });
+    }
+
+    function escapeHtmlText(text) {
+        var span = document.createElement('span');
+        span.textContent = text || '';
+        return span.innerHTML;
+    }
+
+    // Marketer list: a user who is no longer active is selectable only on a campaign they already run,
+    // and "Not set" is offered only while the campaign has no marketer (a blank never clears one).
+    function setMarketerOptions(select, currentUserId) {
+        Array.prototype.forEach.call(select.options, function (option) {
+            if (option.dataset.inactive === '1') {
+                var inUse = currentUserId && option.value === currentUserId;
+                option.hidden = !inUse;
+                option.disabled = !inUse;
+            } else if (option.value === '') {
+                option.hidden = !!currentUserId;
+            }
+        });
+    }
+
+    function marketerName(select) {
+        var option = select.selectedOptions && select.selectedOptions[0];
+        return option && option.dataset.name ? option.dataset.name : 'nobody';
+    }
+
+    window.editCampaign = function (id, name, productId, market, start, end, target, status, ownerUserId, canChangeMarketer) {
         document.getElementById('campaignModalTitle').textContent = 'Edit Campaign';
         document.getElementById('campaignId').value = id;
         document.getElementById('campaignName').value = name || '';
         document.getElementById('campaignProduct').value = productId === null || productId === undefined ? '' : productId;
+        setMarketOptionsVisible(market);
         document.getElementById('campaignMarket').value = market || '';
+        var marketer = document.getElementById('campaignMarketer');
+        setMarketerOptions(marketer, ownerUserId || '');
+        marketer.value = ownerUserId || '';
+        marketer.dataset.original = ownerUserId || '';
+        marketer.dataset.originalName = marketerName(marketer);
+        marketer.disabled = canChangeMarketer === false;
+        marketer.title = marketer.disabled ? 'Only the current marketer, an owner of the business or a Super Admin can change this.' : '';
         document.getElementById('campaignStart').value = start || '';
         document.getElementById('campaignEnd').value = end || '';
         document.getElementById('campaignTarget').value = target != null ? target : 0;
@@ -77,13 +129,34 @@
         var payload = {
             name: val('campaignName'),
             salesProductId: num('campaignProduct'),
-            market: strOrNull('campaignMarket'),
+            marketCode: strOrNull('campaignMarket'),
             startDate: strOrNull('campaignStart'),
             endDate: strOrNull('campaignEnd'),
             weeklyCallTarget: parseInt(val('campaignTarget') || '0', 10),
-            notes: strOrNull('campaignNotes')
+            notes: strOrNull('campaignNotes'),
+            ownerUserId: strOrNull('campaignMarketer')
         };
         if (!payload.name) { warn('Campaign name is required.'); return; }
+
+        // Changing the marketer of an existing campaign needs two confirmations (the server checks the flag).
+        var marketerSelect = document.getElementById('campaignMarketer');
+        if (id && payload.ownerUserId && payload.ownerUserId !== (marketerSelect.dataset.original || '')) {
+            var fromName = marketerSelect.dataset.original ? marketerSelect.dataset.originalName : 'nobody';
+            var toName = marketerName(marketerSelect);
+            var first = await Swal.fire({
+                title: 'Change the marketer?',
+                html: 'This campaign is run by <b>' + escapeHtmlText(fromName) + '</b>. It will move to <b>' + escapeHtmlText(toName) + '</b>.',
+                icon: 'question', showCancelButton: true, confirmButtonText: 'Continue', cancelButtonText: 'Cancel', confirmButtonColor: '#0D5EA6'
+            });
+            if (!first.isConfirmed) return;
+            var second = await Swal.fire({
+                title: 'Please confirm again',
+                html: 'Marketer: <b>' + escapeHtmlText(fromName) + '</b> &rarr; <b>' + escapeHtmlText(toName) + '</b>.<br>The change is recorded in the audit trail with your name and the time.',
+                icon: 'warning', showCancelButton: true, confirmButtonText: 'Yes, change the marketer', cancelButtonText: 'Cancel', confirmButtonColor: '#C24A4A'
+            });
+            if (!second.isConfirmed) return;
+            payload.isMarketerChangeConfirmed = true;
+        }
 
         var url = '/Prospecting/AxPostCreateCampaign';
         if (id) {
@@ -705,7 +778,12 @@
 
     // Research fields that an Email campaign always needs (R9.2). They are locked on for email.
     var AI_EMAIL_MANDATORY = ['email', 'website', 'evidence', 'source', 'legal'];
-    var AI_MARKET_NAMES = { UK: 'United Kingdom', US: 'United States', FR: 'France', OTHER: '' };
+    // The market names come from the options of the list (the [outreach].[Market] table).
+    function aiMarketName() {
+        var select = document.getElementById('aiMarket');
+        var option = select && select.selectedOptions && select.selectedOptions[0];
+        return option && option.dataset.name ? option.dataset.name : '';
+    }
 
     function aiFieldBoxes() {
         return Array.prototype.slice.call(document.querySelectorAll('#aiFields input[data-ai-field]'));
@@ -737,7 +815,7 @@
         var market = val('aiMarket');
         if (!market) return 'Please select a market before generating the prompt.';
         if (market === 'OTHER' && val('aiChannel') !== 'call')
-            return 'Email outreach is only available for the United Kingdom, United States and France. Choose one of those markets or switch to cold calls.';
+            return 'Email outreach is only available for the markets in the list. Choose one of them or switch to cold calls.';
         return null;
     }
     window.closeAiModal = function () {
@@ -757,7 +835,7 @@
 
         var isEmail = val('aiChannel') !== 'call';
         var market = val('aiMarket');
-        var marketName = AI_MARKET_NAMES[market] || '';
+        var marketName = aiMarketName();
         var industry = (val('aiIndustry') || '[your product]').trim();
         var region = (val('aiRegion') || '').trim();
         var desc = (val('aiDesc') || '[who you want to reach]').trim();

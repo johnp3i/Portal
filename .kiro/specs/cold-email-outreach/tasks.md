@@ -419,21 +419,25 @@ All new code follows the workspace rules: full table names with no aliases in SQ
     - `Unit/Outreach/FollowUpServiceTests`: a follow-up becomes due exactly after the configured business days, skipping weekends; any reply outcome, an opt-out or an Unknown message keeps it from becoming due; review approval needs both confirmations; an approval expires at 23:59:59 of the recipient-local day and the follow-up returns to DueForReview; an expired or missing review approval is Cancelled by the claim check
     - _Requirements: 15.5, 22.9, 22.11, 22.12, 22.13, 22.14_
 
-- [ ] 23. Phase B: reporting
+- [x] 23. Phase B: reporting
   - [x] 23.1 Migration `239_CreateOutreachReportingTables.sql`
     - Done: `[outreach].[ProspectAttribution]` (unique per prospect, counts NULL = Unknown, CHECK >= 0), `[outreach].[CampaignNote]` with the static lookup `[outreach].[CampaignNoteCategoryType]` (Objections, Reply patterns, Onboarding friction, Support requests), `[outreach].[EvaluationGroup]` (name unique per business, market UK/US/FR, optional region) and `[outreach].[EvaluationGroupCampaign]` (unique per group and campaign, IsIncluded, ExclusionNote only when excluded). Entities in `OutreachReportingEntities.cs`, `CampaignNoteCategory` enum, DbSets, repositories in `OutreachReportingRepositories.cs` registered in `Program.cs`; 239 added to the SQL test fixture
     - Idempotent script for `ProspectAttribution`, `CampaignNote`, `EvaluationGroup` and `EvaluationGroupCampaign`, with their entities, DbSet registration and repositories
     - _Requirements: 27.2, 27.10, 27.14, 27.16_
 
-  - [ ] 23.2 Checkpoint - Apply migration 239
+  - [x] 23.2 Checkpoint - Apply migration 239
+    - Done: applied locally and run a second time without errors; the build succeeded
     - The founder applies 239 to the local database and runs it a second time to confirm idempotency
 
-  - [ ] 23.3 Implement reports, attribution, notes and evaluation groups
+  - [x] 23.3 Implement reports, attribution, notes and evaluation groups
     - `OutreachReportService` (campaign figures, conversion rate with window and Not available rule, dry-run exclusion), attribution entry with Unknown handling, campaign notes, Evaluation_Group create, membership with audit and exclusion reasons, group report with the once-per-group prospect count and the side-by-side comparison, pages and navigation following mockup tab 6 and reuse of existing Prospecting reports where they apply
+    - Done as (mockup tab 16): `OutreachReportCalculator` (pure figures), `OutreachReportRepository` (real messages only), `OutreachReportService`. The Email results card and campaign notes are on the existing campaign Overview page (`_CampaignEmailResults` partial, email campaigns of an entitled business only); the Results card (attribution) is on the prospect page once a real email was accepted; Evaluation groups is the seventh outreach menu and strip entry (`EvaluationGroups`, `EvaluationGroupEdit`, `EvaluationGroup`). A new group saves name, market and region first, then its campaigns are chosen; memberships are checked against the market being saved, so a market change can never bring in a campaign of the old market. Help: `oxHelpResults`, `oxHelpGroups`. JS `outreach-reporting.js`
+    - Review follow-up (migration `243_CreateOutreachMarketTable.sql`, to be applied by the founder, also in production): the hard-coded markets (UK, US, FR) became the editable table `[outreach].[Market]` (UK, US, Australia and the 27 EU states, with `IsActive` and `SortOrder`). The three CHECK constraints became foreign keys. Campaign form, Email settings, compliance policies, evaluation groups and the import prompt helper read the table; a campaign cannot change market while it is in an evaluation group. The Campaigns list also gained a Marketer column (campaign owner, set to the creator for new campaigns) and a fixed-slot action layout
     - _Requirements: 27.1 to 27.26_
 
-  - [ ] 23.4 Write tests for the report figures
+  - [x] 23.4 Write tests for the report figures
     - `Unit/Outreach/OutreachReportCalculatorTests` on the pure figure calculation: conversion is paid divided by unique contacted rounded to 2 decimals; zero contacted gives Not available, never 0 percent; dry-run messages are excluded from every figure; a prospect contacted in two included campaigns counts once in the group; Unknown attribution is excluded from the numerator; the observation window starts at the first Accepted non-dry-run message
+    - Done: the unit tests above plus `ParseCount`, and `Integration/Outreach/OutreachReportIntegrationTests` (real accepted emails only, dry run and drafts never count; Not available with nobody contacted; attribution blank = Unknown, invalid rejects the whole save, audited, tenant-scoped; notes validation and order; group market fixed, exclusion reason length, every change audited; market change without campaigns; group report totals, comparison and excluded reasons). 398 tests pass
     - _Requirements: 27.4 to 27.9, 27.21 to 27.24_
 
 - [ ] 24. Phase B: closing

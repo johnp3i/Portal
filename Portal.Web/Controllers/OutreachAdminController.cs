@@ -46,6 +46,7 @@ public class OutreachAdminController : Controller
     private readonly CompliancePolicyService _policyService;
     private readonly OutreachSettingsService _settingsService;
     private readonly Portal.Infrastructure.Services.UserNameResolver _userNameResolver;
+    private readonly OutreachMarketService _marketService;
     private readonly ILogger<OutreachAdminController> _logger;
 
     public OutreachAdminController(
@@ -54,8 +55,10 @@ public class OutreachAdminController : Controller
         CompliancePolicyService policyService,
         OutreachSettingsService settingsService,
         Portal.Infrastructure.Services.UserNameResolver userNameResolver,
+        OutreachMarketService marketService,
         ILogger<OutreachAdminController> logger)
     {
+        _marketService = marketService;
         _settingsService = settingsService;
         _userNameResolver = userNameResolver;
         _policyService = policyService;
@@ -75,6 +78,9 @@ public class OutreachAdminController : Controller
         try
         {
             var model = await _adminService.GetOverviewAsync();
+            ViewData["OutreachMarkets"] = (await _marketService.GetActiveAsync())
+                .Select(market => new { code = market.Code, name = market.Name })
+                .ToList();
 
             // The settings section must never hide the rest of the page.
             try

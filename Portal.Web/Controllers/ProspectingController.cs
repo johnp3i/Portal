@@ -142,10 +142,28 @@ public class ProspectingController : Controller
 
     [HttpGet]
     public async Task<IActionResult> Campaigns(
-        [FromServices] Portal.Infrastructure.Services.Outreach.OutreachNavigationService outreachNavigation)
+        [FromServices] Portal.Infrastructure.Services.Outreach.OutreachNavigationService outreachNavigation,
+        [FromServices] Portal.Infrastructure.Services.Outreach.OutreachMarketService marketService,
+        [FromServices] Portal.Infrastructure.Services.UserNameResolver userNameResolver)
     {
         var campaigns = await _campaignService.GetCampaignsAsync();
+        ViewBag.CurrentUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
         ViewBag.Products = await _productService.GetActiveProductsAsync();
+
+        // The market list for the campaign form and the marketer names for the table. Either one
+        // failing must not hide the campaigns themselves.
+        try
+        {
+            ViewBag.Markets = await marketService.GetAllAsync();
+            ViewBag.MarketerNames = await userNameResolver.ResolveNamesAsync(campaigns.Select(campaign => campaign.OwnerUserId));
+            ViewBag.BusinessUsers = await userNameResolver.GetActiveUsersAsync();
+            ViewBag.IsMarketerAdmin = User.IsInRole("SuperAdmin")
+                || await userNameResolver.IsBusinessOwnerAsync(User.FindFirstValue(ClaimTypes.NameIdentifier));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Markets or marketer names could not be loaded for the Campaigns page.");
+        }
         var isOutreachEntitled = await IsOutreachEntitledAsync();
         ViewBag.IsOutreachEntitled = isOutreachEntitled;
 
@@ -169,13 +187,45 @@ public class ProspectingController : Controller
     }
 
     [HttpGet]
-    public async Task<IActionResult> CampaignDashboard(int id)
+    public async Task<IActionResult> CampaignDashboard(int id,
+        [FromServices] Portal.Infrastructure.Services.Outreach.CampaignOutreachService outreachCampaignService,
+        [FromServices] Portal.Infrastructure.Services.Outreach.OutreachReportService reportService,
+        [FromServices] Portal.Infrastructure.Services.UserNameResolver userNameResolver,
+        int notesPage = 1)
     {
         var dashboard = await _campaignService.GetDashboardAsync(id);
         if (dashboard == null)
             return NotFound();
 
         ViewBag.Products = await _productService.GetActiveProductsAsync();
+
+        // Email results and campaign notes (task 23.3, mockup tab 16 A): email campaigns of an
+        // entitled business only. A failure here hides the cards, never the Overview page.
+        if (await IsOutreachEntitledAsync() && int.TryParse(User.FindFirstValue("BusinessId"), out var businessId))
+        {
+            try
+            {
+                var campaign = await outreachCampaignService.GetCampaignAsync(businessId, id);
+                if (campaign is { OutreachChannel: Portal.Infrastructure.Entities.Outreach.OutreachChannel.Email })
+                {
+                    var reportDate = DateOnly.FromDateTime(DateTime.UtcNow);
+                    var results = await reportService.GetCampaignResultsAsync(businessId, id, Math.Max(notesPage, 1), reportDate);
+                    ViewBag.EmailResults = new Portal.Web.Models.Outreach.CampaignEmailResultsViewModel
+                    {
+                        CampaignId = id,
+                        CampaignName = campaign.Name,
+                        ReportDate = reportDate,
+                        Results = results,
+                        UserNames = await userNameResolver.ResolveNamesAsync(results.Notes.Select(note => note.CreatedByUserId))
+                    };
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Email results could not be loaded for campaign {CampaignId}", id);
+            }
+        }
+
         return View(dashboard);
     }
 
@@ -216,11 +266,22 @@ public class ProspectingController : Controller
     }
 
     [HttpGet]
-    public async Task<IActionResult> Import(int campaignId)
+    public async Task<IActionResult> Import(int campaignId,
+        [FromServices] Portal.Infrastructure.Services.Outreach.OutreachMarketService marketService)
     {
         var dashboard = await _campaignService.GetDashboardAsync(campaignId);
         if (dashboard == null)
             return NotFound();
+
+        // The market choices of the research-prompt helper; without them it still offers "Other".
+        try
+        {
+            ViewBag.Markets = await marketService.GetActiveAsync();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Markets could not be loaded for the import page.");
+        }
 
         return View(dashboard);
     }
@@ -376,7 +437,7 @@ public class ProspectingController : Controller
     {
         try
         {
-            var result = await _campaignService.CreateCampaignAsync(request);
+            var result = await _campaignService.CreateCampaignAsync(request, User.FindFirstValue(ClaimTypes.NameIdentifier));
             return Json(new { success = result.Success, message = result.Message, id = result.Id });
         }
         catch (Exception ex)
@@ -392,7 +453,7 @@ public class ProspectingController : Controller
     {
         try
         {
-            var result = await _campaignService.UpdateCampaignAsync(request);
+            var result = await _campaignService.UpdateCampaignAsync(request, User.FindFirstValue(ClaimTypes.NameIdentifier), User.IsInRole("SuperAdmin"));
             return Json(new { success = result.Success, message = result.Message, id = result.Id });
         }
         catch (Exception ex)

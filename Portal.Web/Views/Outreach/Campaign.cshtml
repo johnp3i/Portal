@@ -108,9 +108,9 @@
             <label for="emailMarket">Market</label>
             <select id="emailMarket">
                 <option value="">— Select —</option>
-                @foreach (var market in OutreachMarkets.All)
+                @foreach (var market in Model.Markets)
                 {
-                    <option value="@market" selected="@(campaign.MarketCode == market)">@market</option>
+                    <option value="@market.Code" selected="@(campaign.MarketCode == market.Code)">@market.Name (@market.Code)@(market.IsActive ? "" : " - switched off")</option>
                 }
             </select>
         </div>

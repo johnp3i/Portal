@@ -210,6 +210,7 @@ public class PortalDbContext : DbContext
     public DbSet<Entities.Outreach.CampaignNote> OutreachCampaignNotes { get; set; } = null!;
     public DbSet<Entities.Outreach.EvaluationGroup> OutreachEvaluationGroups { get; set; } = null!;
     public DbSet<Entities.Outreach.EvaluationGroupCampaign> OutreachEvaluationGroupCampaigns { get; set; } = null!;
+    public DbSet<Entities.Outreach.OutreachMarket> OutreachMarkets { get; set; } = null!;
 
     // Insight schema
     public DbSet<FeatureInterest> FeatureInterests { get; set; } = null!;
@@ -4153,6 +4154,18 @@ public class PortalDbContext : DbContext
             entity.Property(e => e.UpdatedByUserId).HasMaxLength(450);
             entity.Property(e => e.CreatedAtUtc).IsRequired().HasDefaultValueSql("GETUTCDATE()");
             entity.HasIndex(e => new { e.BusinessId, e.Name }).IsUnique().HasDatabaseName("UQ_EvaluationGroup_Business_Name");
+        });
+
+        modelBuilder.Entity<Entities.Outreach.OutreachMarket>(entity =>
+        {
+            entity.ToTable("Market", "outreach");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Code).IsRequired().HasMaxLength(2).IsFixedLength().IsUnicode(false);
+            entity.Property(e => e.Name).IsRequired().HasMaxLength(100);
+            entity.Property(e => e.IsActive).IsRequired().HasDefaultValue(true);
+            entity.Property(e => e.SortOrder).IsRequired().HasDefaultValue(100);
+            entity.Property(e => e.CreatedAtUtc).IsRequired().HasDefaultValueSql("GETUTCDATE()");
+            entity.HasIndex(e => e.Code).IsUnique().HasDatabaseName("UQ_Market_Code");
         });
 
         modelBuilder.Entity<Entities.Outreach.EvaluationGroupCampaign>(entity =>

@@ -10,7 +10,7 @@ public class CompliancePolicy
 
     public int BusinessId { get; set; }
 
-    /// <summary>UK, US or FR (see <see cref="OutreachMarkets"/>).</summary>
+    /// <summary>Two-letter code of a market in [outreach].[Market] (see <see cref="OutreachMarket"/>).</summary>
     public string MarketCode { get; set; } = null!;
 
     public int VersionNumber { get; set; }

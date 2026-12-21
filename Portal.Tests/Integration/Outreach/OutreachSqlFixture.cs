@@ -27,7 +27,8 @@ public sealed class OutreachSqlFixture : IAsyncLifetime
         "237_SeedColdOutreachModuleAndAssistant.sql",
         "238_CreateOutreachLookupTables.sql",
         "239_CreateOutreachReportingTables.sql",
-        "241_AddSenderAccountLastTestPassed.sql"
+        "241_AddSenderAccountLastTestPassed.sql",
+        "243_CreateOutreachMarketTable.sql"
     };
 
     public string DatabaseName { get; } = "Portal_Outreach_Test_" + Guid.NewGuid().ToString("N")[..8];

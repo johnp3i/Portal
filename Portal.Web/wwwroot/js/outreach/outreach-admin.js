@@ -60,7 +60,7 @@
     }
 
     var MAX_POLICY_TEXT = 1000;
-    var MARKETS = ['UK', 'US', 'FR'];
+    var MARKETS = window.oxMarkets || [];
 
     function escapeHtml(text) {
         var span = document.createElement('span');
@@ -75,7 +75,7 @@
         var html = '<div style="text-align:left;">';
         if (canChooseMarket) {
             html += '<label for="oxPolicyMarket" style="' + label + 'margin-top:0;">Market</label><select id="oxPolicyMarket" style="' + style + '">';
-            MARKETS.forEach(function (code) { html += '<option value="' + code + '"' + (code === market ? ' selected' : '') + '>' + code + '</option>'; });
+            MARKETS.forEach(function (item) { html += '<option value="' + escapeHtml(item.code) + '"' + (item.code === market ? ' selected' : '') + '>' + escapeHtml(item.name) + ' (' + escapeHtml(item.code) + ')</option>'; });
             html += '</select>';
         }
         html += '<label for="oxPolicyRefs" style="' + label + '">Document references (needed to approve)</label>' +

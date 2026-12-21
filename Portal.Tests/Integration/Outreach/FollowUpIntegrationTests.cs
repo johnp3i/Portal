@@ -220,7 +220,7 @@ public class FollowUpIntegrationTests
         var eligibility = new EligibilityService(new ProspectRepository(context), new ProspectEligibilityRepository(context), suppression, options);
         var checks = new ApprovalCheckService(new ProspectRepository(context), new SenderAccountRepository(context),
             new OutreachProfileRepository(context), eligibility, options);
-        var policies = new CompliancePolicyService(new CompliancePolicyRepository(context), new AuditEntryRepository(context));
+        var policies = new CompliancePolicyService(new CompliancePolicyRepository(context), new AuditEntryRepository(context), new OutreachMarketService(new OutreachMarketRepository(context)));
         return new FollowUpReviewService(messages, checks, policies, new OutcomeRepository(context), new AuditEntryRepository(context),
             new ProspectCampaignRepository(context), options);
     }

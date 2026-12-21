@@ -130,6 +130,18 @@ a{text-decoration:none;color:inherit}
 .tbl-action--primary:hover{background:rgba(13,94,166,.14);text-decoration:none}
 .tbl-action--secondary{color:#5a6a7a;background:rgba(90,106,122,.08)}
 .tbl-action--secondary:hover{background:rgba(90,106,122,.14);text-decoration:none}
+/* Campaigns table: the actions sit in fixed-width slots so each button lines up from row to row. */
+.tbl-actions{display:flex;gap:8px;justify-content:flex-end;align-items:center;flex-wrap:nowrap}
+.tbl-actions .tbl-action{justify-content:center;gap:6px;white-space:nowrap;box-sizing:border-box}
+.tbl-actions .slot-worklist{width:98px}
+.tbl-actions .slot-overview{width:104px}
+.tbl-actions .slot-review{width:132px}
+.tbl-actions .slot-settings{width:112px}
+.tbl-actions .slot-edit{width:58px}
+.tbl-actions .slot-empty{display:inline-block}
+.tbl-action--overview{color:#0D5EA6;background:#fff;box-shadow:inset 0 0 0 1.5px rgba(13,94,166,.28)}
+.tbl-action--overview:hover{background:rgba(13,94,166,.06);box-shadow:inset 0 0 0 1.5px rgba(13,94,166,.5);text-decoration:none}
+.tbl-action--overview svg{flex-shrink:0}
 .tbl-action--danger{color:#C24A4A;background:rgba(194,74,74,.08)}
 .tbl-action--danger:hover{background:rgba(194,74,74,.14);text-decoration:none}
 

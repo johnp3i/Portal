@@ -193,15 +193,3 @@ public enum InboundMatchKind : byte
     MessageId = 1,
     AddressOrDomain = 2
 }
-
-/// <summary>Two-letter market codes stored in [sales].[ProspectCampaign].[MarketCode].</summary>
-public static class OutreachMarkets
-{
-    public const string UnitedKingdom = "UK";
-    public const string UnitedStates = "US";
-    public const string France = "FR";
-
-    public static readonly string[] All = { UnitedKingdom, UnitedStates, France };
-
-    public static bool IsValid(string? code) => code is not null && All.Contains(code);
-}

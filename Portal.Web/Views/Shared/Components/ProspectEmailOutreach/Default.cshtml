@@ -333,8 +333,52 @@
             <div class="ox-note warn">Record an opt-out the same day you read it. Automatic stop-on-reply is not available yet, so a follow-up is only stopped by the outcome you record here. Mail already submitted to the mail server cannot be recalled.</div>
         </section>
     }
+
+    @if (Model.HasSentEmail && Model.IsAttributionLoaded)
+    {
+        var attribution = Model.Attribution;
+        <!-- Results: trials and paid subscriptions (task 23.3, mockup tab 16 B) -->
+        <section class="glass card-pad" id="oxAttribution" data-prospect-id="@Model.ProspectId">
+            <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;">
+                <div class="ox-section-label">Results <span class="ox-muted" style="text-transform:none;letter-spacing:0;font-weight:600;">(trials and paid subscriptions from this prospect; counted in every campaign and group that contacted it)</span></div>
+                <a href="#" class="ox-help-link ox-small" onclick="oxOpenHelp('oxHelpResults'); return false;">What these figures mean</a>
+            </div>
+            <div style="display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap;">
+                <div class="field" style="min-width:180px;">
+                    <label for="oxAttrTrials">Trial registrations</label>
+                    <input id="oxAttrTrials" inputmode="numeric" value="@(ProspectEmailOutreachViewModel.Count(attribution?.TrialRegistrations))" placeholder="Unknown" />
+                </div>
+                <div class="field" style="min-width:180px;">
+                    <label for="oxAttrActivated">Activated trials</label>
+                    <input id="oxAttrActivated" inputmode="numeric" value="@(ProspectEmailOutreachViewModel.Count(attribution?.ActivatedTrials))" placeholder="Unknown" />
+                </div>
+                <div class="field" style="min-width:180px;">
+                    <label for="oxAttrPaid">Paid subscriptions</label>
+                    <input id="oxAttrPaid" inputmode="numeric" value="@(ProspectEmailOutreachViewModel.Count(attribution?.PaidSubscriptions))" placeholder="Unknown" />
+                </div>
+                <div class="field" style="flex:1;min-width:260px;">
+                    <label for="oxAttrNote">Note (optional, up to 1,000 characters)</label>
+                    <input id="oxAttrNote" maxlength="1000" value="@(attribution?.Note ?? "")" />
+                </div>
+                <div style="padding-bottom:2px;">
+                    <button type="button" class="btn btn-primary" onclick="oxSaveAttribution()">Save results</button>
+                </div>
+            </div>
+            <div class="ox-note">Whole numbers from 0. Leave a field blank when you do not know yet: it stays <b>Unknown</b> and is left out of the campaign and group figures. 0 means you checked and there is none.
+                @if (attribution != null)
+                {
+                    <span>Last saved by @Model.AttributionSavedBy, @attribution.RecordedAtUtc.ToString("d MMM yyyy HH:mm", System.Globalization.CultureInfo.InvariantCulture) UTC.</span>
+                }
+                else
+                {
+                    <span>Nothing saved yet.</span>
+                }
+            </div>
+        </section>
+    }
 </div>
 
 @await Html.PartialAsync("_OutreachHelp")
 
 <script src="~/js/outreach/outreach-prospect.js?v=3"></script>
+<script src="~/js/outreach/outreach-reporting.js?v=1"></script>

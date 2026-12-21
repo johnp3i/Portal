@@ -26,6 +26,7 @@ public class ProspectEmailOutreachViewComponent : ViewComponent
     private readonly Portal.Web.Services.Outreach.OutreachDispatchService _dispatchService;
     private readonly OutcomeService _outcomeService;
     private readonly UserNameResolver _userNameResolver;
+    private readonly OutreachReportService _reportService;
     private readonly ILogger<ProspectEmailOutreachViewComponent> _logger;
 
     public ProspectEmailOutreachViewComponent(
@@ -41,8 +42,10 @@ public class ProspectEmailOutreachViewComponent : ViewComponent
         Portal.Web.Services.Outreach.OutreachDispatchService dispatchService,
         OutcomeService outcomeService,
         UserNameResolver userNameResolver,
+        OutreachReportService reportService,
         ILogger<ProspectEmailOutreachViewComponent> logger)
     {
+        _reportService = reportService;
         _dispatchService = dispatchService;
         _outcomeService = outcomeService;
         _userNameResolver = userNameResolver;
@@ -98,6 +101,8 @@ public class ProspectEmailOutreachViewComponent : ViewComponent
             };
 
             await LoadOutcomesAsync(model, businessId, prospectId, campaignId);
+            if (model.HasSentEmail)
+                await LoadAttributionAsync(model, businessId, prospectId);
 
             if (initial != null)
             {
@@ -130,6 +135,25 @@ public class ProspectEmailOutreachViewComponent : ViewComponent
         catch (Exception ex)
         {
             _logger.LogError(ex, "Could not load the outcomes of prospect {ProspectId}", prospectId);
+        }
+    }
+
+    /// <summary>The Results card (task 23.3, mockup tab 16 B); a failure here only hides that card.</summary>
+    private async Task LoadAttributionAsync(ProspectEmailOutreachViewModel model, int businessId, int prospectId)
+    {
+        try
+        {
+            model.Attribution = await _reportService.GetAttributionAsync(businessId, prospectId);
+            if (model.Attribution != null)
+            {
+                var names = await _userNameResolver.ResolveNamesAsync(new[] { model.Attribution.RecordedByUserId });
+                model.AttributionSavedBy = names.TryGetValue(model.Attribution.RecordedByUserId, out var name) ? name : "Unknown user";
+            }
+            model.IsAttributionLoaded = true;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Could not load the attribution of prospect {ProspectId}", prospectId);
         }
     }
 

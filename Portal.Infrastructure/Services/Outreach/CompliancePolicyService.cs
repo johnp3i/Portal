@@ -18,11 +18,14 @@ public class CompliancePolicyService
 
     private readonly CompliancePolicyRepository _policyRepository;
     private readonly AuditEntryRepository _auditRepository;
+    private readonly OutreachMarketService _marketService;
 
-    public CompliancePolicyService(CompliancePolicyRepository policyRepository, AuditEntryRepository auditRepository)
+    public CompliancePolicyService(CompliancePolicyRepository policyRepository, AuditEntryRepository auditRepository,
+        OutreachMarketService marketService)
     {
         _policyRepository = policyRepository;
         _auditRepository = auditRepository;
+        _marketService = marketService;
     }
 
     public Task<List<CompliancePolicy>> GetAllAsync(int businessId) => _policyRepository.GetAllForBusinessAsync(businessId);
@@ -32,9 +35,12 @@ public class CompliancePolicyService
     {
         try
         {
-            if (!OutreachMarkets.IsValid(marketCode))
+            // A blank market never has a policy. A market switched off later keeps its Approved
+            // policy, so this lookup does not require the market to be active.
+            var code = marketCode?.Trim().ToUpperInvariant();
+            if (string.IsNullOrEmpty(code) || code.Length != 2)
                 return null;
-            return await _policyRepository.GetApprovedAsync(businessId, marketCode!);
+            return await _policyRepository.GetApprovedAsync(businessId, code);
         }
         catch (Exception ex)
         {
@@ -49,16 +55,17 @@ public class CompliancePolicyService
         {
             if (!isSuperAdmin)
                 return ServiceResult.Fail("Only a Super Admin can create a compliance policy.");
-            if (!OutreachMarkets.IsValid(marketCode))
-                return ServiceResult.Fail("Select a market: UK, US or FR.");
+            var market = await _marketService.FindActiveAsync(marketCode);
+            if (market == null)
+                return ServiceResult.Fail("Select a market from the list. It must exist and be active.");
 
             var lengthError = ValidateLengths(documentRefs, note);
             if (lengthError != null)
                 return ServiceResult.Fail(lengthError);
 
-            var id = await _policyRepository.InsertDraftAsync(businessId, marketCode!, Clean(documentRefs), Clean(note));
+            var id = await _policyRepository.InsertDraftAsync(businessId, market.Code, Clean(documentRefs), Clean(note));
             var created = await _policyRepository.GetByIdAsync(id, businessId);
-            await AuditAsync(businessId, id, "Created", actorUserId, $"{marketCode} v{created?.VersionNumber}: none -> Draft.");
+            await AuditAsync(businessId, id, "Created", actorUserId, $"{market.Code} v{created?.VersionNumber}: none -> Draft.");
             return ServiceResult.Ok(id);
         }
         catch (Exception ex)

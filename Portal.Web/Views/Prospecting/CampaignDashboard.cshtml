@@ -87,6 +87,11 @@
     </p>
 </section>
 
+@if (ViewBag.EmailResults is Portal.Web.Models.Outreach.CampaignEmailResultsViewModel emailResults)
+{
+    @await Html.PartialAsync("~/Views/Outreach/_CampaignEmailResults.cshtml", emailResults)
+}
+
 <!-- Recent activity across all prospects in the campaign -->
 <section class="glass card-pad" style="margin-top:22px;">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
@@ -124,3 +129,10 @@
         </div>
     }
 </section>
+
+@if (ViewBag.EmailResults is Portal.Web.Models.Outreach.CampaignEmailResultsViewModel)
+{
+    @Html.AntiForgeryToken()
+    @await Html.PartialAsync("_OutreachHelp")
+    <script src="~/js/outreach/outreach-reporting.js?v=1"></script>
+}

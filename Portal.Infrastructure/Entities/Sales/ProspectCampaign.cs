@@ -45,7 +45,7 @@ public class ProspectCampaign
     /// <summary>FK to [outreach].[OutreachProfile].</summary>
     public int? OutreachProfileId { get; set; }
 
-    /// <summary>UK, US or FR. Separate from the free-text <see cref="Market"/>, which is untouched.</summary>
+    /// <summary>Code of a market in [outreach].[Market]. <see cref="Market"/> keeps the market name for older code.</summary>
     public string? MarketCode { get; set; }
 
     public string? RegionLabel { get; set; }

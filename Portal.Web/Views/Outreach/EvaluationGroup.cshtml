@@ -1,0 +1,149 @@
+@using Portal.Infrastructure.Services.Outreach
+@using Portal.Web.Models.Outreach
+@model GroupReport
+@{
+    var group = Model.Group;
+    var total = Model.Total;
+    ViewData["Title"] = group.Name;
+    string Plural(int count, string one, string many) => count == 1 ? one : many;
+    var unknownPaid = total.PaidSubscriptions.UnknownProspects;
+}
+
+@section Head {
+    <link rel="stylesheet" href="~/css/outreach.css?v=5" />
+}
+
+<div class="topbar">
+    <div>
+        <div style="font-size:12px;color:#73889a;margin-bottom:4px;">
+            Prospecting / Email outreach / <a href="/Outreach/EvaluationGroups" style="color:var(--blue);">Evaluation groups</a> / <strong>@group.Name</strong>
+        </div>
+        <div class="eyebrow"><span class="dot"></span> Evaluation group</div>
+        <h1 class="topbar-heading">@group.Name</h1>
+        <p class="topbar-subtitle">@("Market " + group.MarketCode + (group.RegionLabel != null ? " · Region " + group.RegionLabel : "")) · The conversion hypothesis is judged across the included campaigns, not per single campaign.</p>
+    </div>
+    <div style="display:flex;gap:8px;flex-shrink:0;">
+        <button type="button" class="btn btn-secondary" style="white-space:nowrap;" onclick="oxOpenHelp('oxHelpGroups')">? How evaluation groups work</button>
+        <a class="btn btn-secondary" style="white-space:nowrap;" href="/Outreach/EvaluationGroupEdit/@group.Id">Edit campaigns</a>
+    </div>
+</div>
+
+@await Html.PartialAsync("_OutreachStrip", OutreachNavigation.GroupsKey)
+
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:18px;margin-bottom:22px;">
+    <div class="glass" style="padding:20px 22px;border-radius:16px;">
+        <div style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.8px;color:#8a9bac;">Unique contacted</div>
+        <div style="font-family:'Manrope',sans-serif;font-size:30px;font-weight:800;color:#0D5EA6;letter-spacing:-1px;margin-top:4px;">@total.Contacted</div>
+        <div style="font-size:13px;color:#5a6b7c;">across @Model.Included.Count @Plural(Model.Included.Count, "campaign", "campaigns") · @total.AcceptedEmails emails accepted</div>
+    </div>
+    <div class="glass" style="padding:20px 22px;border-radius:16px;">
+        <div style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.8px;color:#8a9bac;">Replies</div>
+        <div style="font-family:'Manrope',sans-serif;font-size:30px;font-weight:800;color:#0D5EA6;letter-spacing:-1px;margin-top:4px;">@total.Replies</div>
+        <div style="font-size:13px;color:#5a6b7c;">@total.PositiveReplies positive · @total.Questions @Plural(total.Questions, "question", "questions") · @total.NeutralReplies neutral · @total.NegativeReplies negative</div>
+    </div>
+    <div class="glass" style="padding:20px 22px;border-radius:16px;">
+        <div style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.8px;color:#8a9bac;">Paid subscriptions</div>
+        <div style="font-family:'Manrope',sans-serif;font-size:30px;font-weight:800;color:#129867;letter-spacing:-1px;margin-top:4px;">@total.PaidSubscriptions.Known</div>
+        <div style="font-size:13px;color:#5a6b7c;">trials @total.TrialRegistrations.Known · activated @total.ActivatedTrials.Known · @unknownPaid @Plural(unknownPaid, "prospect", "prospects") Unknown</div>
+    </div>
+    <div class="glass" style="padding:20px 22px;border-radius:16px;">
+        <div style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.8px;color:#8a9bac;">Conversion rate</div>
+        <div style="font-family:'Manrope',sans-serif;font-size:30px;font-weight:800;color:@(total.ConversionRatePercent.HasValue ? "#0D5EA6" : "#8a9bac");letter-spacing:-1px;margin-top:4px;">@OutreachReportFormat.Conversion(total)</div>
+        <div style="font-size:13px;color:#5a6b7c;">@OutreachReportFormat.Window(total)</div>
+    </div>
+</div>
+
+<section class="glass card-pad">
+    <div class="ox-section-label">Included campaigns: message and intensity</div>
+    @if (Model.Included.Count == 0)
+    {
+        <div class="empty-state">
+            <p>No campaign is included yet.</p>
+            <a class="btn btn-primary" href="/Outreach/EvaluationGroupEdit/@group.Id">Choose campaigns</a>
+        </div>
+    }
+    else
+    {
+        <div class="ox-table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Campaign</th><th>Initial subject</th><th style="text-align:right;">Daily limit</th><th style="text-align:right;">Effective</th>
+                        <th style="text-align:right;">Contacted</th><th style="text-align:right;">Accepted</th><th style="text-align:right;">Bounces</th>
+                        <th style="text-align:right;">Replies</th><th style="text-align:right;">Opt-outs</th><th style="text-align:right;">Paid</th><th>Conversion</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in Model.Included)
+                    {
+                        var figures = row.Figures;
+                        <tr>
+                            <td><a href="/Prospecting/CampaignDashboard/@row.CampaignId" style="color:#0D5EA6;font-weight:700;">@row.Name</a></td>
+                            <td class="ox-small" style="max-width:320px;">
+                                @if (row.DistinctSubjects > 1)
+                                {
+                                    <span class="ox-muted">@row.DistinctSubjects distinct subjects</span>
+                                }
+                                else if (row.Subject != null)
+                                {
+                                    @row.Subject
+                                }
+                                else
+                                {
+                                    <span class="ox-muted">No real email yet</span>
+                                }
+                            </td>
+                            <td style="text-align:right;">@(row.EmailDailyLimit + (row.IsLimitDefault ? " (default)" : ""))</td>
+                            <td style="text-align:right;">@row.EffectiveDailyLimit</td>
+                            <td style="text-align:right;">@figures.Contacted</td>
+                            <td style="text-align:right;">@figures.AcceptedEmails</td>
+                            <td style="text-align:right;">@figures.Bounces</td>
+                            <td style="text-align:right;">@figures.Replies</td>
+                            <td style="text-align:right;">@figures.OptOuts</td>
+                            <td style="text-align:right;">@figures.PaidSubscriptions.Known</td>
+                            <td style="white-space:nowrap;">@OutreachReportFormat.Conversion(figures)</td>
+                        </tr>
+                    }
+                    <tr style="background:rgba(13,94,166,.03);">
+                        <td><b>Group total</b></td><td></td><td></td><td></td>
+                        <td style="text-align:right;"><b>@total.Contacted</b></td>
+                        <td style="text-align:right;"><b>@total.AcceptedEmails</b></td>
+                        <td style="text-align:right;"><b>@total.Bounces</b></td>
+                        <td style="text-align:right;"><b>@total.Replies</b></td>
+                        <td style="text-align:right;"><b>@total.OptOuts</b></td>
+                        <td style="text-align:right;"><b>@total.PaidSubscriptions.Known</b></td>
+                        <td style="white-space:nowrap;"><b>@OutreachReportFormat.Conversion(total)</b></td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    }
+    <div class="ox-note">A prospect contacted in more than one included campaign counts once in the group total, so the campaign rows can add up to more than the total. Dry-run emails are excluded from every figure. Unknown attribution is left out of the paid figure, never counted as zero. Effective = the lower of the campaign limit, the sender's daily cap and the platform ceiling.</div>
+</section>
+
+<section class="glass card-pad" style="margin-top:24px;">
+    <div class="ox-section-label">Excluded candidates</div>
+    @if (Model.Excluded.Count == 0)
+    {
+        <div class="empty-state"><p>No campaign is excluded.</p></div>
+    }
+    else
+    {
+        <div class="ox-table-wrap">
+            <table class="data-table">
+                <thead><tr><th>Campaign</th><th>Reason</th></tr></thead>
+                <tbody>
+                    @foreach (var row in Model.Excluded)
+                    {
+                        <tr>
+                            <td><b>@row.Name</b></td>
+                            <td class="ox-small">@(string.IsNullOrWhiteSpace(row.Reason) ? "No reason given" : row.Reason)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+@await Html.PartialAsync("_OutreachHelp")

@@ -29,10 +29,10 @@ public class ProspectCampaignRepository : GenericStoredProcedureRepository<Prosp
         {
             const string query = @"
                 INSERT INTO [sales].[ProspectCampaign]
-                    ([BusinessId], [Name], [SalesProductId], [Description], [Market],
+                    ([BusinessId], [Name], [SalesProductId], [Description], [Market], [MarketCode],
                      [StartDate], [EndDate], [WeeklyCallTarget], [OwnerUserId], [Status], [Notes], [CreatedAtUtc])
                 VALUES
-                    (@BusinessId, @Name, @SalesProductId, @Description, @Market,
+                    (@BusinessId, @Name, @SalesProductId, @Description, @Market, @MarketCode,
                      @StartDate, @EndDate, @WeeklyCallTarget, @OwnerUserId, @Status, @Notes, @CreatedAtUtc);
                 SELECT CAST(SCOPE_IDENTITY() AS INT);";
 
@@ -53,6 +53,7 @@ public class ProspectCampaignRepository : GenericStoredProcedureRepository<Prosp
                 command.Parameters.Add(new SqlParameter("@SalesProductId", entity.SalesProductId ?? (object)DBNull.Value));
                 command.Parameters.Add(new SqlParameter("@Description", entity.Description ?? (object)DBNull.Value));
                 command.Parameters.Add(new SqlParameter("@Market", entity.Market ?? (object)DBNull.Value));
+                command.Parameters.Add(new SqlParameter("@MarketCode", entity.MarketCode ?? (object)DBNull.Value));
                 command.Parameters.Add(new SqlParameter("@StartDate", entity.StartDate.HasValue ? entity.StartDate.Value.ToDateTime(TimeOnly.MinValue) : (object)DBNull.Value));
                 command.Parameters.Add(new SqlParameter("@EndDate", entity.EndDate.HasValue ? entity.EndDate.Value.ToDateTime(TimeOnly.MinValue) : (object)DBNull.Value));
                 command.Parameters.Add(new SqlParameter("@WeeklyCallTarget", entity.WeeklyCallTarget));
@@ -82,10 +83,13 @@ public class ProspectCampaignRepository : GenericStoredProcedureRepository<Prosp
         {
             const string query = @"
                 UPDATE [sales].[ProspectCampaign]
-                SET [Name] = @Name,
+                SET [ActivatedByUserId] = CASE WHEN ISNULL([MarketCode], '') <> ISNULL(@MarketCode, '') THEN NULL ELSE [ActivatedByUserId] END,
+                    [ActivatedAtUtc] = CASE WHEN ISNULL([MarketCode], '') <> ISNULL(@MarketCode, '') THEN NULL ELSE [ActivatedAtUtc] END,
+                    [Name] = @Name,
                     [SalesProductId] = @SalesProductId,
                     [Description] = @Description,
                     [Market] = @Market,
+                    [MarketCode] = @MarketCode,
                     [StartDate] = @StartDate,
                     [EndDate] = @EndDate,
                     [WeeklyCallTarget] = @WeeklyCallTarget,
@@ -101,6 +105,7 @@ public class ProspectCampaignRepository : GenericStoredProcedureRepository<Prosp
                 new SqlParameter("@SalesProductId", entity.SalesProductId ?? (object)DBNull.Value),
                 new SqlParameter("@Description", entity.Description ?? (object)DBNull.Value),
                 new SqlParameter("@Market", entity.Market ?? (object)DBNull.Value),
+                new SqlParameter("@MarketCode", entity.MarketCode ?? (object)DBNull.Value),
                 new SqlParameter("@StartDate", entity.StartDate.HasValue ? entity.StartDate.Value.ToDateTime(TimeOnly.MinValue) : (object)DBNull.Value),
                 new SqlParameter("@EndDate", entity.EndDate.HasValue ? entity.EndDate.Value.ToDateTime(TimeOnly.MinValue) : (object)DBNull.Value),
                 new SqlParameter("@WeeklyCallTarget", entity.WeeklyCallTarget),

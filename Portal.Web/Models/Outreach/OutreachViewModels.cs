@@ -163,6 +163,9 @@ public class CampaignEmailSettingsViewModel
     /// <summary>The Approved policy of the market, or else its latest version; null when none exists.</summary>
     public CompliancePolicy? MarketPolicy { get; init; }
 
+    /// <summary>The markets that can be chosen, plus the campaign's own when it was switched off later.</summary>
+    public List<OutreachMarket> Markets { get; init; } = new();
+
     public List<string> TestMailboxes { get; init; } = new();
     public List<string> ActivationProblems { get; init; } = new();
     public Portal.Infrastructure.Services.Outreach.GoLiveChecklist? Checklist { get; init; }
@@ -498,6 +501,18 @@ public class ProspectEmailOutreachViewModel
 
     /// <summary>Names of the users who recorded an outcome.</summary>
     public Dictionary<string, string> OutcomeUserNames { get; set; } = new();
+
+    /// <summary>True when the Results card can be shown: the attribution loaded (task 23.3, mockup tab 16 B).</summary>
+    public bool IsAttributionLoaded { get; set; }
+
+    /// <summary>The trials and paid subscriptions entered for the prospect; null when nothing was entered yet.</summary>
+    public ProspectAttribution? Attribution { get; set; }
+
+    /// <summary>Who saved the attribution last.</summary>
+    public string? AttributionSavedBy { get; set; }
+
+    /// <summary>An attribution count for an input: blank when Unknown.</summary>
+    public static string Count(int? value) => value?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty;
 
     public bool IsEditable => Initial?.Status is OutreachMessageStatus.Draft or OutreachMessageStatus.Approved or OutreachMessageStatus.Queued;
 
