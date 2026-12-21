@@ -440,12 +440,14 @@ All new code follows the workspace rules: full table names with no aliases in SQ
     - Done: the unit tests above plus `ParseCount`, and `Integration/Outreach/OutreachReportIntegrationTests` (real accepted emails only, dry run and drafts never count; Not available with nobody contacted; attribution blank = Unknown, invalid rejects the whole save, audited, tenant-scoped; notes validation and order; group market fixed, exclusion reason length, every change audited; market change without campaigns; group report totals, comparison and excluded reasons). 398 tests pass
     - _Requirements: 27.4 to 27.9, 27.21 to 27.24_
 
-- [ ] 24. Phase B: closing
-  - [ ] 24.1 Update scenarios and schema deploy
+- [x] 24. Phase B: closing
+  - [x] 24.1 Update scenarios and schema deploy
     - Add the phase B scenarios (follow-up review in the browser, group report with real data) to the scenarios document and reflect migration 239 in `FullSchema_Deploy.sql`
+    - Done as: Scenarios 12 to 15 (follow-up review, results and attribution, evaluation groups and the market list, campaign marketer) and the migration list 235 to 239, 241 to 243 in the scenarios document. `FullSchema_Deploy.sql` is obsolete and is not touched
     - _Requirements: 27.22, 29.12_
 
-  - [ ] 24.2 Checkpoint - Build and run all outreach tests
+  - [x] 24.2 Checkpoint - Build and run all outreach tests
+    - Done: the build succeeds and 402 outreach tests pass with none skipped (SQL Server LocalDB)
 
 - [ ] 25. Phase C: data protection tooling
   - [ ] 25.1 Implement the retention job and the subject access tool

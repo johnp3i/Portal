@@ -1,4 +1,4 @@
-# Testing Scenarios: Cold Email Outreach (Phase A)
+# Testing Scenarios: Cold Email Outreach (Phases A and B)
 
 Cold email outreach lets the pilot business send low-volume, approved B2B emails to researched
 prospects from its own mailbox. Phase A covers the gate, sender accounts, outreach profiles and
@@ -12,14 +12,17 @@ outcomes, delivery rules, limits. The scenarios below cover what they cannot: re
 real browsers, real time passing, and restarts. Record the result of each scenario in the
 campaign's go-live notes.
 
-Follow-ups (Phase B), auto-approve and the failure rules editor (Phase A3), retention and subject
-access (Phase C) and the inbox reader (Phase D) are not built yet; their scenarios are added when
-they are.
+Phase B adds follow-ups (due dates, the follow-up review), the Email results and campaign notes,
+trial and paid attribution per prospect, evaluation groups with their report, the editable market
+list and the campaign marketer (Scenarios 12 to 15).
+
+Auto-approve and the failure rules editor (Phase A3), retention and subject access (Phase C) and
+the inbox reader (Phase D) are not built yet; their scenarios are added when they are.
 
 ## Prerequisites
 
-- Migrations **235, 236, 237, 238, 241 and 242** applied to the database you test against, in
-  that order. Each is idempotent; running one twice changes nothing.
+- Migrations **235, 236, 237, 238, 239, 241, 242 and 243** applied to the database you test
+  against, in that order. Each is idempotent; running one twice changes nothing.
 - The pilot business has a grant row in `[outreach].[BusinessEnhancedModule]` (enabled, terms
   accepted) and a plan that includes the Sales module.
 - `OutreachOptions:EnableDispatcher` is `false` in `appsettings.json` and `true` only in
@@ -35,6 +38,9 @@ Useful pages:
 | Campaigns (Email limits & activity, Email log, Email senders) | `/Prospecting/Campaigns` |
 | Campaign email settings and go-live checklist | `/Outreach/Campaign/{id}` |
 | Review queue | `/Outreach/Review/{campaignId}` |
+| Follow-up review | `/Outreach/ReviewFollowUps/{campaignId}` |
+| Campaign Overview (Email results, campaign notes) | `/Prospecting/CampaignDashboard/{campaignId}` |
+| Evaluation groups, form and report | `/Outreach/EvaluationGroups` |
 | Sender accounts and outreach profiles | `/Outreach/Senders` |
 | Cold Outreach assistant: limits, today, activity log | `/Outreach/Assistant` |
 | Email log | `/Outreach/EmailLog` |
@@ -232,6 +238,74 @@ These need a mail server you control or real bounce responses; use test addresse
 
 ---
 
+## Scenario 12: Follow-up review in the browser
+
+Use a **real** (not dry-run) campaign with a test prospect whose first email was accepted. To see
+it without waiting, set that follow-up's `FollowUpDueDate` to a past date in the database and wait
+for the next dispatcher cycle (or restart the app).
+
+1. **Expected:** the follow-up becomes Due for review; the Review emails entry in the menu shows it
+   in its count, and `/Outreach/ReviewFollowUps/{campaignId}` lists it with the exact preview and
+   the first email's subject.
+2. Try Approve with **neither** confirmation ticked, then with only one.
+   **Expected:** the button stays grey and the server refuses; nothing is approved.
+3. Record a reply outcome on the prospect, then reopen the follow-up.
+   **Expected:** it is blocked and cannot be approved.
+4. Tick both confirmations and approve a different follow-up. **Expected:** "Follow-up approved";
+   it is sent within the send window and the daily limit, and the prospect page shows the
+   follow-up pill. Leave one approved follow-up unsent past the end of the sender's local day.
+   **Expected:** it returns to Due for review (it is not cancelled).
+5. Move through several follow-ups with Approve and next. **Expected:** the two confirmations stay
+   ticked within the same campaign's queue and are cleared when you arrive from another page.
+
+## Scenario 13: Email results, attribution and campaign notes
+
+1. Open the Overview of an email campaign that has no accepted email yet.
+   **Expected:** Email results shows Contacted 0 and the conversion rate **Not available** (never
+   0%); a dry-run email changes nothing.
+2. After a real email is accepted, open that prospect. **Expected:** a Results card appears. Save
+   Trial registrations 1, leave the other two blank. **Expected:** saved with your name and time;
+   the blank fields stay Unknown.
+3. Enter `-1` and `abc`. **Expected:** the save is refused, naming each field; the stored values do
+   not change.
+4. Reload the campaign Overview. **Expected:** trials 1, paid 0 with the number of Unknown
+   prospects shown; conversion = paid divided by unique contacted, two decimals.
+5. Add a campaign note in each category, including a 4,000-character one, and one of 4,001.
+   **Expected:** the long one is refused; the others appear newest first with your name, 15 per
+   page.
+
+## Scenario 14: Evaluation groups and the market list
+
+1. Open `/Outreach/EvaluationGroups` and create a group with a market such as CY or GR.
+   **Expected:** it saves first, then opens the form listing the **email** campaigns of that
+   market. A call campaign, or one with no market, is not listed.
+2. Mark one campaign Included and another Excluded with a reason of 501 characters.
+   **Expected:** the save is refused, naming the campaign. Shorten the reason and save.
+   **Expected:** the report shows the included campaigns, the group total (a prospect contacted in
+   two included campaigns counts once) and the excluded campaign with its reason.
+3. Reopen the form. **Expected:** the market is disabled and explained; each change is in the audit
+   trail with your name.
+4. On the Campaigns page, try to change the market of a campaign that is in the group.
+   **Expected:** refused with a message to remove it from the group first. Do the same on the
+   campaign's Email settings page: same result.
+5. In SQL, run `UPDATE [outreach].[Market] SET [IsActive] = 0 WHERE [Code] = 'MT'`.
+   **Expected:** Malta no longer appears in any market list for new choices; a campaign or group
+   already on Malta keeps working. Set it back to 1 afterwards.
+
+## Scenario 15: Campaign marketer
+
+1. Create a campaign. **Expected:** the Marketer column shows you; the form let you pick another
+   active user.
+2. As the marketer, edit the campaign and pick another user. **Expected:** two confirmations (the
+   second in red); after both, the column changes and the audit trail has a `MarketerChanged`
+   entry with both names and your name.
+3. Cancel at the second confirmation. **Expected:** nothing changes.
+4. Sign in as a user who is **not** the marketer, not a business owner and not a Super Admin.
+   **Expected:** the Marketer dropdown of that campaign is disabled with an explanation.
+5. A business owner or Super Admin can change it, with the same two confirmations.
+
+---
+
 ## Open operational checks
 
 These are not covered by code or tests and must be confirmed before the first real batch:
@@ -250,7 +324,7 @@ These are not covered by code or tests and must be confirmed before the first re
 
 ## Production deployment checklist
 
-1. Apply migrations **235, 236, 237, 238, 241, 242** in that order. Deployment runs the numbered
+1. Apply migrations **235, 236, 237, 238, 239, 241, 242, 243** in that order. Deployment runs the numbered
    migrations; `FullSchema_Deploy.sql` is obsolete and is not used.
 2. Keep `OutreachOptions:EnableDispatcher` off in production until the first real batch is
    approved; switch it on in the production environment's settings only then.
