@@ -1,0 +1,243 @@
+@using Portal.Infrastructure.Entities.Outreach
+@using Portal.Infrastructure.Services.Outreach
+@using Portal.Web.Models.Outreach
+@model DataRequestsViewModel
+@{
+    ViewData["Title"] = "Data requests";
+    var culture = System.Globalization.CultureInfo.InvariantCulture;
+    var retention = Model.Retention;
+    var first = retention.TotalCount == 0 ? 0 : (retention.Page - 1) * retention.PageSize + 1;
+    var last = Math.Min(retention.Page * retention.PageSize, retention.TotalCount);
+
+    string PageUrl(int page)
+    {
+        var query = new List<string>();
+        if (!string.IsNullOrEmpty(Model.SearchAddress))
+            query.Add("email=" + Uri.EscapeDataString(Model.SearchAddress));
+        query.Add("page=" + page.ToString(culture));
+        return "/Outreach/DataRequests?" + string.Join("&", query) + "#oxRetention";
+    }
+}
+
+@section Head {
+    <link rel="stylesheet" href="~/css/outreach.css?v=5" />
+}
+
+@Html.AntiForgeryToken()
+
+<div class="topbar">
+    <div>
+        <div class="eyebrow"><span class="dot"></span> Prospecting · Email outreach</div>
+        <h1 class="topbar-heading">Data requests</h1>
+        <p class="topbar-subtitle">Find a person by email address within this business, export their data, record an objection, or erase them. Every action is audited with your name, the time and a request reference.</p>
+    </div>
+    <div style="display:flex;gap:8px;flex-shrink:0;">
+        <button type="button" class="btn btn-secondary" style="white-space:nowrap;" onclick="oxOpenHelp('oxHelpDataRequests')">? How data requests work</button>
+    </div>
+</div>
+
+@await Html.PartialAsync("_OutreachStrip", OutreachNavigation.DataKey)
+
+<!-- A. Subject access tool -->
+<section class="glass card-pad" style="margin-bottom:22px;">
+    <div class="ox-section-label">Subject access tool</div>
+    <form method="get" action="/Outreach/DataRequests" style="display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap;">
+        <div class="field" style="flex:1;min-width:300px;">
+            <label for="drEmail">Email address</label>
+            <input id="drEmail" name="email" type="text" maxlength="320" value="@Model.SearchAddress" placeholder="name@company.com" />
+        </div>
+        <div style="padding-bottom:2px;">
+            <button type="submit" class="btn btn-primary">Search</button>
+            <a href="/Outreach/DataRequests" class="btn btn-secondary">Clear</a>
+        </div>
+    </form>
+    <div class="ox-note">The search covers this business only. If nothing matches you see "No prospect with this address was found in this business"; the message never says whether the address exists elsewhere.</div>
+</section>
+
+@if (Model.Search != null)
+{
+    if (!Model.Search.IsAddressValid)
+    {
+        <section class="glass card-pad" style="margin-bottom:22px;">
+            <div class="empty-state"><p>Enter a full email address, for example name@company.com.</p></div>
+        </section>
+    }
+    else if (Model.Search.Matches.Count == 0)
+    {
+        <section class="glass card-pad" style="margin-bottom:22px;">
+            <div class="empty-state"><p>No prospect with this address was found in this business.</p></div>
+        </section>
+    }
+
+    foreach (var match in Model.Search.Matches)
+    {
+        var prospect = match.Prospect;
+        <section class="glass card-pad ox-subject" style="margin-bottom:22px;" data-prospect-id="@prospect.Id" data-address="@prospect.Email">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
+                <div>
+                    <div class="ox-section-label" style="margin-bottom:4px;">Match · @prospect.Name</div>
+                    <div class="ox-small ox-muted">@prospect.Email · campaign @match.CampaignName · added @prospect.CreatedAtUtc.ToString("d MMM yyyy", culture)</div>
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <button type="button" class="btn btn-secondary" onclick="oxExportSubject(this)">Export data</button>
+                    @if (Model.CanAct)
+                    {
+                        <button type="button" class="btn btn-secondary" onclick="oxRecordObjection(this)">Record objection</button>
+                        <button type="button" class="btn btn-danger" onclick="oxEraseProspect(this)" data-emails="@match.MessageCount">Erase</button>
+                    }
+                </div>
+            </div>
+
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:6px 28px;margin-top:14px;font-size:14px;">
+                <div>Prospect data: <b>name, address, phone, website, notes</b></div>
+                <div>Emails: <b>@match.MessageCount</b>@(match.UnsentCount > 0 ? $" ({match.UnsentCount} not sent yet)" : "")</div>
+                <div>Activity entries: <b>@match.ActivityCount</b></div>
+                <div>Outcomes: <b>@match.OutcomeCount</b></div>
+                <div>Results entered: <b>@(match.Attribution == null ? "none" : $"trials {(match.Attribution.TrialRegistrations?.ToString(culture) ?? "Unknown")}, paid {(match.Attribution.PaidSubscriptions?.ToString(culture) ?? "Unknown")}")</b></div>
+                <div>Suppression: <b>@(match.Suppressions.Count == 0 ? "none" : string.Join(", ", match.Suppressions.Select(entry => entry.Source.ToString())))</b></div>
+            </div>
+
+            @if (match.Timeline.Count > 0)
+            {
+                <div class="ox-table-wrap" style="margin-top:14px;">
+                    <table class="data-table">
+                        <thead><tr><th>Date (UTC)</th><th>Kind</th><th>Subject or outcome</th><th>Status</th></tr></thead>
+                        <tbody>
+                            @foreach (var item in match.Timeline)
+                            {
+                                <tr>
+                                    <td style="white-space:nowrap;">@item.AtUtc.ToString("d MMM HH:mm", culture)</td>
+                                    <td>@item.Kind</td>
+                                    <td class="ox-small">@item.Text</td>
+                                    <td><span class="pill pill-sm pill-grey">@item.Status.ToUpperInvariant()</span></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+
+            @if (match.HasReply)
+            {
+                <div class="ox-note warn">This prospect has a <b>reply</b>, so the retention job never removes it. Erasing it here is still possible.</div>
+            }
+            @if (match.IsConverted)
+            {
+                <div class="ox-note warn">This prospect was converted to a lead. The lead and its contact in Sales are <b>not</b> changed by this tool; handle them there if they must go too.</div>
+            }
+            @if (!Model.CanAct)
+            {
+                <div class="ox-note">Record objection and Erase are offered only to a business owner or a Super Admin. Any operator can search and export.</div>
+            }
+        </section>
+    }
+}
+
+@if (Model.Search != null)
+{
+    <section class="glass card-pad" style="margin-bottom:22px;">
+        <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;">
+            <div class="ox-section-label" style="margin-bottom:0;">What each action does</div>
+            <a href="#" class="ox-help-link ox-small" onclick="oxOpenHelp('oxHelpDataRequests'); return false;">? Read more: what stays after an erasure</a>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin-top:12px;">
+            <div><b>Export data</b><div class="ox-small ox-muted">A file with the prospect's data, messages and activity. It never contains a password, ciphertext or token. Audited with a request reference.</div></div>
+            <div><b>Record objection</b><div class="ox-small ox-muted">Puts the address on the suppression list and cancels every unsent email (draft, approved or queued) in one step.</div></div>
+            <div><b>Erase</b><div class="ox-small ox-muted">Wipes everything that identifies the person and the content of the emails, in one transaction that rolls back completely on any failure. The suppression entry stays. Results and counts stay as anonymous facts.</div></div>
+        </div>
+    </section>
+}
+
+<!-- B. Retention -->
+<section class="glass card-pad" style="margin-bottom:22px;" id="oxRetention">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
+        <div>
+            <div class="ox-section-label" style="margin-bottom:6px;">Daily retention job
+                @if (retention.IsEnforced)
+                {
+                    <span class="pill pill-sm pill-red">SWITCHED ON</span>
+                }
+                else
+                {
+                    <span class="pill pill-sm pill-amber">PREVIEW MODE</span>
+                }
+            </div>
+            <div class="ox-small ox-muted" style="max-width:640px;">
+                @(retention.IsEnforced
+                    ? "Each daily run anonymises the prospects listed below. The suppression entries stay and all counts stay."
+                    : "In preview mode the job only lists what it would anonymise and audits the list. Nothing is changed until a Super Admin switches it on.")
+            </div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-secondary" style="white-space:nowrap;" onclick="oxOpenHelp('oxHelpRetention')">? How retention works</button>
+            @if (Model.IsSuperAdmin)
+            {
+                if (retention.IsEnforced)
+                {
+                    <button type="button" class="btn btn-secondary" style="white-space:nowrap;" onclick="oxSetRetention(false)">Back to preview mode</button>
+                }
+                else
+                {
+                    <button type="button" class="btn btn-primary" style="white-space:nowrap;" onclick="oxSetRetention(true, @retention.TotalCount)">Switch on retention</button>
+                }
+            }
+        </div>
+    </div>
+
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:6px 28px;margin-top:14px;font-size:14px;">
+        <div>Keep uncontacted prospects: <b>@retention.UncontactedDays days</b></div>
+        <div>Keep contacted prospects: <b>@retention.ContactedDays days after the last accepted email</b></div>
+        <div>Last run: <b>@(retention.LastRunAtUtc.HasValue ? retention.LastRunAtUtc.Value.ToString("d MMM HH:mm", culture) + " UTC" : "not yet")</b>@(retention.LastRunSummary != null ? " · " + retention.LastRunSummary : "")</div>
+    </div>
+    <div class="ox-note">The two periods are edited in the live settings (Super Admin). A prospect with a reply, a conversion or a retention hold is never touched. Only prospects of email campaigns are considered. A disqualified prospect loses its research data earlier. The suppression entry is always kept, so the address is never contacted again.</div>
+</section>
+
+<section class="glass card-pad">
+    <div class="ox-section-label">@(retention.IsEnforced ? "Due at the next run" : "Would be anonymised on the next run")</div>
+    @if (retention.Rows.Count == 0)
+    {
+        <div class="empty-state"><p>No prospect is due for retention.</p></div>
+    }
+    else
+    {
+        <div class="ox-table-wrap">
+            <table class="data-table">
+                <thead><tr><th>Prospect</th><th>Campaign</th><th>Reason</th><th style="text-align:right;">Age</th><th>Due since</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var row in retention.Rows)
+                    {
+                        <tr>
+                            <td><b>@row.Candidate.Name</b><div class="ox-small ox-muted">@(row.Candidate.Email ?? "no address")</div></td>
+                            <td class="ox-small">@row.Candidate.CampaignName</td>
+                            <td class="ox-small">@(row.Reason == AnonymisationReason.RetentionContacted ? "Contacted; last accepted email " + row.AgeDays + " days ago" : "Never contacted")</td>
+                            <td style="text-align:right;white-space:nowrap;">@row.AgeDays days</td>
+                            <td style="white-space:nowrap;">@row.DueSinceUtc.ToString("d MMM yyyy", culture)</td>
+                            <td style="text-align:right;"><button type="button" class="btn btn-secondary btn-sm" onclick="oxSetHold(@row.Candidate.ProspectId, true)">Keep (hold)</button></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:18px;flex-wrap:wrap;gap:12px;">
+        <div style="font-size:14px;color:#5a6a7a;">@(retention.TotalCount == 0 ? "Showing 0 of 0" : $"Showing {first}-{last} of {retention.TotalCount}")</div>
+        <div style="display:flex;gap:6px;">
+            @if (retention.Page > 1)
+            {
+                <a class="btn btn-secondary" style="padding:6px 12px;border-radius:8px;font-size:13px;font-weight:700;" href="@PageUrl(retention.Page - 1)">Previous</a>
+            }
+            @if (retention.Page < retention.TotalPages)
+            {
+                <a class="btn btn-secondary" style="padding:6px 12px;border-radius:8px;font-size:13px;font-weight:700;" href="@PageUrl(retention.Page + 1)">Next</a>
+            }
+        </div>
+    </div>
+    <div class="ox-note">Anonymised prospects stay in every count (contacted, accepted, replies, bounces, opt-outs, trials, paid and the conversion rate). Only what identifies a person is wiped. "Keep (hold)" sets a retention hold, logged with your name.</div>
+</section>
+
+@await Html.PartialAsync("_OutreachHelp")
+
+@section Scripts {
+    <script src="~/js/outreach/outreach-datarequests.js?v=1"></script>
+}

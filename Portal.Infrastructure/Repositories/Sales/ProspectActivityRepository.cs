@@ -80,6 +80,36 @@ public class ProspectActivityRepository : GenericStoredProcedureRepository<Prosp
         }
     }
 
+    /// <summary>
+    /// Full timeline for a prospect, most recent first, bypassing the tenant query filter and filtering on
+    /// the explicit businessId instead (outreach code runs without a tenant, and the subject access export
+    /// must not depend on who is signed in). Not tracked.
+    /// </summary>
+    public async Task<List<ProspectActivity>> GetByProspectUnfilteredAsync(int prospectId, int businessId)
+    {
+        try
+        {
+            var query = $@"
+                SELECT {Columns}
+                FROM [sales].[ProspectActivity]
+                WHERE [ProspectId] = @ProspectId AND [BusinessId] = @BusinessId";
+
+            return await _context.Set<ProspectActivity>()
+                .FromSqlRaw(query,
+                    new SqlParameter("@ProspectId", prospectId),
+                    new SqlParameter("@BusinessId", businessId))
+                .IgnoreQueryFilters()
+                .AsNoTracking()
+                .OrderByDescending(a => a.OccurredAtUtc)
+                .ThenByDescending(a => a.Id)
+                .ToListAsync();
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
     /// <summary>Full timeline for a prospect, most recent first.</summary>
     public async Task<List<ProspectActivity>> GetByProspectAsync(int prospectId, int businessId)
     {

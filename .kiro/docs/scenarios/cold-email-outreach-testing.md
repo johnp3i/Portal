@@ -16,12 +16,15 @@ Phase B adds follow-ups (due dates, the follow-up review), the Email results and
 trial and paid attribution per prospect, evaluation groups with their report, the editable market
 list and the campaign marketer (Scenarios 12 to 15).
 
-Auto-approve and the failure rules editor (Phase A3), retention and subject access (Phase C) and
-the inbox reader (Phase D) are not built yet; their scenarios are added when they are.
+Phase C adds the Data requests page: the subject access tool (search, export, objection, erasure)
+and the daily retention job, which starts in preview mode (Scenarios 16 and 17).
+
+Auto-approve and the failure rules editor (Phase A3) and the inbox reader (Phase D) are not built
+yet; their scenarios are added when they are.
 
 ## Prerequisites
 
-- Migrations **235, 236, 237, 238, 239, 241, 242 and 243** applied to the database you test
+- Migrations **235, 236, 237, 238, 239, 241, 242, 243 and 244** applied to the database you test
   against, in that order. Each is idempotent; running one twice changes nothing.
 - The pilot business has a grant row in `[outreach].[BusinessEnhancedModule]` (enabled, terms
   accepted) and a plan that includes the Sales module.
@@ -41,6 +44,7 @@ Useful pages:
 | Follow-up review | `/Outreach/ReviewFollowUps/{campaignId}` |
 | Campaign Overview (Email results, campaign notes) | `/Prospecting/CampaignDashboard/{campaignId}` |
 | Evaluation groups, form and report | `/Outreach/EvaluationGroups` |
+| Data requests (subject access tool, retention) | `/Outreach/DataRequests` |
 | Sender accounts and outreach profiles | `/Outreach/Senders` |
 | Cold Outreach assistant: limits, today, activity log | `/Outreach/Assistant` |
 | Email log | `/Outreach/EmailLog` |
@@ -304,6 +308,61 @@ for the next dispatcher cycle (or restart the app).
    **Expected:** the Marketer dropdown of that campaign is disabled with an explanation.
 5. A business owner or Super Admin can change it, with the same two confirmations.
 
+## Scenario 16: Data requests (subject access tool)
+
+Use a test prospect with a real address you control, an accepted email, an unsent follow-up, an
+activity with notes and a recorded reply.
+
+1. Open `/Outreach/DataRequests` and search for the address in **upper case**.
+   **Expected:** one match with its emails, activity, outcomes, any results and suppression; a
+   reply shows the note that retention never removes it. Search for an address that does not exist,
+   and for text that is not an address. **Expected:** "No prospect with this address was found in
+   this business" and a prompt for a full address.
+2. Sign in as a user of **another business** and search the same address.
+   **Expected:** the same "not found" answer; nothing reveals that it exists elsewhere.
+3. Press Export data and confirm. **Expected:** a `.json` file downloads with the prospect, emails,
+   outcomes and activity, and a reference such as DR-2026-0123; it contains no opt-out token, password
+   or encrypted value. The audit trail has the export with your name.
+4. As a user who is **not** a business owner or Super Admin, open the same page.
+   **Expected:** Record objection and Erase are not shown; search and export still work.
+5. As a business owner, press Record objection. **Expected:** the address is on the suppression list
+   (source Objection), the unsent follow-up is Cancelled, the accepted email is unchanged, and a
+   reference is shown.
+6. Press Erase, continue, and type a **wrong** address. **Expected:** it is refused and nothing
+   changes. Type the right address (any letter case). **Expected:** the prospect becomes "Erased
+   prospect"; address, phone, website, notes and the content of every email are gone; the address is
+   still on the suppression list; the campaign's Email results are the same as before (contacted,
+   replies, opt-outs, paid); searching the address finds nothing; the audit trail has the erasure
+   with the reference.
+7. With the dispatcher on, queue an email to a second test prospect, then erase that prospect while
+   its status is Sending. **Expected:** refused with "being sent right now"; nothing changes.
+8. Import a workbook that contains the erased address again. **Expected:** the prospect is created
+   but blocked by the suppression entry; it is never emailed.
+9. Erase a prospect that was converted to a lead. **Expected:** the page warned that the lead and its
+   contact in Sales are not changed; confirm they are still in Sales.
+
+## Scenario 17: Retention (preview mode, then on)
+
+1. On `/Outreach/DataRequests` read the Retention card. **Expected:** "Preview mode", the two
+   periods (180 and 365 days by default) and the last run.
+2. Make a test prospect in an **email** campaign look old: set its `CreatedAtUtc` 200 days back with
+   no accepted email. Wait for the run at 03:30 UTC, or restart the app and watch the log.
+   **Expected:** it is listed as "Never contacted" and due; nothing is changed; the audit trail has
+   one `RetentionPreview` entry for the business. A prospect in a **call** campaign of the same age is
+   never listed.
+3. Set a retention hold with "Keep (hold)". **Expected:** it leaves the list; the audit trail has the
+   hold with your name. Remove the hold again (by SQL or the prospect) when done.
+4. Give another old prospect a recorded reply, and convert a third to a lead. **Expected:** neither is
+   ever listed.
+5. As a Super Admin press Switch on retention and confirm. **Expected:** "Switched on". After the next
+   daily run the due prospect is anonymised (name "Erased prospect", content gone), with a
+   `RetentionAnonymised` audit entry; the campaign's Email results do not change; a second run does
+   nothing for it.
+6. As a user who is **not** a Super Admin, check the Retention card. **Expected:** no switch is shown.
+   Switch back to preview mode as a Super Admin when you want to stop the job.
+7. Disqualify a test prospect in an email campaign. **Expected:** with retention on, its research
+   text (evidence, why it fits, source) is cleared at the next run, while its name and address stay.
+
 ---
 
 ## Open operational checks
@@ -324,7 +383,7 @@ These are not covered by code or tests and must be confirmed before the first re
 
 ## Production deployment checklist
 
-1. Apply migrations **235, 236, 237, 238, 239, 241, 242, 243** in that order. Deployment runs the numbered
+1. Apply migrations **235, 236, 237, 238, 239, 241, 242, 243, 244** in that order. Deployment runs the numbered
    migrations; `FullSchema_Deploy.sql` is obsolete and is not used.
 2. Keep `OutreachOptions:EnableDispatcher` off in production until the first real batch is
    approved; switch it on in the production environment's settings only then.

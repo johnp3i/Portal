@@ -500,6 +500,7 @@ builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.OutreachRepor
 builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.OutreachMarketService>();
 builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.OutreachAnonymiser>();
 builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.OutreachRetentionService>();
+builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.SubjectAccessService>();
 // Daily retention job: preview mode (list and audit only) until a Super Admin switches it on.
 builder.Services.AddHostedService<Portal.Web.BackgroundServices.OutreachRetentionBackgroundService>();
 builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.OutcomeService>();

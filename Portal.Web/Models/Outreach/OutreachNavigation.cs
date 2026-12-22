@@ -46,6 +46,7 @@ public static class OutreachNavigation
     public const string LimitsKey = "limits";
     public const string SendersKey = "senders";
     public const string GroupsKey = "groups";
+    public const string DataKey = "data";
 
     private const string Svg = "<svg width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" viewBox=\"0 0 24 24\">";
 
@@ -71,6 +72,9 @@ public static class OutreachNavigation
             new[] { "Senders" }, OutreachNavCount.None),
         new OutreachNavEntry(GroupsKey, "Evaluation Groups", "Evaluation groups", "/Outreach/EvaluationGroups",
             Svg + "<path d=\"M3 3v18h18\"/><path d=\"M7 15l4-4 3 3 5-6\"/></svg>",
-            new[] { "EvaluationGroups", "EvaluationGroup", "EvaluationGroupEdit" }, OutreachNavCount.None)
+            new[] { "EvaluationGroups", "EvaluationGroup", "EvaluationGroupEdit" }, OutreachNavCount.None),
+        new OutreachNavEntry(DataKey, "Data Requests", "Data requests", "/Outreach/DataRequests",
+            Svg + "<path d=\"M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6z\"/><path d=\"M9 12l2 2 4-4\"/></svg>",
+            new[] { "DataRequests" }, OutreachNavCount.None)
     };
 }

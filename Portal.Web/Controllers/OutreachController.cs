@@ -44,6 +44,8 @@ public class OutreachController : Controller
     private readonly FollowUpReviewService _followUpReviewService;
     private readonly OutreachReportService _reportService;
     private readonly OutreachMarketService _marketService;
+    private readonly SubjectAccessService _subjectAccessService;
+    private readonly OutreachRetentionService _retentionService;
     private readonly ILogger<OutreachController> _logger;
 
     public OutreachController(
@@ -69,8 +71,12 @@ public class OutreachController : Controller
         FollowUpReviewService followUpReviewService,
         OutreachReportService reportService,
         OutreachMarketService marketService,
+        SubjectAccessService subjectAccessService,
+        OutreachRetentionService retentionService,
         ILogger<OutreachController> logger)
     {
+        _subjectAccessService = subjectAccessService;
+        _retentionService = retentionService;
         _marketService = marketService;
         _reportService = reportService;
         _followUpReviewService = followUpReviewService;
@@ -670,6 +676,142 @@ public class OutreachController : Controller
         {
             _logger.LogError(ex, "Failed to save evaluation group {GroupId}", request?.GroupId);
             return Json(new { success = false, message = "The evaluation group could not be saved. Please try again." });
+        }
+    }
+
+    // ================================================================== Data requests (task 25.1, mockup tab 17)
+
+    /// <summary>A business owner or a Super Admin may record an objection or erase; the services check it again.</summary>
+    private async Task<bool> CanActOnDataRequestsAsync() => IsSuperAdmin || await _userNameResolver.IsBusinessOwnerAsync(UserId);
+
+    /// <summary>The subject access search and the retention card. Any operator can search and export.</summary>
+    [HttpGet]
+    public async Task<IActionResult> DataRequests(string? email, int page = 1)
+    {
+        try
+        {
+            var now = DateTime.UtcNow;
+            return View(new DataRequestsViewModel
+            {
+                SearchAddress = email?.Trim() ?? string.Empty,
+                Search = string.IsNullOrWhiteSpace(email) ? null : await _subjectAccessService.SearchAsync(BusinessId, email),
+                Retention = await _retentionService.GetOverviewAsync(BusinessId, now, Math.Max(page, 1)),
+                CanAct = await CanActOnDataRequestsAsync(),
+                IsSuperAdmin = IsSuperAdmin
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to load the data requests page");
+            TempData["Error"] = "The data requests page could not be loaded. Please try again.";
+            return RedirectToAction("Campaigns", "Prospecting");
+        }
+    }
+
+    /// <summary>Exports the prospect's data as a file; audited with a request reference (R26.7).</summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AxPostExportSubjectData([FromBody] SubjectRequest request)
+    {
+        try
+        {
+            if (request == null)
+                return Json(new { success = false, message = "Please reload the page and try again." });
+
+            var result = await _subjectAccessService.ExportAsync(BusinessId, request.ProspectId, UserId, DateTime.UtcNow);
+            return result.Success
+                ? Json(new { success = true, fileName = result.Data!.FileName, content = result.Data.Json, reference = result.Data.Reference })
+                : Json(new { success = false, message = result.Message });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to export the data of prospect {ProspectId}", request?.ProspectId);
+            return Json(new { success = false, message = "The export could not be created. Please try again." });
+        }
+    }
+
+    /// <summary>Records an objection: suppresses the address and cancels unsent emails (R26.10).</summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AxPostRecordObjection([FromBody] SubjectRequest request)
+    {
+        try
+        {
+            if (request == null)
+                return Json(new { success = false, message = "Please reload the page and try again." });
+
+            var result = await _subjectAccessService.RecordObjectionAsync(BusinessId, request.ProspectId, UserId, await CanActOnDataRequestsAsync(), DateTime.UtcNow);
+            return result.Success
+                ? Json(new { success = true, reference = result.Data!.Reference, cancelled = result.Data.CancelledMessages })
+                : Json(new { success = false, message = result.Message });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to record an objection for prospect {ProspectId}", request?.ProspectId);
+            return Json(new { success = false, message = "The objection could not be recorded. Nothing was changed. Please try again." });
+        }
+    }
+
+    /// <summary>Erases the prospect: one transaction, suppression kept, rolled back on any failure (R26.8, R26.9).</summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AxPostEraseProspect([FromBody] SubjectRequest request)
+    {
+        try
+        {
+            if (request == null)
+                return Json(new { success = false, message = "Please reload the page and try again." });
+
+            var result = await _subjectAccessService.EraseAsync(BusinessId, request.ProspectId, request.TypedAddress, UserId,
+                await CanActOnDataRequestsAsync(), DateTime.UtcNow);
+            return result.Success
+                ? Json(new { success = true, reference = result.Data!.Reference, cancelled = result.Data.CancelledMessages })
+                : Json(new { success = false, message = result.Message });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to erase prospect {ProspectId}", request?.ProspectId);
+            return Json(new { success = false, message = "The prospect could not be erased. Nothing was changed. Please try again." });
+        }
+    }
+
+    /// <summary>Sets or removes the retention hold of a prospect (R26.4).</summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AxPostSetRetentionHold([FromBody] RetentionHoldRequest request)
+    {
+        try
+        {
+            if (request == null)
+                return Json(new { success = false, message = "Please reload the page and try again." });
+
+            var result = await _retentionService.SetHoldAsync(BusinessId, request.ProspectId, request.IsHold, UserId);
+            return Json(new { success = result.Success, message = result.Success ? (request.IsHold ? "Retention hold set." : "Retention hold removed.") : result.Message });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to set the retention hold of prospect {ProspectId}", request?.ProspectId);
+            return Json(new { success = false, message = "The hold could not be saved. Please try again." });
+        }
+    }
+
+    /// <summary>Switches the retention job on or back to preview mode; Super Admin only.</summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AxPostSetRetentionEnforcement([FromBody] RetentionEnforcementRequest request)
+    {
+        try
+        {
+            if (request == null)
+                return Json(new { success = false, message = "Please reload the page and try again." });
+
+            var result = await _retentionService.SetEnforcedAsync(request.IsEnforced, UserId, IsSuperAdmin);
+            return Json(new { success = result.Success, message = result.Success ? null : result.Message });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to change the retention setting");
+            return Json(new { success = false, message = "The retention setting could not be changed. Please try again." });
         }
     }
 
