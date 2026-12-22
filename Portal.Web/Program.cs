@@ -446,6 +446,7 @@ builder.Services.AddScoped(sp => new Portal.Infrastructure.Repositories.Outreach
 builder.Services.AddScoped(sp => new Portal.Infrastructure.Repositories.Outreach.EvaluationGroupRepository(sp.GetRequiredService<PortalDbContext>()));
 builder.Services.AddScoped(sp => new Portal.Infrastructure.Repositories.Outreach.OutreachReportRepository(sp.GetRequiredService<PortalDbContext>()));
 builder.Services.AddScoped(sp => new Portal.Infrastructure.Repositories.Outreach.OutreachMarketRepository(sp.GetRequiredService<PortalDbContext>()));
+builder.Services.AddScoped(sp => new Portal.Infrastructure.Repositories.Outreach.ProspectAnonymisationRepository(sp.GetRequiredService<PortalDbContext>()));
 
 // Outreach services. The platform's own transactional mail identity is passed in so a sender
 // account can never reuse it (R2.8, R2.9); only the host and usernames, never passwords.

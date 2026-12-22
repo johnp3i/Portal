@@ -193,3 +193,12 @@ public enum InboundMatchKind : byte
     MessageId = 1,
     AddressOrDomain = 2
 }
+
+/// <summary>[outreach].[AnonymisationReasonType] (migration 244).</summary>
+public enum AnonymisationReason : byte
+{
+    RetentionUncontacted = 1,
+    RetentionContacted = 2,
+    DisqualifiedResearchCleared = 3,
+    ErasureRequest = 4
+}

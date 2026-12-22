@@ -211,6 +211,7 @@ public class PortalDbContext : DbContext
     public DbSet<Entities.Outreach.EvaluationGroup> OutreachEvaluationGroups { get; set; } = null!;
     public DbSet<Entities.Outreach.EvaluationGroupCampaign> OutreachEvaluationGroupCampaigns { get; set; } = null!;
     public DbSet<Entities.Outreach.OutreachMarket> OutreachMarkets { get; set; } = null!;
+    public DbSet<Entities.Outreach.ProspectAnonymisation> OutreachProspectAnonymisations { get; set; } = null!;
 
     // Insight schema
     public DbSet<FeatureInterest> FeatureInterests { get; set; } = null!;
@@ -4154,6 +4155,17 @@ public class PortalDbContext : DbContext
             entity.Property(e => e.UpdatedByUserId).HasMaxLength(450);
             entity.Property(e => e.CreatedAtUtc).IsRequired().HasDefaultValueSql("GETUTCDATE()");
             entity.HasIndex(e => new { e.BusinessId, e.Name }).IsUnique().HasDatabaseName("UQ_EvaluationGroup_Business_Name");
+        });
+
+        modelBuilder.Entity<Entities.Outreach.ProspectAnonymisation>(entity =>
+        {
+            entity.ToTable("ProspectAnonymisation", "outreach");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Reason).HasColumnName("AnonymisationReasonTypeId").IsRequired();
+            entity.Property(e => e.IsIdentityRemoved).IsRequired();
+            entity.Property(e => e.ActedByUserId).HasMaxLength(450);
+            entity.Property(e => e.CreatedAtUtc).IsRequired().HasDefaultValueSql("GETUTCDATE()");
+            entity.HasIndex(e => e.ProspectId).IsUnique().HasDatabaseName("UQ_ProspectAnonymisation_Prospect");
         });
 
         modelBuilder.Entity<Entities.Outreach.OutreachMarket>(entity =>

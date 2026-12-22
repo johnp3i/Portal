@@ -452,8 +452,8 @@ All new code follows the workspace rules: full table names with no aliases in SQ
 - [ ] 25. Phase C: data protection tooling
   - Decisions (user): removal is anonymisation in place so the statistics stay (R26.3 updated); the retention job starts in preview mode until a Super Admin switches it on; defaults 180 / 365 days; search and export for any operator, erase and record-objection for a business owner or Super Admin only; no grace period. Mockup tab 17 to be reviewed before the page is built
 
-  - [ ] 25.0 Migration `244_AddProspectAnonymisation.sql`
-    - Idempotent: `[sales].[Prospect]` gets `IsAnonymised BIT NOT NULL DEFAULT 0` and `AnonymisedAtUtc DATETIME NULL` with a filtered index for the retention scan; the platform setting `RetentionEnforced` (default off) in `[portal].[PlatformConfig]` if that table is the live-settings store. Entity, mapping, repository columns and the test fixture list are updated. The founder applies it and runs it twice
+  - [ ] 25.0 Migration `244_CreateProspectAnonymisation.sql`
+    - Idempotent: the static lookup `[outreach].[AnonymisationReasonType]` (retention never contacted, retention contacted, disqualified research cleared, erasure request) and `[outreach].[ProspectAnonymisation]` (one row per prospect: reason, `IsIdentityRemoved`, acting user or NULL for the job). A separate table instead of columns on `[sales].[Prospect]`, so no existing raw SELECT of the prospect has to change. The retention switch is the live setting `Outreach.RetentionEnforced` in `[dbo].[PlatformConfig]` (off when missing), so it needs no column. Entity, enum, mapping, repository and the test fixture list are updated. The founder applies it and runs it twice
     - _Requirements: 26.1, 26.3_
 
   - [ ] 25.1 Implement the retention job and the subject access tool
