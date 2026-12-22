@@ -450,6 +450,12 @@ All new code follows the workspace rules: full table names with no aliases in SQ
     - Done: the build succeeds and 402 outreach tests pass with none skipped (SQL Server LocalDB)
 
 - [ ] 25. Phase C: data protection tooling
+  - Decisions (user): removal is anonymisation in place so the statistics stay (R26.3 updated); the retention job starts in preview mode until a Super Admin switches it on; defaults 180 / 365 days; search and export for any operator, erase and record-objection for a business owner or Super Admin only; no grace period. Mockup tab 17 to be reviewed before the page is built
+
+  - [ ] 25.0 Migration `244_AddProspectAnonymisation.sql`
+    - Idempotent: `[sales].[Prospect]` gets `IsAnonymised BIT NOT NULL DEFAULT 0` and `AnonymisedAtUtc DATETIME NULL` with a filtered index for the retention scan; the platform setting `RetentionEnforced` (default off) in `[portal].[PlatformConfig]` if that table is the live-settings store. Entity, mapping, repository columns and the test fixture list are updated. The founder applies it and runs it twice
+    - _Requirements: 26.1, 26.3_
+
   - [ ] 25.1 Implement the retention job and the subject access tool
     - `OutreachRetentionService` and a daily background service (uncontacted and contacted retention periods, engagement and hold exclusions, per-record failure handling with audit and alert, disqualified research data removal, suppression kept) and `SubjectAccessService` with its page (find by email within the business only, export without secrets, erase in one transaction with rollback, record objection with suppression and cancellation, audit entries)
     - _Requirements: 26.1 to 26.15_

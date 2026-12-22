@@ -166,6 +166,7 @@
     <button data-t="s14">14 Follow-up review (Phase B)</button>
     <button data-t="s15">15 Navigation &amp; shortcuts</button>
     <button data-t="s16">16 Results, attribution &amp; groups (Phase B)</button>
+    <button data-t="s17">17 Data protection: requests &amp; retention (Phase C)</button>
   </div>
 
   <!-- ============ 1. SENDER ACCOUNTS ============ -->
@@ -1711,6 +1712,111 @@ Johnny - Chaplin Academy</div>
       <div class="note">"Contacted" counts the prospects of this campaign with a real email accepted by the mail server. Dry runs never count. "View" opens the suppression list filtered to opt-outs of this campaign.</div>
     </section>
   </div>
+
+  <!-- ============ 17. DATA PROTECTION: REQUESTS & RETENTION (PHASE C) ============ -->
+  <div class="screen" id="s17">
+    <div class="breadcrumb">Sales / Prospecting / <a href="#">Outreach</a> / <b>Data requests</b></div>
+    <div class="legend" style="background:rgba(13,94,166,.05);border-color:rgba(13,94,166,.15)">Phase C, one new page (eighth entry <b>Data requests</b> in the Email outreach menu and strip) with two parts: <b>A</b> the Subject access tool for a person's request to see, export, object or be erased; <b>B</b> the Retention card, which shows what the daily job would anonymise and lets a Super Admin switch it on. <b>Anonymising keeps the statistics:</b> the prospect, message, outcome and result rows stay as anonymous facts, so every report figure is unchanged; only what identifies the person is wiped and the suppression entry stays.</div>
+
+    <div class="topbar">
+      <div>
+        <div class="eyebrow"><span class="dot"></span> Outreach &middot; Data requests <span class="pill p-blu">PHASE C</span></div>
+        <h1>Data requests</h1>
+        <p class="sub">Find a person by email address within this business, export their data, record an objection, or erase them. Every action is audited with your name, the time and a request reference.</p>
+      </div>
+      <div class="actions"><button class="btn btn-secondary" onclick="swInfo('Help','Opens the outreach help, section: Data requests and retention.')">? How data requests work</button></div>
+    </div>
+
+    <section class="card gap">
+      <div class="nv-strip" style="margin-top:0">
+        <a href="#">Review emails</a><a href="#">Delivery problems</a><a href="#">Email log</a><a href="#">Suppression list</a><a href="#">Limits &amp; activity</a><a href="#">Sender accounts</a><a href="#">Evaluation groups</a><a href="#" class="on">Data requests</a>
+      </div>
+    </section>
+
+    <div class="section-label">A &middot; Subject access tool</div>
+    <section class="card gap">
+      <div class="filters">
+        <div class="field" style="flex:1;min-width:300px"><label>Email address</label><input value="info@riverbankvideo.co.uk" /></div>
+        <div style="padding-bottom:2px"><button class="btn btn-primary" onclick="swInfo('Search','Matches the address case-insensitively within this business only.')">Search</button></div>
+      </div>
+      <div class="note">The search covers this business only. If nothing matches you see "No prospect with this address was found in this business"; the message never says whether the address exists elsewhere.</div>
+    </section>
+
+    <section class="card gap">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
+        <div>
+          <div class="section-label" style="margin-bottom:4px">Match &middot; Riverbank Video Ltd</div>
+          <div class="small muted">info@riverbankvideo.co.uk &middot; campaign UK Events 1 &middot; added 2 Oct 2026</div>
+        </div>
+        <div class="actions">
+          <button class="btn btn-secondary" onclick="exportData()">Export data</button>
+          <button class="btn btn-secondary" onclick="recordObjection()">Record objection</button>
+          <button class="btn btn-danger" onclick="eraseProspect()">Erase</button>
+        </div>
+      </div>
+      <div class="grid3" style="margin-top:14px">
+        <div class="kv"><span>Prospect data</span><b>Name, address, phone, website, notes</b></div>
+        <div class="kv"><span>Emails</span><b>2 (1 first, 1 follow-up)</b></div>
+        <div class="kv"><span>Activity entries</span><b>3</b></div>
+        <div class="kv"><span>Outcomes</span><b>1 (positive reply)</b></div>
+        <div class="kv"><span>Results entered</span><b>trials 1, paid Unknown</b></div>
+        <div class="kv"><span>Suppression</span><b>none</b></div>
+      </div>
+      <div class="scroll" style="margin-top:14px">
+        <table>
+          <thead><tr><th>Date (UTC)</th><th>Kind</th><th>Subject</th><th>Status</th></tr></thead>
+          <tbody>
+            <tr><td>2 Oct 09:30</td><td>First email</td><td>Quick idea for Riverbank Video's event scheduling</td><td><span class="pill p-grn">ACCEPTED</span></td></tr>
+            <tr><td>9 Oct 10:05</td><td>Follow-up</td><td>Quick idea for Riverbank Video's event scheduling</td><td><span class="pill p-grn">ACCEPTED</span></td></tr>
+            <tr><td>10 Oct 14:20</td><td>Outcome</td><td>Positive reply (recorded by Giannis P.)</td><td><span class="pill p-blu">OUTCOME</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="note warn">This prospect has a <b>reply</b>, so the retention job never removes it. Erasing it here is still possible. Erase and Record objection are offered only to a business owner or a Super Admin; any operator can search and export.</div>
+    </section>
+
+    <section class="card gap">
+      <div class="section-label">What each action does</div>
+      <div class="grid3">
+        <div><b>Export data</b><div class="small muted">A file with the prospect's data, messages and activity. It never contains a password, ciphertext or token. Audited with a request reference.</div></div>
+        <div><b>Record objection</b><div class="small muted">Puts the address on the suppression list and cancels every unsent email (draft, approved or queued) in one step.</div></div>
+        <div><b>Erase</b><div class="small muted">Wipes everything that identifies the person and the content of the emails, in one transaction that rolls back completely on any failure. The suppression entry stays. Results and counts stay as anonymous facts.</div></div>
+      </div>
+    </section>
+
+    <div class="section-label">B &middot; Retention</div>
+    <section class="card gap">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
+        <div>
+          <div class="section-label" style="margin-bottom:6px">Daily retention job <span class="pill p-amb">PREVIEW MODE</span></div>
+          <div class="small muted">In preview mode the job only lists what it would anonymise and audits the list. Nothing is changed until a Super Admin switches it on.</div>
+        </div>
+        <div class="actions"><button class="btn btn-primary" onclick="enableRetention()">Switch on retention (Super Admin)</button></div>
+      </div>
+      <div class="grid3" style="margin-top:14px">
+        <div class="kv"><span>Keep uncontacted prospects</span><b>180 days</b></div>
+        <div class="kv"><span>Keep contacted prospects</span><b>365 days after the last accepted email</b></div>
+        <div class="kv"><span>Last run</span><b>21 Dec 03:00 UTC &middot; 4 would be anonymised</b></div>
+      </div>
+      <div class="note">The two periods are edited in the live settings (Super Admin). A prospect with a reply, a conversion or a retention hold is never touched. A disqualified prospect loses its research data earlier. The suppression entry is always kept, so the address is never contacted again.</div>
+    </section>
+
+    <section class="card gap">
+      <div class="section-label">Would be anonymised on the next run</div>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Prospect</th><th>Campaign</th><th>Reason</th><th class="num">Age</th><th>Due since</th><th></th></tr></thead>
+          <tbody>
+            <tr><td><b>Old Town Events Ltd</b><div class="small muted">info@oldtownevents.co.uk</div></td><td class="small">UK Events 1</td><td class="small">Never contacted</td><td class="num">212 days</td><td>1 Dec 2026</td><td><button class="btn btn-secondary btn-sm" onclick="holdProspect()">Keep (hold)</button></td></tr>
+            <tr><td><b>Eastlight Productions</b><div class="small muted">team@eastlight-productions.co.uk</div></td><td class="small">UK Video 1</td><td class="small">Contacted; last accepted email 400 days ago</td><td class="num">400 days</td><td>16 Nov 2026</td><td><button class="btn btn-secondary btn-sm" onclick="holdProspect()">Keep (hold)</button></td></tr>
+            <tr><td><b>Marlow Stage Co</b><div class="small muted">hello@marlowstage.co.uk</div></td><td class="small">UK Events 2</td><td class="small">Disqualified: research data</td><td class="num">35 days</td><td>20 Dec 2026</td><td><button class="btn btn-secondary btn-sm" onclick="holdProspect()">Keep (hold)</button></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="pager"><div class="info">Showing 1-3 of 3</div><div><button class="on">1</button></div></div>
+      <div class="note">Anonymised prospects stay in every count (contacted, accepted, replies, bounces, opt-outs, trials, paid and the conversion rate). Only what identifies a person is wiped. "Keep (hold)" sets a retention hold, logged with your name.</div>
+    </section>
+  </div>
 <script>
   document.querySelectorAll('#tabs button').forEach(function(b){
     b.addEventListener('click', function(){
@@ -1826,6 +1932,29 @@ Johnny - Chaplin Academy</div>
   function saveSettings(){
     Swal.fire({title:'Settings saved', html:'2 values changed and logged.<br>The dispatcher uses them from its next cycle.', icon:'success', confirmButtonColor:C});
   }
+  // ---- tab 17: Data requests and retention ----
+  function exportData(){
+    Swal.fire({title:'Export data?', html:'A file with this prospect\'s data, messages and activity.<br>It contains no password, ciphertext or token.<br>The export is recorded with request reference <b>DR-2026-0007</b>.', icon:'question', showCancelButton:true, confirmButtonText:'Download', cancelButtonText:'Cancel', confirmButtonColor:C})
+      .then(function(r){ if(r.isConfirmed){ swInfo('Exported','The file was downloaded and the export was audited (DR-2026-0007).'); } });
+  }
+  function recordObjection(){
+    Swal.fire({title:'Record an objection?', html:'info@riverbankvideo.co.uk goes on the suppression list.<br>1 unsent email is cancelled in the same step.', icon:'warning', showCancelButton:true, confirmButtonText:'Record objection', cancelButtonText:'Cancel', confirmButtonColor:D})
+      .then(function(r){ if(r.isConfirmed){ swInfo('Objection recorded','The address is suppressed and 1 unsent email was cancelled (DR-2026-0008).'); } });
+  }
+  function eraseProspect(){
+    Swal.fire({title:'Erase this prospect?', html:'Name, address, phone, website, notes and the content of 2 emails are wiped for good.<br>The address stays on the suppression list so it is never contacted again.<br>Results and counts stay as anonymous facts.', icon:'warning', showCancelButton:true, confirmButtonText:'Continue', cancelButtonText:'Cancel', confirmButtonColor:D})
+      .then(function(r){
+        if(!r.isConfirmed) return;
+        Swal.fire({title:'Type the address to confirm', input:'text', inputPlaceholder:'info@riverbankvideo.co.uk', showCancelButton:true, confirmButtonText:'Erase for good', cancelButtonText:'Cancel', confirmButtonColor:D,
+          inputValidator:function(v){ return (v||'').trim().toLowerCase()==='info@riverbankvideo.co.uk' ? null : 'The address does not match.'; }})
+          .then(function(x){ if(x.isConfirmed){ swInfo('Erased','The prospect was anonymised in one step and audited (DR-2026-0009). If anything had failed, nothing would have changed.'); } });
+      });
+  }
+  function enableRetention(){
+    Swal.fire({title:'Switch on the retention job?', html:'From the next daily run the 3 prospects listed below are anonymised.<br>This cannot be undone. The suppression entries stay and all counts stay.', icon:'warning', showCancelButton:true, confirmButtonText:'Switch on', cancelButtonText:'Cancel', confirmButtonColor:D})
+      .then(function(r){ if(r.isConfirmed){ swInfo('Retention is on','The job anonymises what is due at each daily run, and audits every record.'); } });
+  }
+  function holdProspect(){ swInfo('Retention hold set','This prospect is skipped by the retention job until the hold is removed. Logged with your name.'); }
   // ---- tab 12: Suppression list ----
   function removeSuppression(){
     Swal.fire({title:'Remove this suppression entry?', html:'The address can be emailed again by new campaigns.<br>Emails cancelled because of it stay cancelled.<br>Only do this when the person has asked to hear from you again.', icon:'warning', input:'textarea', inputLabel:'Reason (required, up to 500 characters)', showCancelButton:true, confirmButtonText:'Remove entry', cancelButtonText:'Cancel', confirmButtonColor:D,
