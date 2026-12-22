@@ -115,6 +115,16 @@ public class OutreachMessage
 
     public DateTime CreatedAtUtc { get; set; }
 
+    // --- Phase D (migration 240) ---
+
+    /// <summary>An inbound message was matched to this email by its Message-ID (R34.15). Set by the inbox reader only.</summary>
+    public bool IsReplyReceived { get; set; }
+
+    public DateTime? ReplyReceivedAtUtc { get; set; }
+
+    /// <summary>An inbound message matched an email in Unknown status: evidence for the Operator, never resolved automatically (R34.25).</summary>
+    public bool HasDeliveryEvidence { get; set; }
+
     /// <summary>SQL Server ROWVERSION for the "edited between load and save" check (R30.3).</summary>
     public byte[] RowVersion { get; set; } = null!;
 }

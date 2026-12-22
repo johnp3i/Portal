@@ -467,7 +467,8 @@ All new code follows the workspace rules: full table names with no aliases in SQ
     - _Requirements: 26.1, 26.3, 26.4, 26.6, 26.7, 26.8, 26.13, 26.14_
 
 - [ ] 26. Phase D: reply mailbox
-  - [ ] 26.1 Migration `240_CreateOutreachInboxTables.sql`
+  - [x] 26.1 Migration `240_CreateOutreachInboxTables.sql`
+    - Done: four static lookups (reply mailbox mode and status, inbound classification, match kind), `[outreach].[ReplyMailbox]` (one per sender, mode field checks, approver checks, the reader's UID cursor), `[outreach].[InboundMessage]` (no bodies, unique by folder, UID validity and UID, and by Message-ID), `[outreach].[OutcomeReviewer]`, the `IsReplyReceived`, `ReplyReceivedAtUtc` and `HasDeliveryEvidence` columns on the message and the foreign key from `OutcomeRecord.InboundMessageId`. Entities, mappings and `InboxTablesIntegrationTests` are in; 426 tests pass. Repositories come with 26.3 and 27.1
     - Idempotent script for `ReplyMailbox`, `InboundMessage` (unique UID and message id keys) and `OutcomeReviewer`, the new `OutreachMessage` columns `IsReplyReceived`, `ReplyReceivedAtUtc` and `HasDeliveryEvidence`, and the foreign key from `OutcomeRecord.InboundMessageId` to `InboundMessage`, with entities, registration and repositories. The auto-recorded and review columns of `OutcomeRecord` already exist from migration 235
     - _Requirements: 34.9, 34.17, 34.22_
 

@@ -39,7 +39,7 @@ public class OutreachMessageRepository : OutreachRepositoryBase<OutreachMessage>
         [SmtpResponseText], [LastDeliveryFailureRuleId], [LocalSendDate], [HasQuotaReserved], [OptOutToken],
         [ProspectActivityId], [FollowUpReviewStateTypeId], [FollowUpDueDate], [FollowUpReviewedByUserId],
         [FollowUpReviewedAtUtc], [FollowUpApprovalExpiresAtUtc], [UnknownResolutionTypeId], [ResolvedByUserId],
-        [ResolvedAtUtc], [UpdatedAtUtc], [CreatedAtUtc], [RowVersion]";
+        [ResolvedAtUtc], [IsReplyReceived], [ReplyReceivedAtUtc], [HasDeliveryEvidence], [UpdatedAtUtc], [CreatedAtUtc], [RowVersion]";
 
     private const string DispatchKeyIndexName = "UX_OutreachMessage_DispatchKey";
 

@@ -212,6 +212,9 @@ public class PortalDbContext : DbContext
     public DbSet<Entities.Outreach.EvaluationGroupCampaign> OutreachEvaluationGroupCampaigns { get; set; } = null!;
     public DbSet<Entities.Outreach.OutreachMarket> OutreachMarkets { get; set; } = null!;
     public DbSet<Entities.Outreach.ProspectAnonymisation> OutreachProspectAnonymisations { get; set; } = null!;
+    public DbSet<Entities.Outreach.ReplyMailbox> OutreachReplyMailboxes { get; set; } = null!;
+    public DbSet<Entities.Outreach.InboundMessage> OutreachInboundMessages { get; set; } = null!;
+    public DbSet<Entities.Outreach.OutcomeReviewer> OutreachOutcomeReviewers { get; set; } = null!;
 
     // Insight schema
     public DbSet<FeatureInterest> FeatureInterests { get; set; } = null!;
@@ -4157,6 +4160,50 @@ public class PortalDbContext : DbContext
             entity.HasIndex(e => new { e.BusinessId, e.Name }).IsUnique().HasDatabaseName("UQ_EvaluationGroup_Business_Name");
         });
 
+        // Phase D (migration 240). Read and written through raw SQL repositories.
+        modelBuilder.Entity<Entities.Outreach.ReplyMailbox>(entity =>
+        {
+            entity.ToTable("ReplyMailbox", "outreach");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Mode).HasColumnName("ReplyMailboxModeTypeId").IsRequired().HasDefaultValue(Entities.Outreach.ReplyMailboxMode.None);
+            entity.Property(e => e.SecurityMode).HasColumnName("SmtpSecurityModeTypeId");
+            entity.Property(e => e.Status).HasColumnName("ReplyMailboxStatusTypeId").IsRequired().HasDefaultValue(Entities.Outreach.ReplyMailboxStatus.PendingApproval);
+            entity.Property(e => e.ImapHost).HasMaxLength(255);
+            entity.Property(e => e.Username).HasMaxLength(255);
+            entity.Property(e => e.ReplyAddress).HasMaxLength(254);
+            entity.Property(e => e.FolderName).IsRequired().HasMaxLength(100);
+            entity.Property(e => e.ApprovedByUserId).HasMaxLength(450);
+            entity.Property(e => e.LastTestResult).HasMaxLength(500);
+            entity.Property(e => e.LastError).HasMaxLength(500);
+            entity.Property(e => e.CreatedAtUtc).IsRequired().HasDefaultValueSql("GETUTCDATE()");
+            entity.HasIndex(e => e.SenderAccountId).IsUnique().HasDatabaseName("UQ_ReplyMailbox_SenderAccount");
+        });
+
+        modelBuilder.Entity<Entities.Outreach.InboundMessage>(entity =>
+        {
+            entity.ToTable("InboundMessage", "outreach");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Classification).HasColumnName("InboundClassificationTypeId").IsRequired();
+            entity.Property(e => e.MatchKind).HasColumnName("InboundMatchKindTypeId").IsRequired();
+            entity.Property(e => e.FolderName).IsRequired().HasMaxLength(100);
+            entity.Property(e => e.InboundMessageIdHeader).HasMaxLength(500);
+            entity.Property(e => e.FromAddress).HasMaxLength(320);
+            entity.Property(e => e.Evidence).HasMaxLength(200);
+            entity.Property(e => e.CreatedAtUtc).IsRequired().HasDefaultValueSql("GETUTCDATE()");
+            entity.HasIndex(e => new { e.ReplyMailboxId, e.FolderName, e.UidValidity, e.Uid }).IsUnique()
+                .HasDatabaseName("UQ_InboundMessage_Mailbox_Folder_Uid");
+        });
+
+        modelBuilder.Entity<Entities.Outreach.OutcomeReviewer>(entity =>
+        {
+            entity.ToTable("OutcomeReviewer", "outreach");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.UserId).IsRequired().HasMaxLength(450);
+            entity.Property(e => e.AddedByUserId).IsRequired().HasMaxLength(450);
+            entity.Property(e => e.CreatedAtUtc).IsRequired().HasDefaultValueSql("GETUTCDATE()");
+            entity.HasIndex(e => new { e.BusinessId, e.UserId }).IsUnique().HasDatabaseName("UQ_OutcomeReviewer_Business_User");
+        });
+
         modelBuilder.Entity<Entities.Outreach.ProspectAnonymisation>(entity =>
         {
             entity.ToTable("ProspectAnonymisation", "outreach");
@@ -4265,6 +4312,8 @@ public class PortalDbContext : DbContext
             entity.Property(e => e.MessageIdHeader).HasMaxLength(255);
             entity.Property(e => e.SmtpResponseText).HasMaxLength(500);
             entity.Property(e => e.HasQuotaReserved).IsRequired().HasDefaultValue(false);
+            entity.Property(e => e.IsReplyReceived).IsRequired().HasDefaultValue(false);
+            entity.Property(e => e.HasDeliveryEvidence).IsRequired().HasDefaultValue(false);
             entity.Property(e => e.OptOutToken).IsRequired().HasMaxLength(64).IsUnicode(false);
             entity.Property(e => e.FollowUpReviewedByUserId).HasMaxLength(450);
             entity.Property(e => e.ResolvedByUserId).HasMaxLength(450);

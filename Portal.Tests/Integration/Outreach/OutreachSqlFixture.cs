@@ -29,6 +29,7 @@ public sealed class OutreachSqlFixture : IAsyncLifetime
         "239_CreateOutreachReportingTables.sql",
         "241_AddSenderAccountLastTestPassed.sql",
         "243_CreateOutreachMarketTable.sql",
+        "240_CreateOutreachInboxTables.sql",
         "244_CreateProspectAnonymisation.sql"
     };
 
