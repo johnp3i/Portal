@@ -193,16 +193,28 @@ public class ProspectEligibilityRepository : OutreachRepositoryBase<ProspectElig
     {
         try
         {
+            // A prospect may have no eligibility row yet (it is created by the import or the first
+            // verification), so the hold creates it. The prospect must belong to the business.
             const string query = @"
                 UPDATE [outreach].[ProspectEligibility]
                 SET [IsRetentionHold] = @IsHold, [UpdatedAtUtc] = GETUTCDATE()
-                WHERE [BusinessId] = @BusinessId AND [ProspectId] = @ProspectId";
+                WHERE [BusinessId] = @BusinessId AND [ProspectId] = @ProspectId;
 
-            var rows = await ExecuteAsync(query,
+                IF @@ROWCOUNT = 0
+                    INSERT INTO [outreach].[ProspectEligibility] ([BusinessId], [ProspectId], [IsRetentionHold])
+                    SELECT [sales].[Prospect].[BusinessId], [sales].[Prospect].[Id], @IsHold
+                    FROM [sales].[Prospect]
+                    WHERE [sales].[Prospect].[Id] = @ProspectId AND [sales].[Prospect].[BusinessId] = @BusinessId;
+
+                SELECT COUNT(*) FROM [outreach].[ProspectEligibility]
+                WHERE [outreach].[ProspectEligibility].[BusinessId] = @BusinessId
+                  AND [outreach].[ProspectEligibility].[ProspectId] = @ProspectId
+                  AND [outreach].[ProspectEligibility].[IsRetentionHold] = @IsHold;";
+
+            return await ScalarAsync<int>(query,
                 new SqlParameter("@BusinessId", businessId),
                 new SqlParameter("@ProspectId", prospectId),
-                new SqlParameter("@IsHold", isRetentionHold));
-            return rows == 1;
+                new SqlParameter("@IsHold", isRetentionHold)) == 1;
         }
         catch (Exception ex)
         {
