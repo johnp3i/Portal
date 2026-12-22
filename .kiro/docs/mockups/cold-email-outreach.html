@@ -1724,7 +1724,7 @@ Johnny - Chaplin Academy</div>
         <h1>Data requests</h1>
         <p class="sub">Find a person by email address within this business, export their data, record an objection, or erase them. Every action is audited with your name, the time and a request reference.</p>
       </div>
-      <div class="actions"><button class="btn btn-secondary" onclick="swInfo('Help','Opens the outreach help, section: Data requests and retention.')">? How data requests work</button></div>
+      <div class="actions"><button class="btn btn-secondary" onclick="swInfo('Help','Opens the outreach help, section: Data requests (what export, objection and erasure do, and what stays after an erasure).')">? How data requests work</button></div>
     </div>
 
     <section class="card gap">
@@ -1776,7 +1776,7 @@ Johnny - Chaplin Academy</div>
     </section>
 
     <section class="card gap">
-      <div class="section-label">What each action does</div>
+      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap"><div class="section-label" style="margin-bottom:0">What each action does</div><a href="#" style="color:var(--blue);font-weight:800;font-size:12px" onclick="swInfo('Help','Opens the outreach help, section: Data requests.'); return false;">? Read more: what stays after an erasure</a></div>
       <div class="grid3">
         <div><b>Export data</b><div class="small muted">A file with the prospect's data, messages and activity. It never contains a password, ciphertext or token. Audited with a request reference.</div></div>
         <div><b>Record objection</b><div class="small muted">Puts the address on the suppression list and cancels every unsent email (draft, approved or queued) in one step.</div></div>
@@ -1791,7 +1791,7 @@ Johnny - Chaplin Academy</div>
           <div class="section-label" style="margin-bottom:6px">Daily retention job <span class="pill p-amb">PREVIEW MODE</span></div>
           <div class="small muted">In preview mode the job only lists what it would anonymise and audits the list. Nothing is changed until a Super Admin switches it on.</div>
         </div>
-        <div class="actions"><button class="btn btn-primary" onclick="enableRetention()">Switch on retention (Super Admin)</button></div>
+        <div class="actions"><button class="btn btn-secondary" onclick="swInfo('Help','Opens the outreach help, section: Retention (the two periods, who is never touched, preview mode, holds, what happens when one prospect fails).')">? How retention works</button> <button class="btn btn-primary" onclick="enableRetention()">Switch on retention (Super Admin)</button></div>
       </div>
       <div class="grid3" style="margin-top:14px">
         <div class="kv"><span>Keep uncontacted prospects</span><b>180 days</b></div>

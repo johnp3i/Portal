@@ -264,6 +264,41 @@ Business Prospecting Privacy Notice v1, published 2027-01-12</pre>
                 </div>
             </details>
 
+            <details id="oxHelpDataRequests">
+                <summary>Data requests: access, export, objection and erasure</summary>
+                <div class="ox-help-content">
+                    <p>People whose business details you hold can ask what you keep about them, ask you to stop contacting them, or ask you to delete it. This page is where you answer such a request. Find the person by email address; the search covers <b>this business only</b> and never says whether the address exists in another business.</p>
+                    <ul>
+                        <li><b>Export data</b>: a file with the prospect's data, emails and activity. It never contains a password, a secret or an opt-out token. Any operator can do this.</li>
+                        <li><b>Record objection</b>: the address goes on the suppression list and every email not yet sent (draft, approved or queued) is cancelled, in one step. Emails already sent are not recalled. Only a business owner or a Super Admin can do this.</li>
+                        <li><b>Erase</b>: wipes what identifies the person (name, address, phone, website, contact, notes, research data) and the content of every email, in one step. If anything fails, nothing changes. You confirm twice and type the address. Only a business owner or a Super Admin can do this, and it cannot be undone.</li>
+                    </ul>
+                    <p><b>What stays after an erasure.</b></p>
+                    <ul>
+                        <li>The address stays on the suppression list, so it is never contacted again, even if someone imports it later. This is the one thing kept about the person.</li>
+                        <li>The campaign results stay: the prospect counts as one contacted prospect, with its replies, bounces, opt-out, trials and paid subscriptions. These are anonymous facts, because nothing that identifies the person is left. So your conversion figures do not change.</li>
+                    </ul>
+                    <p>Every action is recorded with your name, the time and a request reference. Keep the reference in your reply to the person.</p>
+                    <p>A request does not have to be answered the same day, but plan to answer within one month. If you are unsure whether a request is valid, export first and decide afterwards.</p>
+                </div>
+            </details>
+
+            <details id="oxHelpRetention">
+                <summary>Retention: how long prospect data is kept</summary>
+                <div class="ox-help-content">
+                    <p>A daily job removes the personal data of prospects you no longer need, so you do not keep it longer than necessary. "Removes" means <b>anonymises</b>: what identifies the person is wiped and the anonymous result rows stay, so your statistics do not change.</p>
+                    <ul>
+                        <li><b>Never contacted</b>: anonymised when the prospect is older than the uncontacted period (180 days by default).</li>
+                        <li><b>Contacted</b>: anonymised when more than the contacted period (365 days by default) has passed since the last email the mail server accepted.</li>
+                        <li><b>Disqualified</b>: the research data is removed earlier; the suppression entry stays.</li>
+                        <li><b>Never touched</b>: a prospect with a reply, a prospect converted to a lead, and a prospect with a <b>retention hold</b>. Use "Keep (hold)" on the list for anything you still need. Each hold is logged with your name.</li>
+                    </ul>
+                    <p><b>Preview mode.</b> The job starts in preview mode: every day it lists what it <i>would</i> anonymise and records the list, but changes nothing. Read the list for a while, set holds where needed, and only then ask a Super Admin to switch retention on. After that the job anonymises what is due at each daily run and records every prospect.</p>
+                    <p><b>If one prospect fails</b> (for example a database error), that prospect is left unchanged, the job carries on with the others, and an administrator is alerted.</p>
+                    <p>The two periods are set in the live settings by a Super Admin, from 1 to 3650 days. Anonymising cannot be undone.</p>
+                </div>
+            </details>
+
             <details id="oxHelpStatuses">
                 <summary>Email statuses</summary>
                 <div class="ox-help-content">
