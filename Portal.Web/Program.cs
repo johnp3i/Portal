@@ -498,6 +498,7 @@ builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.FollowUpSched
 builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.FollowUpReviewService>();
 builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.OutreachReportService>();
 builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.OutreachMarketService>();
+builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.OutreachAnonymiser>();
 builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.OutcomeService>();
 builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.ColdOutreachReportService>();
 

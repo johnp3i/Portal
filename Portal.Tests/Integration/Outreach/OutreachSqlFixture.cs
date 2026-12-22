@@ -192,6 +192,10 @@ public sealed class OutreachSqlFixture : IAsyncLifetime
             [IsFollowUp] BIT NOT NULL DEFAULT (0), [Outcome] NVARCHAR(200) NULL, [Notes] NVARCHAR(MAX) NULL, [NextAction] NVARCHAR(300) NULL,
             [NextActionDate] DATE NULL, [NextActionTime] TIME(0) NULL, [NextActionContactName] NVARCHAR(200) NULL,
             [NextActionPhone] NVARCHAR(60) NULL, [NextActionEmail] NVARCHAR(320) NULL, [CreatedAtUtc] DATETIME NOT NULL DEFAULT (GETUTCDATE()));
+        CREATE TABLE [sales].[ActivitySelfEvaluation] ([Id] INT IDENTITY(1,1) PRIMARY KEY, [BusinessId] INT NOT NULL,
+            [ProspectActivityId] INT NOT NULL, [EvaluatorUserId] NVARCHAR(450) NOT NULL, [Observations] NVARCHAR(2000) NULL,
+            [Strengths] NVARCHAR(2000) NULL, [NextImprovement] NVARCHAR(2000) NULL, [PreCallObjective] NVARCHAR(1000) NULL,
+            [PreCallFocus] NVARCHAR(1000) NULL, [CreatedAtUtc] DATETIME NOT NULL DEFAULT (GETUTCDATE()));
         CREATE TABLE [dbo].[Plan] ([Id] INT IDENTITY(1,1) PRIMARY KEY, [Slug] NVARCHAR(50) NOT NULL);
         CREATE TABLE [dbo].[PlatformConfig] ([Key] NVARCHAR(256) NOT NULL PRIMARY KEY, [Value] NVARCHAR(MAX) NOT NULL,
             [Description] NVARCHAR(500) NULL, [LastModifiedAtUtc] DATETIME NOT NULL DEFAULT (GETUTCDATE()));
