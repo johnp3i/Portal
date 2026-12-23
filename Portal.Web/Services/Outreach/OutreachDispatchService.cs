@@ -57,6 +57,7 @@ public class OutreachDispatchService
     private readonly BusinessEnhancedModuleRepository _grantRepository;
     private readonly CampaignLimitRepository _limitRepository;
     private readonly CampaignTestMailboxRepository _testMailboxRepository;
+    private readonly ReplyMailboxRepository _replyMailboxRepository;
     private readonly OutreachProfileRepository _profileRepository;
     private readonly AuditEntryRepository _auditRepository;
     private readonly ProspectCampaignRepository _campaignRepository;
@@ -83,6 +84,7 @@ public class OutreachDispatchService
         BusinessEnhancedModuleRepository grantRepository,
         CampaignLimitRepository limitRepository,
         CampaignTestMailboxRepository testMailboxRepository,
+        ReplyMailboxRepository replyMailboxRepository,
         OutreachProfileRepository profileRepository,
         AuditEntryRepository auditRepository,
         ProspectCampaignRepository campaignRepository,
@@ -108,6 +110,7 @@ public class OutreachDispatchService
         _grantRepository = grantRepository;
         _limitRepository = limitRepository;
         _testMailboxRepository = testMailboxRepository;
+        _replyMailboxRepository = replyMailboxRepository;
         _profileRepository = profileRepository;
         _auditRepository = auditRepository;
         _campaignRepository = campaignRepository;
@@ -655,7 +658,8 @@ public class OutreachDispatchService
             OptOutUrl = composeInput.OptOutUrl ?? string.Empty,
             ContactEmail = profile.ContactEmail,
             InitialMessage = initial,
-            TestMailboxes = testMailboxes
+            TestMailboxes = testMailboxes,
+            ReplyMailbox = await _replyMailboxRepository.GetBySenderAsync(businessId, sender.Id)
         });
     }
 

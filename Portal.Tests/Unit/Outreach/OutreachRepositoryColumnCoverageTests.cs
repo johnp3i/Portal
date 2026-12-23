@@ -57,6 +57,7 @@ public class OutreachRepositoryColumnCoverageTests : IDisposable
         yield return new object[] { typeof(DeliveryFailureRule), DeliveryFailureRuleRepository.SelectColumns };
         yield return new object[] { typeof(Prospect), ProspectRepository.SelectColumns };
         yield return new object[] { typeof(ProspectCampaign), ProspectCampaignRepository.SelectColumns };
+        yield return new object[] { typeof(ReplyMailbox), ReplyMailboxRepository.SelectColumns };
     }
 
     [Theory]

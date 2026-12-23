@@ -164,6 +164,54 @@ public class OutreachMessageBuilderTests
         Assert.Equal("replies@pro.example", Assert.Single(built.Mime.ReplyTo.Mailboxes).Address);
     }
 
+    private static ReplyMailbox SeparateMailbox(ReplyMailboxStatus status, bool isBounce) => new()
+    {
+        Mode = ReplyMailboxMode.Separate,
+        Status = status,
+        ReplyAddress = "Inbox@Replies.Example",
+        IsBounceAddress = isBounce
+    };
+
+    [Fact]
+    public void ApprovedSeparateReplyMailbox_BecomesTheReplyTo_WithoutAnEnvelopeSenderUnlessBounceIsOn()
+    {
+        var built = OutreachMessageBuilder.Build(Input() with { ReplyMailbox = SeparateMailbox(ReplyMailboxStatus.Approved, isBounce: false) });
+
+        Assert.Equal("inbox@replies.example", Assert.Single(built.Mime.ReplyTo.Mailboxes).Address);
+        Assert.Null(built.EnvelopeSender);
+    }
+
+    [Fact]
+    public void ApprovedSeparateReplyMailbox_WithBounceOn_SetsTheEnvelopeSender_AndNoSenderHeader()
+    {
+        var built = OutreachMessageBuilder.Build(Input() with { ReplyMailbox = SeparateMailbox(ReplyMailboxStatus.Approved, isBounce: true) });
+
+        Assert.Equal("inbox@replies.example", built.EnvelopeSender);
+        Assert.Null(built.Mime.Sender);
+        Assert.Equal("sender@pro.example", Assert.Single(built.Mime.From.Mailboxes).Address);
+    }
+
+    [Theory]
+    [InlineData(ReplyMailboxStatus.PendingApproval)]
+    [InlineData(ReplyMailboxStatus.Failing)]
+    public void ASeparateReplyMailboxThatIsNotApproved_ChangesNothing(ReplyMailboxStatus status)
+    {
+        var built = OutreachMessageBuilder.Build(Input() with { ReplyMailbox = SeparateMailbox(status, isBounce: true) });
+
+        Assert.Equal("replies@pro.example", Assert.Single(built.Mime.ReplyTo.Mailboxes).Address);
+        Assert.Null(built.EnvelopeSender);
+    }
+
+    [Fact]
+    public void ASameAsSenderReplyMailbox_ChangesNothing()
+    {
+        var mailbox = new ReplyMailbox { Mode = ReplyMailboxMode.SameAsSender, Status = ReplyMailboxStatus.Approved, IsBounceAddress = true };
+        var built = OutreachMessageBuilder.Build(Input() with { ReplyMailbox = mailbox });
+
+        Assert.Equal("replies@pro.example", Assert.Single(built.Mime.ReplyTo.Mailboxes).Address);
+        Assert.Null(built.EnvelopeSender);
+    }
+
     [Fact]
     public void Body_IsMultipartAlternative_WithThePlainTextAndHtmlFromTheComposer()
     {

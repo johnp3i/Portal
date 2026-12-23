@@ -25,10 +25,19 @@ public record OutreachBuildInput
 
     /// <summary>For a dry-run message: the campaign's test mailboxes, the only recipients (R23.1).</summary>
     public IReadOnlyList<string> TestMailboxes { get; init; } = Array.Empty<string>();
+
+    /// <summary>
+    /// The reply mailbox of the sender (R34.4, R34.5). Only a Separate mailbox a Super Admin approved changes
+    /// the message: its address becomes the Reply-To, and with the bounce flag also the envelope sender.
+    /// </summary>
+    public ReplyMailbox? ReplyMailbox { get; init; }
 }
 
-/// <summary>The MIME message ready for SMTP, with the Message-ID to store against the row (R19.2).</summary>
-public record BuiltOutreachMessage(MimeMessage Mime, string MessageId, IReadOnlyList<string> Recipients);
+/// <summary>
+/// The MIME message ready for SMTP, with the Message-ID to store against the row (R19.2).
+/// <paramref name="EnvelopeSender"/> is set only when bounces must return to the reply mailbox (R34.5).
+/// </summary>
+public record BuiltOutreachMessage(MimeMessage Mime, string MessageId, IReadOnlyList<string> Recipients, string? EnvelopeSender = null);
 
 /// <summary>A message that must not be submitted; the dispatcher sets it Failed with this reason (R19.6, R30.6).</summary>
 public class OutreachBuildException : Exception
@@ -65,6 +74,20 @@ public static class OutreachMessageBuilder
         var mime = new MimeMessage();
         mime.From.Add(new MailboxAddress(sender.DisplayName?.Trim() ?? string.Empty, fromAddress));
         var replyTo = EmailAddressHelper.Normalize(sender.ReplyToAddress);
+
+        // R34.4: an approved Separate reply mailbox decides where replies go; a pending one changes nothing.
+        string? envelopeSender = null;
+        if (ReplyMailboxService.IsReplyAddressActive(input.ReplyMailbox))
+        {
+            var replyAddress = EmailAddressHelper.Normalize(input.ReplyMailbox!.ReplyAddress);
+            if (replyAddress != null && EmailAddressHelper.IsValidFormat(replyAddress))
+            {
+                replyTo = replyAddress;
+                if (input.ReplyMailbox.IsBounceAddress)
+                    envelopeSender = replyAddress;
+            }
+        }
+
         if (replyTo != null && EmailAddressHelper.IsValidFormat(replyTo))
             mime.ReplyTo.Add(MailboxAddress.Parse(replyTo));
         foreach (var recipient in recipients)
@@ -100,7 +123,7 @@ public static class OutreachMessageBuilder
         };
         mime.Body = body.ToMessageBody();
 
-        return new BuiltOutreachMessage(mime, messageId, recipients);
+        return new BuiltOutreachMessage(mime, messageId, recipients, envelopeSender);
     }
 
     /// <summary>"&lt;https://...&gt;, &lt;mailto:...?subject=unsubscribe&gt;"; throws when either part cannot be built (R19.5, R19.6).</summary>

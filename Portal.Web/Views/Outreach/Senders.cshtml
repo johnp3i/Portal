@@ -250,6 +250,44 @@
             <textarea id="senderSignature" maxlength="500" rows="4"></textarea>
             <div class="ox-hint">Max 500 characters. Editing it cancels the approvals of unsent emails that use this sender. The legal footer is separate and added automatically.</div>
         </div>
+        <div class="field" id="replyMailboxSection" style="border-top:1px solid #E1E9F0;padding-top:14px;margin-top:6px;">
+            <label>Reply mailbox <a href="#" class="ox-help-link" onclick="oxOpenHelp('oxHelpReplyMailbox'); return false;">How replies and bounces are read</a></label>
+            <div id="replyMailboxLocked" class="ox-note" style="margin-top:6px;">Save the sender account first. The reply mailbox is set up for an existing account.</div>
+            <div id="replyMailboxBody" style="display:none;">
+                <div style="display:flex;gap:18px;flex-wrap:wrap;margin:4px 0 8px;">
+                    <label style="font-size:13px;font-weight:600;"><input type="radio" name="rmMode" value="0" onchange="rmModeChanged()" style="width:auto;margin-right:6px;" /> No reply mailbox</label>
+                    <label style="font-size:13px;font-weight:600;"><input type="radio" name="rmMode" value="1" onchange="rmModeChanged()" style="width:auto;margin-right:6px;" /> Same as the sender</label>
+                    <label style="font-size:13px;font-weight:600;"><input type="radio" name="rmMode" value="2" onchange="rmModeChanged()" style="width:auto;margin-right:6px;" /> Add new</label>
+                </div>
+                <div id="rmNoteNone" class="ox-note" style="margin-top:0;">Nothing is read. You record replies and bounces by hand.</div>
+                <div id="rmNoteSame" class="ox-note" style="margin-top:0;display:none;">Uses this sender's own mailbox (same username and password). It only looks for replies to our emails and bounces. Every other message is left untouched, unread status included, and no message text is stored.</div>
+                <div id="rmNoteSeparate" class="ox-note" style="margin-top:0;display:none;">A separate mailbox for replies and bounces. Once a Super Admin approves it, its address is the Reply-To address of the emails.</div>
+                <div id="rmFields" style="display:none;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-top:12px;">
+                    <div class="field"><label for="rmHost">IMAP host</label><input id="rmHost" maxlength="255" autocomplete="off" /></div>
+                    <div class="field"><label for="rmPort">IMAP port</label><input id="rmPort" type="number" min="1" max="65535" value="993" /></div>
+                    <div class="field"><label for="rmSecurity">Security</label>
+                        <select id="rmSecurity"><option value="1">SSL on connect</option><option value="2">STARTTLS</option></select>
+                        <div class="ox-hint">No fallback to a weaker mode.</div></div>
+                    <div class="field"><label for="rmFolder">Folder</label><input id="rmFolder" maxlength="100" value="INBOX" /></div>
+                    <div class="field rm-separate"><label for="rmReplyAddress">Reply address</label><input id="rmReplyAddress" maxlength="254" autocomplete="off" /></div>
+                    <div class="field rm-separate"><label for="rmUsername">Username</label><input id="rmUsername" maxlength="255" autocomplete="off" /></div>
+                    <div class="field rm-separate"><label for="rmPassword">Password</label><input id="rmPassword" type="password" autocomplete="new-password" /><div class="ox-hint" id="rmPasswordHint">Write-only. Never displayed or logged.</div></div>
+                    <div class="field rm-separate" style="grid-column:1/-1;">
+                        <label style="text-transform:none;letter-spacing:0;font-size:13px;"><input id="rmBounce" type="checkbox" style="width:auto;margin-right:6px;" /> Also use this address for bounces (needs the mail server to accept it as sender; check with a dry run)</label>
+                    </div>
+                </div>
+                <div id="rmStatusLine" class="ox-small" style="margin-top:10px;"></div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="saveReplyMailbox()">Save reply mailbox</button>
+                    <button type="button" class="btn btn-secondary btn-sm" id="rmTestButton" onclick="testReplyMailbox()">Test reply mailbox</button>
+                    @if (Model.IsSuperAdmin)
+                    {
+                        <button type="button" class="btn btn-primary btn-sm" id="rmApproveButton" onclick="approveReplyMailbox()">Approve reply mailbox</button>
+                    }
+                </div>
+                <div class="ox-hint" style="margin-top:6px;">Saving, or changing any setting, puts the reply mailbox back to Pending approval. The test opens the folder read-only and changes nothing.</div>
+            </div>
+        </div>
         <div class="ox-note" style="margin-top:0;">Changing host, port, security, username, password or from address sends the account back to <b>Pending approval</b> and clears its "Mail authentication verified" go-live item.
             <a href="#" class="ox-help-link" onclick="oxOpenHelp('oxHelpSenders'); return false;">Port and security help</a></div>
         <div style="display:flex;gap:12px;justify-content:flex-end;margin-top:16px;">

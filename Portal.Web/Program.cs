@@ -468,6 +468,10 @@ builder.Services.AddSingleton(sp =>
 builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.OutreachTransaction>();
 builder.Services.AddSingleton<Portal.Infrastructure.Services.Outreach.ISenderPasswordProtector, Portal.Infrastructure.Services.Outreach.SenderPasswordProtector>();
 builder.Services.AddSingleton<Portal.Infrastructure.Services.Outreach.ISmtpConnectionTester, Portal.Web.Services.Outreach.MailKitSmtpConnectionTester>();
+builder.Services.AddSingleton<Portal.Infrastructure.Services.Outreach.IReplyMailboxPasswordProtector, Portal.Infrastructure.Services.Outreach.ReplyMailboxPasswordProtector>();
+builder.Services.AddSingleton<Portal.Infrastructure.Services.Outreach.IImapConnectionTester, Portal.Web.Services.Outreach.MailKitImapConnectionTester>();
+builder.Services.AddScoped(sp => new Portal.Infrastructure.Repositories.Outreach.ReplyMailboxRepository(sp.GetRequiredService<PortalDbContext>()));
+builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.ReplyMailboxService>();
 builder.Services.AddSingleton<Portal.Web.Services.Outreach.IOutreachMailSender, Portal.Web.Services.Outreach.OutreachMailSender>();
 builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.IOutreachAdminAlert, Portal.Web.Services.Outreach.OutreachAdminAlertService>();
 builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.IOutreachGateService, Portal.Infrastructure.Services.Outreach.OutreachGateService>();

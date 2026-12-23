@@ -472,10 +472,10 @@ All new code follows the workspace rules: full table names with no aliases in SQ
     - Idempotent script for `ReplyMailbox`, `InboundMessage` (unique UID and message id keys) and `OutcomeReviewer`, the new `OutreachMessage` columns `IsReplyReceived`, `ReplyReceivedAtUtc` and `HasDeliveryEvidence`, and the foreign key from `OutcomeRecord.InboundMessageId` to `InboundMessage`, with entities, registration and repositories. The auto-recorded and review columns of `OutcomeRecord` already exist from migration 235
     - _Requirements: 34.9, 34.17, 34.22_
 
-  - [ ] 26.2 Checkpoint - Apply migration 240
+  - [x] 26.2 Checkpoint - Apply migration 240
     - The founder applies 240 to the local database and runs it a second time to confirm idempotency
 
-  - [ ] 26.3 Implement the reply mailbox configuration
+  - [x] 26.3 Implement the reply mailbox configuration (done, 443 tests pass: `ReplyMailboxService`, `ReplyMailboxRepository`, `ReplyMailboxPasswordProtector`, `MailKitImapConnectionTester`, section in the sender dialog, help `oxHelpReplyMailbox`, builder and sender changes, `ReplyMailboxServiceIntegrationTests`)
     - `ReplyMailboxService` with the three modes (none, same as the sender, separate mailbox), validation, own encrypted write-only secret for a separate mailbox, Reply-To and envelope sender behaviour, IMAP connection test that opens the folder read-only with no fallback, approval reset on change, decryption failure handling, and the section on the sender account screen from the mockup
     - _Requirements: 34.1 to 34.7, 34.27_
 

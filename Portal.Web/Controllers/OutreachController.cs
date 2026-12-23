@@ -46,6 +46,7 @@ public class OutreachController : Controller
     private readonly OutreachMarketService _marketService;
     private readonly SubjectAccessService _subjectAccessService;
     private readonly OutreachRetentionService _retentionService;
+    private readonly ReplyMailboxService _replyMailboxService;
     private readonly ILogger<OutreachController> _logger;
 
     public OutreachController(
@@ -73,8 +74,10 @@ public class OutreachController : Controller
         OutreachMarketService marketService,
         SubjectAccessService subjectAccessService,
         OutreachRetentionService retentionService,
+        ReplyMailboxService replyMailboxService,
         ILogger<OutreachController> logger)
     {
+        _replyMailboxService = replyMailboxService;
         _subjectAccessService = subjectAccessService;
         _retentionService = retentionService;
         _marketService = marketService;
@@ -289,6 +292,129 @@ public class OutreachController : Controller
         {
             _logger.LogError(ex, "Failed to resume sender account {SenderAccountId}", request?.Id);
             return Json(new { success = false, message = "The sender account could not be resumed. Please try again." });
+        }
+    }
+
+    // ------------------------------------------------------------------ reply mailbox (R34)
+
+    /// <summary>The reply mailbox of a sender for the edit form. The password is never returned.</summary>
+    [HttpGet]
+    public async Task<IActionResult> AxGetReplyMailbox(int senderAccountId)
+    {
+        try
+        {
+            var mailbox = await _replyMailboxService.GetForSenderAsync(BusinessId, senderAccountId);
+            if (mailbox == null)
+                return Json(new { success = true, data = new { exists = false } });
+
+            var isTestPassed = ReplyMailboxService.IsTestPassedAfterLastChange(mailbox);
+            return Json(new
+            {
+                success = true,
+                data = new
+                {
+                    exists = true,
+                    mode = (byte)mailbox.Mode,
+                    mailbox.ImapHost,
+                    mailbox.ImapPort,
+                    securityMode = mailbox.SecurityMode.HasValue ? (byte)mailbox.SecurityMode.Value : (byte)1,
+                    mailbox.FolderName,
+                    mailbox.ReplyAddress,
+                    mailbox.Username,
+                    hasPassword = !string.IsNullOrEmpty(mailbox.PasswordCipher),
+                    mailbox.IsBounceAddress,
+                    status = mailbox.Status.ToString(),
+                    statusLabel = mailbox.Status switch
+                    {
+                        ReplyMailboxStatus.Approved => "Approved",
+                        ReplyMailboxStatus.Failing => "Failing",
+                        _ => "Pending approval"
+                    },
+                    mailbox.LastError,
+                    lastTestResult = mailbox.LastTestResult,
+                    lastTestAtUtc = mailbox.LastTestAtUtc?.ToString("dd MMM HH:mm", CultureInfo.InvariantCulture),
+                    isTestPassed,
+                    lastReadAtUtc = mailbox.LastReadAtUtc?.ToString("dd MMM HH:mm", CultureInfo.InvariantCulture)
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to load the reply mailbox of sender account {SenderAccountId}", senderAccountId);
+            return Json(new { success = false, message = "The reply mailbox could not be loaded." });
+        }
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AxPostSaveReplyMailbox([FromBody] SaveReplyMailboxRequest request)
+    {
+        try
+        {
+            if (request == null)
+                return Json(new { success = false, message = "Nothing to save." });
+
+            var result = await _replyMailboxService.SaveAsync(BusinessId, request.SenderAccountId, new ReplyMailboxInput
+            {
+                Mode = (ReplyMailboxMode)request.Mode,
+                ImapHost = request.ImapHost,
+                ImapPort = request.ImapPort,
+                SecurityMode = (SmtpSecurityMode)request.SecurityMode,
+                FolderName = request.FolderName,
+                ReplyAddress = request.ReplyAddress,
+                Username = request.Username,
+                Password = request.Password,
+                IsBounceAddress = request.IsBounceAddress
+            }, UserId);
+
+            return Json(new
+            {
+                success = result.Success,
+                message = result.Success ? "Reply mailbox saved. It needs a passing test and Super Admin approval before replies are read." : result.Message
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to save the reply mailbox of sender account {SenderAccountId}", request?.SenderAccountId);
+            return Json(new { success = false, message = "The reply mailbox could not be saved. Please try again." });
+        }
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AxPostTestReplyMailbox([FromBody] SenderAccountActionRequest request)
+    {
+        try
+        {
+            var result = await _replyMailboxService.TestConnectionAsync(BusinessId, request.Id);
+            return Json(new
+            {
+                success = result.Success,
+                message = result.Success
+                    ? "Connected, the certificate is valid, the login was accepted and the folder opened read-only. Nothing was changed."
+                    : result.Message
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Reply mailbox test of sender account {SenderAccountId} failed unexpectedly", request?.Id);
+            return Json(new { success = false, message = "The connection test could not be run. Please try again." });
+        }
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AxPostApproveReplyMailbox([FromBody] SenderAccountActionRequest request)
+    {
+        try
+        {
+            var result = await _replyMailboxService.ApproveAsync(BusinessId, request.Id, UserId, IsSuperAdmin);
+            return Json(new { success = result.Success, message = result.Success ? "Reply mailbox approved." : result.Message });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to approve the reply mailbox of sender account {SenderAccountId}", request?.Id);
+            return Json(new { success = false, message = "The reply mailbox could not be approved. Please try again." });
         }
     }
 

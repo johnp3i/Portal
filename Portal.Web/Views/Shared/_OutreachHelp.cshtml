@@ -178,6 +178,22 @@ Business Prospecting Privacy Notice v1, published 2027-01-12</pre>
                 </div>
             </details>
 
+            <details id="oxHelpReplyMailbox">
+                <summary>Reply mailbox: how replies and bounces are read</summary>
+                <div class="ox-help-content">
+                    <ul>
+                        <li><b>No reply mailbox:</b> nothing is read. You record replies and bounces by hand.</li>
+                        <li><b>Same as the sender:</b> uses the sender's own mailbox, with the same username and password. You only enter the IMAP host, port and security.</li>
+                        <li><b>Add new:</b> a separate mailbox for replies and bounces. Its address becomes the Reply-To address of the emails. With the bounce option it is also the envelope sender, so bounces return to it. Check that with a dry run first, because some mail servers refuse a sender address they do not own.</li>
+                        <li>The reader only looks for replies to our emails and bounces. Every other message is left alone: nothing is moved, deleted, flagged or marked as read, and no message text is stored.</li>
+                        <li>The password of a separate mailbox is write-only and stored encrypted under its own key purpose.</li>
+                        <li>Saving or changing any setting puts the reply mailbox back to <b>Pending approval</b>. A Super Admin can approve it only after a successful <b>Test reply mailbox</b> that ran after the last change. The test opens the folder read-only and changes nothing.</li>
+                        <li>Until a separate mailbox is approved, the emails keep the Reply-To address of the sender account.</li>
+                        <li>A <b>Failing</b> mailbox is not read. Fix the cause (usually the password), save, test and approve it again.</li>
+                    </ul>
+                </div>
+            </details>
+
             <details id="oxHelpOutcomes">
                 <summary>Recording outcomes: what each one does</summary>
                 <div class="ox-help-content">

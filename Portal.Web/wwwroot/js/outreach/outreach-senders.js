@@ -117,10 +117,12 @@
         document.getElementById('senderDailyCap').disabled = false;
         document.getElementById('senderPasswordHint').textContent = 'Write-only. Never displayed or logged.';
         document.getElementById('senderModal').style.display = 'flex';
+        if (window.rmOnSenderModalOpen) window.rmOnSenderModalOpen(null);
     };
 
     window.closeSenderModal = function () {
         set('senderPassword', '');
+        set('rmPassword', '');
         document.getElementById('senderModal').style.display = 'none';
     };
 
@@ -150,6 +152,7 @@
             document.getElementById('senderPasswordHint').textContent = d.hasPassword
                 ? 'Leave empty to keep the stored password. Write-only.'
                 : 'No password stored. Enter it to send from this account.';
+            window.rmOnSenderModalOpen(d.id);
         } catch (e) {
             BlockUI.hide();
             err('An unexpected error occurred.');
@@ -219,6 +222,141 @@
             'Resume', '#0D5EA6');
         if (reason === null) return;
         run('Resuming...', function () { return postJson('/Outreach/AxPostResumeSenderAccount', { id: id, reason: reason }); }, true);
+    };
+
+    // ------------------------------------------------------------------ reply mailbox (phase D)
+
+    function rmMode() {
+        var checked = document.querySelector('input[name="rmMode"]:checked');
+        return checked ? parseInt(checked.value, 10) : 0;
+    }
+
+    window.rmModeChanged = function () {
+        var mode = rmMode();
+        document.getElementById('rmNoteNone').style.display = mode === 0 ? '' : 'none';
+        document.getElementById('rmNoteSame').style.display = mode === 1 ? '' : 'none';
+        document.getElementById('rmNoteSeparate').style.display = mode === 2 ? '' : 'none';
+        document.getElementById('rmFields').style.display = mode === 0 ? 'none' : 'grid';
+        document.querySelectorAll('#rmFields .rm-separate').forEach(function (el) {
+            el.style.display = mode === 2 ? '' : 'none';
+        });
+        var test = document.getElementById('rmTestButton');
+        if (test) test.style.display = mode === 0 ? 'none' : '';
+        var approve = document.getElementById('rmApproveButton');
+        if (approve) approve.style.display = mode === 0 ? 'none' : '';
+    };
+
+    function setRmMode(mode) {
+        var radio = document.querySelector('input[name="rmMode"][value="' + mode + '"]');
+        if (radio) radio.checked = true;
+        window.rmModeChanged();
+    }
+
+    function resetReplyMailboxForm() {
+        ['rmHost', 'rmReplyAddress', 'rmUsername', 'rmPassword'].forEach(function (id) { set(id, ''); });
+        set('rmPort', 993);
+        set('rmSecurity', '1');
+        set('rmFolder', 'INBOX');
+        document.getElementById('rmBounce').checked = false;
+        document.getElementById('rmPasswordHint').textContent = 'Write-only. Never displayed or logged.';
+        document.getElementById('rmStatusLine').textContent = '';
+        setRmMode(0);
+    }
+
+    function showReplyMailboxSection(senderId) {
+        document.getElementById('replyMailboxLocked').style.display = senderId ? 'none' : '';
+        document.getElementById('replyMailboxBody').style.display = senderId ? '' : 'none';
+    }
+
+    function renderReplyMailboxStatus(d) {
+        var line = document.getElementById('rmStatusLine');
+        if (!d || !d.exists || d.mode === 0) { line.textContent = ''; return; }
+        var parts = ['Status: ' + d.statusLabel];
+        if (d.lastTestAtUtc) parts.push('last test ' + (d.isTestPassed ? 'passed' : 'not valid for the current settings') + ' (' + d.lastTestAtUtc + ' UTC)');
+        else parts.push('not tested yet');
+        if (d.lastReadAtUtc) parts.push('last read ' + d.lastReadAtUtc + ' UTC');
+        if (d.lastError) parts.push(d.lastError);
+        line.textContent = parts.join(' · ');
+    }
+
+    async function loadReplyMailbox(senderId) {
+        resetReplyMailboxForm();
+        showReplyMailboxSection(senderId);
+        if (!senderId) return;
+        var result = await getJson('/Outreach/AxGetReplyMailbox?senderAccountId=' + encodeURIComponent(senderId));
+        if (!result.success) { err(result.message); return; }
+        var d = result.data;
+        if (!d.exists) return;
+        setRmMode(d.mode);
+        if (d.mode === 0) return;
+        set('rmHost', d.imapHost);
+        set('rmPort', d.imapPort);
+        set('rmSecurity', String(d.securityMode));
+        set('rmFolder', d.folderName);
+        set('rmReplyAddress', d.replyAddress);
+        set('rmUsername', d.username);
+        document.getElementById('rmBounce').checked = !!d.isBounceAddress;
+        document.getElementById('rmPasswordHint').textContent = d.hasPassword
+            ? 'Leave empty to keep the stored password. Write-only.'
+            : 'No password stored.';
+        renderReplyMailboxStatus(d);
+    }
+
+    // The sender modal calls this when it opens (create: no id, edit: the id).
+    window.rmOnSenderModalOpen = function (senderId) {
+        loadReplyMailbox(senderId || null).catch(function () { err('The reply mailbox could not be loaded.'); });
+    };
+
+    function rmSenderId() {
+        var id = val('senderId');
+        return id ? parseInt(id, 10) : 0;
+    }
+
+    window.saveReplyMailbox = async function () {
+        var mode = rmMode();
+        var payload = {
+            senderAccountId: rmSenderId(),
+            mode: mode,
+            imapHost: trimOrNull('rmHost'),
+            imapPort: parseInt(val('rmPort') || '0', 10),
+            securityMode: parseInt(val('rmSecurity'), 10),
+            folderName: trimOrNull('rmFolder'),
+            replyAddress: trimOrNull('rmReplyAddress'),
+            username: trimOrNull('rmUsername'),
+            password: val('rmPassword') === '' ? null : val('rmPassword'),
+            isBounceAddress: document.getElementById('rmBounce').checked
+        };
+        var result = await run('Saving...', function () { return postJson('/Outreach/AxPostSaveReplyMailbox', payload); }, false);
+        if (result && result.success) {
+            set('rmPassword', '');
+            await loadReplyMailbox(payload.senderAccountId);
+        }
+    };
+
+    window.testReplyMailbox = async function () {
+        var senderId = rmSenderId();
+        var result = await run('Testing the reply mailbox (up to 30 seconds)...', function () {
+            return postJson('/Outreach/AxPostTestReplyMailbox', { id: senderId });
+        }, false);
+        if (result !== null) await loadReplyMailbox(senderId);
+    };
+
+    window.approveReplyMailbox = async function () {
+        var confirm = await fire({
+            title: 'Approve this reply mailbox?',
+            text: 'Approved mailboxes are read for replies and bounces to our emails. Nothing else in the mailbox is touched.',
+            icon: 'question',
+            showCancelButton: true,
+            confirmButtonText: 'Approve',
+            cancelButtonText: 'Cancel',
+            confirmButtonColor: '#0D5EA6'
+        });
+        if (!confirm.isConfirmed) return;
+        var senderId = rmSenderId();
+        var result = await run('Approving...', function () {
+            return postJson('/Outreach/AxPostApproveReplyMailbox', { id: senderId });
+        }, false);
+        if (result !== null) await loadReplyMailbox(senderId);
     };
 
     // ------------------------------------------------------------------ outreach profiles

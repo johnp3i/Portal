@@ -72,7 +72,11 @@ public class OutreachMailSender : IOutreachMailSender
         SmtpAttemptResult attempt;
         try
         {
-            var response = await client.SendAsync(message.Mime, cancellationToken);
+            // R34.5: with a bounce address the envelope sender (MAIL FROM) is that address; no Sender header is added.
+            var response = string.IsNullOrEmpty(message.EnvelopeSender)
+                ? await client.SendAsync(message.Mime, cancellationToken)
+                : await client.SendAsync(message.Mime, MailboxAddress.Parse(message.EnvelopeSender),
+                    message.Recipients.Select(MailboxAddress.Parse).ToList(), cancellationToken);
             attempt = new SmtpAttemptResult(SendStep.Accepted, true, 250, response);
         }
         catch (SmtpCommandException ex)

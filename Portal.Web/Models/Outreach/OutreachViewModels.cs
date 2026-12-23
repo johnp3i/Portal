@@ -129,6 +129,23 @@ public class SaveSenderAccountRequest
     public string? Signature { get; set; }
 }
 
+public class SaveReplyMailboxRequest
+{
+    public int SenderAccountId { get; set; }
+    public byte Mode { get; set; }
+    public string? ImapHost { get; set; }
+    public int ImapPort { get; set; }
+    public byte SecurityMode { get; set; }
+    public string? FolderName { get; set; }
+    public string? ReplyAddress { get; set; }
+    public string? Username { get; set; }
+
+    /// <summary>Empty keeps the stored password. Never echoed back.</summary>
+    public string? Password { get; set; }
+
+    public bool IsBounceAddress { get; set; }
+}
+
 public class SenderAccountActionRequest
 {
     public int Id { get; set; }

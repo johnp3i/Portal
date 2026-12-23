@@ -388,6 +388,7 @@ public class OutcomeIntegrationTests
         services.AddScoped(sp => new ReadinessItemRepository(sp.GetRequiredService<PortalDbContext>()));
         services.AddScoped(sp => new CampaignLimitRepository(sp.GetRequiredService<PortalDbContext>()));
         services.AddScoped(sp => new CampaignTestMailboxRepository(sp.GetRequiredService<PortalDbContext>()));
+        services.AddScoped(sp => new ReplyMailboxRepository(sp.GetRequiredService<PortalDbContext>()));
         services.AddScoped(sp => new OutreachQuotaRepository(sp.GetRequiredService<PortalDbContext>()));
         services.AddScoped(sp => new OutreachMessageRepository(sp.GetRequiredService<PortalDbContext>()));
         services.AddScoped(sp => new SuppressionRepository(sp.GetRequiredService<PortalDbContext>()));
