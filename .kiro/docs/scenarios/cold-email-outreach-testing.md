@@ -19,13 +19,12 @@ list and the campaign marketer (Scenarios 12 to 15).
 Phase C adds the Data requests page: the subject access tool (search, export, objection, erasure)
 and the daily retention job, which starts in preview mode (Scenarios 16 and 17).
 
-Auto-approve and the failure rules editor (Phase A3) and the inbox reader (Phase D) are not built
-yet; their scenarios are added when they are.
+Auto-approve and the failure rules editor (Phase A3) are not built yet; their scenarios are added when they are.
 
 ## Prerequisites
 
-- Migrations **235, 236, 237, 238, 239, 241, 242, 243 and 244** applied to the database you test
-  against, in that order. Each is idempotent; running one twice changes nothing.
+- Migrations **235, 236, 237, 238, 239, 240, 241, 242, 243 and 244** applied to the database you test
+  against, in that order (240 is only needed for Scenario 18 and the reply mailbox). Each is idempotent; running one twice changes nothing.
 - The pilot business has a grant row in `[outreach].[BusinessEnhancedModule]` (enabled, terms
   accepted) and a plan that includes the Sales module.
 - `OutreachOptions:EnableDispatcher` is `false` in `appsettings.json` and `true` only in
@@ -45,6 +44,7 @@ Useful pages:
 | Campaign Overview (Email results, campaign notes) | `/Prospecting/CampaignDashboard/{campaignId}` |
 | Evaluation groups, form and report | `/Outreach/EvaluationGroups` |
 | Data requests (subject access tool, retention) | `/Outreach/DataRequests` |
+| Outcome review (automatic outcomes, replies, reviewers) | `/Outreach/OutcomeReview` |
 | Sender accounts and outreach profiles | `/Outreach/Senders` |
 | Cold Outreach assistant: limits, today, activity log | `/Outreach/Assistant` |
 | Email log | `/Outreach/EmailLog` |
@@ -363,6 +363,51 @@ activity with notes and a recorded reply.
 7. Disqualify a test prospect in an email campaign. **Expected:** with retention on, its research
    text (evidence, why it fits, source) is cleared at the next run, while its name and address stay.
 
+## Scenario 18: Reply mailbox, reader and outcome review (Phase D)
+
+Needs migration **240** and a real sender mailbox you can read and send from. Run it in Development:
+`OutreachOptions:EnableInboxReader` is `true` only in `appsettings.Development.json` (git-ignored) and
+`false` in `appsettings.json`. Without it no mailbox is ever contacted. The assistant must be on.
+
+1. Open `/Outreach/Senders`, edit the sender, and look at **Reply mailbox**. **Expected:** three modes. A
+   new, unsaved sender only shows "Save the sender account first".
+2. Choose **Same as the sender**, enter the IMAP host, port 993 and SSL on connect, and **Save reply
+   mailbox**. **Expected:** the status says Pending approval and "not tested yet".
+3. As a user who is not a Super Admin, check the buttons. **Expected:** no Approve button.
+4. Click **Test reply mailbox** with a wrong port. **Expected:** a plain cause (timeout or certificate), never the
+   password. Fix it and test again. **Expected:** "folder opened read-only", status line "last test passed".
+5. As a Super Admin approve it. Change the folder name and save. **Expected:** the mailbox is Pending
+   approval again, the test no longer counts, and Approve fails with "Run a successful Test connection...".
+   Test again and approve.
+6. Note which messages in the real inbox are unread, then wait two poll cycles (120 seconds each).
+   **Expected:** the first poll only starts from the end of the folder, so old mail is not processed. Afterwards the
+   unread and flagged state of every message is unchanged and nothing was moved or deleted.
+7. Send a real (not dry-run) campaign email to a test address you control and **reply** to it from that address.
+   **Expected:** within about two minutes the email in the Email log shows a reply, the unsent follow-up is
+   cancelled, and `/Outreach/OutcomeReview` lists the prospect under "Replies received" as Certain. No outcome is
+   recorded and nothing is suppressed, whatever the reply says (try "please unsubscribe me").
+8. Send a real email to an address that does not exist on a domain whose server bounces. **Expected:** a delivery
+   report arrives, the Outcome review page lists a **Hard bounce** with the reason, status code and "matched by
+   message id". The address is on the Suppression list and the follow-up is cancelled. The Outcomes
+   menu entry and the assistant card show 1 pending.
+9. Click **Reject**. **Expected:** a reason is required; afterwards the address is off the Suppression list,
+   the cancelled follow-up stays cancelled, and an audit entry exists.
+10. As a user who is neither Super Admin, the founder nor a designated reviewer, open the page. **Expected:** the list is
+    visible but there are no Confirm or Reject buttons. A Super Admin designates that user as a reviewer; the
+    buttons appear.
+11. Reply from the test address with an out-of-office setting on (or send from a mailbox with an automatic
+    reply). **Expected:** an Out of office outcome, no effect on the follow-up.
+12. Reply to the email from another address at the same company domain. **Expected:** an Uncertain match, no
+    outcome, no change to the follow-up.
+13. Leave an outcome pending, then move its `LastReminderAtUtc` and `RecordedAtUtc` back 25 hours in the database.
+    **Expected:** at the next cycle the reviewers get a reminder email and an administrator alert is raised.
+14. Change the sender mailbox password at the mail server and wait five polls. **Expected:** an administrator
+    alert and a warning on the assistant card. Sending is not affected. Fix the password in the sender
+    account, save, test and approve again.
+15. Set the **Add new** mode with a separate reply address and approve it. **Expected:** new emails carry that
+    address as Reply-To (check the headers in Gmail). With "also use for bounces" the envelope sender (Return-Path)
+    is that address; check a dry run first, because some servers refuse a sender they do not own.
+
 ---
 
 ## Open operational checks
@@ -383,7 +428,8 @@ These are not covered by code or tests and must be confirmed before the first re
 
 ## Production deployment checklist
 
-1. Apply migrations **235, 236, 237, 238, 239, 241, 242, 243, 244** in that order. Deployment runs the numbered
+1. Apply migrations **235, 236, 237, 238, 239, 240, 241, 242, 243, 244** in that order. Keep
+   `OutreachOptions:EnableInboxReader` false in production until a reply mailbox is approved and Scenario 18 has passed. Deployment runs the numbered
    migrations; `FullSchema_Deploy.sql` is obsolete and is not used.
 2. Keep `OutreachOptions:EnableDispatcher` off in production until the first real batch is
    approved; switch it on in the production environment's settings only then.
