@@ -194,6 +194,28 @@ Business Prospecting Privacy Notice v1, published 2027-01-12</pre>
                 </div>
             </details>
 
+            <details id="oxHelpOutcomeReview">
+                <summary>Outcome review: automatic outcomes from the reply mailbox</summary>
+                <div class="ox-help-content">
+                    <p>When a reply mailbox is approved, the reader looks at new messages and records only three obvious cases by itself. Each waits on the Outcome review page until someone confirms or rejects it.</p>
+                    <table class="data-table" style="margin-bottom:10px;">
+                        <thead><tr><th>Found</th><th>Recorded as</th><th>Effect</th></tr></thead>
+                        <tbody>
+                            <tr><td>A failed delivery report (status 5.x.x) for one of our emails</td><td><b>Hard bounce</b>, with the reason of the matching delivery failure rule</td><td>Address suppressed, unsent emails cancelled. If no "bad recipient" rule matches (for example a policy block or a full mailbox) nothing is recorded and an administrator is alerted.</td></tr>
+                            <tr><td>A delayed delivery report (status 4.x.x)</td><td><b>Temporary delivery failure</b></td><td>None. The address is never suppressed.</td></tr>
+                            <tr><td>An automatic reply (Auto-Submitted other than "no")</td><td><b>Out-of-office</b></td><td>None. The follow-up keeps its schedule.</td></tr>
+                        </tbody>
+                    </table>
+                    <ul>
+                        <li>Any other reply to our email marks the email as replied to and cancels the unsent follow-up. No outcome is chosen: read the reply in your mailbox and record the outcome yourself.</li>
+                        <li>The text of a message is never read, so an opt-out, a positive reply or a question is never guessed. A reply from the same address or company domain without a message id is an <b>uncertain</b> match and changes nothing.</li>
+                        <li><b>Confirm</b> keeps the outcome. <b>Reject</b> needs a reason, removes the suppression the outcome created and is audited. Emails it cancelled stay cancelled.</li>
+                        <li>Confirm and Reject are allowed for a Super Admin, the founder and the reviewers designated on the page. New outcomes are announced in one digest at most every hour. An outcome still pending after 24 hours gets a reminder and an administrator alert.</li>
+                        <li>A dry-run email never has an effect, and an email in Unknown status only gets a "delivery evidence" flag for you to resolve.</li>
+                    </ul>
+                </div>
+            </details>
+
             <details id="oxHelpOutcomes">
                 <summary>Recording outcomes: what each one does</summary>
                 <div class="ox-help-content">

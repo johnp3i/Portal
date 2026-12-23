@@ -103,6 +103,32 @@ public class BusinessEnhancedModuleRepository : OutreachRepositoryBase<BusinessE
         }
     }
 
+    /// <summary>The recipient override list and the owner flag of the assistant's setting, or null when the business has no row (R34.23).</summary>
+    public async Task<(string? RecipientOverride, bool IsOwnerIncluded)?> GetAssistantRecipientSettingAsync(int businessId, string assistantTypeKey)
+    {
+        try
+        {
+            const string query = @"
+                SELECT [notification].[BusinessAssistantSetting].[RecipientOverride], [notification].[BusinessAssistantSetting].[IsRecipientOwnerIncluded]
+                FROM [notification].[BusinessAssistantSetting]
+                INNER JOIN [notification].[AssistantType]
+                    ON [notification].[AssistantType].[Id] = [notification].[BusinessAssistantSetting].[AssistantTypeId]
+                WHERE [notification].[BusinessAssistantSetting].[BusinessId] = @BusinessId
+                  AND [notification].[AssistantType].[Key] = @Key";
+
+            var rows = await ReadAsync(query,
+                reader => (RecipientOverride: reader.IsDBNull(0) ? null : reader.GetString(0), IsOwnerIncluded: reader.GetBoolean(1)),
+                new SqlParameter("@BusinessId", businessId),
+                new SqlParameter("@Key", assistantTypeKey));
+
+            return rows.Count == 0 ? null : rows[0];
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
     /// <summary>
     /// Sets the business's assistant setting for <paramref name="assistantTypeKey"/>, creating the row
     /// with the column defaults when missing (R28). Returns false when the assistant type does not exist.

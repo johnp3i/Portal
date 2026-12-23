@@ -71,6 +71,29 @@ public class AuditEntryRepository : OutreachRepositoryBase<AuditEntry>
         }
     }
 
+    /// <summary>The time of the newest entry of one action type for a business, or null (for example the last review digest).</summary>
+    public async Task<DateTime?> GetLatestAtAsync(int businessId, string entityType, string actionType)
+    {
+        try
+        {
+            const string query = @"
+                SELECT MAX([outreach].[AuditEntry].[CreatedAtUtc])
+                FROM [outreach].[AuditEntry]
+                WHERE [outreach].[AuditEntry].[BusinessId] = @BusinessId
+                  AND [outreach].[AuditEntry].[EntityType] = @EntityType
+                  AND [outreach].[AuditEntry].[ActionType] = @ActionType";
+
+            return await ScalarAsync<DateTime?>(query,
+                new SqlParameter("@BusinessId", businessId),
+                new SqlParameter("@EntityType", entityType),
+                new SqlParameter("@ActionType", actionType));
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
     /// <summary>Counts entries of one action type for a business (for example manual approvals for the Auto_Approve unlock).</summary>
     public async Task<int> CountByActionAsync(int businessId, string entityType, string actionType)
     {

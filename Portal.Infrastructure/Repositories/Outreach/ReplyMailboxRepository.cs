@@ -90,7 +90,8 @@ public class ReplyMailboxRepository : OutreachRepositoryBase<ReplyMailbox>
 
             return await QueryListAsync(query,
                 new SqlParameter("@Approved", (byte)ReplyMailboxStatus.Approved),
-                new SqlParameter("@None", (byte)ReplyMailboxMode.None));
+                // Boxed: the constant 0 would otherwise select the SqlDbType overload and lose the value.
+                new SqlParameter("@None", (object)(byte)ReplyMailboxMode.None));
         }
         catch (Exception ex)
         {
@@ -258,6 +259,75 @@ public class ReplyMailboxRepository : OutreachRepositoryBase<ReplyMailbox>
                 new SqlParameter("@Pending", (byte)ReplyMailboxStatus.PendingApproval));
 
             return rows > 0;
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    /// <summary>Stores the reader's position: the UID validity of the folder and the highest UID processed (R34.9).</summary>
+    public async Task SetCursorAsync(int businessId, int id, long uidValidity, long lastProcessedUid)
+    {
+        try
+        {
+            const string query = @"
+                UPDATE [outreach].[ReplyMailbox]
+                SET [LastUidValidity] = @UidValidity, [LastProcessedUid] = @LastProcessedUid
+                WHERE [outreach].[ReplyMailbox].[Id] = @Id
+                  AND [outreach].[ReplyMailbox].[BusinessId] = @BusinessId";
+
+            await ExecuteAsync(query,
+                new SqlParameter("@Id", id),
+                new SqlParameter("@BusinessId", businessId),
+                new SqlParameter("@UidValidity", uidValidity),
+                new SqlParameter("@LastProcessedUid", lastProcessedUid));
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    /// <summary>A poll that connected and read: stamps the time and clears the failure state.</summary>
+    public async Task RecordReadSuccessAsync(int businessId, int id)
+    {
+        try
+        {
+            const string query = @"
+                UPDATE [outreach].[ReplyMailbox]
+                SET [LastReadAtUtc] = GETUTCDATE(), [ConsecutiveFailureCount] = 0, [LastError] = NULL
+                WHERE [outreach].[ReplyMailbox].[Id] = @Id
+                  AND [outreach].[ReplyMailbox].[BusinessId] = @BusinessId";
+
+            await ExecuteAsync(query,
+                new SqlParameter("@Id", id),
+                new SqlParameter("@BusinessId", businessId));
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    /// <summary>A poll that could not connect or authenticate: counts it, keeps a safe detail, returns the new count.</summary>
+    public async Task<int> RecordReadFailureAsync(int businessId, int id, string detail)
+    {
+        try
+        {
+            const string query = @"
+                UPDATE [outreach].[ReplyMailbox]
+                SET [ConsecutiveFailureCount] = [ConsecutiveFailureCount] + 1, [LastError] = @Detail
+                WHERE [outreach].[ReplyMailbox].[Id] = @Id
+                  AND [outreach].[ReplyMailbox].[BusinessId] = @BusinessId;
+                SELECT [ConsecutiveFailureCount] FROM [outreach].[ReplyMailbox]
+                WHERE [outreach].[ReplyMailbox].[Id] = @Id
+                  AND [outreach].[ReplyMailbox].[BusinessId] = @BusinessId;";
+
+            return await ScalarAsync<int>(query,
+                new SqlParameter("@Id", id),
+                new SqlParameter("@BusinessId", businessId),
+                new SqlParameter("@Detail", Truncate(detail, 500)));
         }
         catch (Exception ex)
         {

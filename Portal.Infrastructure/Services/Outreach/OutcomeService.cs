@@ -9,6 +9,9 @@ namespace Portal.Infrastructure.Services.Outreach;
 /// <summary>What recording an outcome did, for the result message.</summary>
 public record OutcomeRecordResult(int OutcomeRecordId, int CancelledMessages, bool IsAddressSuppressed, bool IsCampaignPaused);
 
+/// <summary>The inbound message and the email it matched, when the Inbox_Reader records an outcome automatically (R34.18).</summary>
+public record AutoOutcomeContext(OutreachMessage Message, int InboundMessageId);
+
 /// <summary>How one outcome type is recorded and what it cascades to (R22.4 to R22.8).</summary>
 public record OutcomeTypeInfo(OutcomeType Type, string Label, bool IsReply, bool NeedsSentEmail, byte ActivityType, byte? Sentiment);
 
@@ -130,7 +133,8 @@ public class OutcomeService
 
     /// <summary>Validates and records one outcome with its activity and cascades, all or nothing.</summary>
     public async Task<ServiceResult<OutcomeRecordResult>> RecordAsync(int businessId, int prospectId, int campaignId,
-        OutcomeType type, string? note, int? deliveryFailureRuleId, string userId, DateTime nowUtc)
+        OutcomeType type, string? note, int? deliveryFailureRuleId, string userId, DateTime nowUtc,
+        AutoOutcomeContext? auto = null)
     {
         try
         {
@@ -150,7 +154,11 @@ public class OutcomeService
             if (prospect == null || prospect.ProspectCampaignId != campaignId)
                 return ServiceResult<OutcomeRecordResult>.Fail("Prospect not found.");
 
-            var sentEmail = await FindSentEmailAsync(businessId, prospectId, campaignId);
+            // An automatic outcome (R34.12 to R34.14) is about the exact email the inbound message matched.
+            var sentEmail = auto != null
+                ? (auto.Message.ProspectId == prospectId && auto.Message.ProspectCampaignId == campaignId && !auto.Message.IsDryRun
+                    && auto.Message.Status == OutreachMessageStatus.Accepted ? auto.Message : null)
+                : await FindSentEmailAsync(businessId, prospectId, campaignId);
             if (info.NeedsSentEmail && sentEmail == null)
                 return ServiceResult<OutcomeRecordResult>.Fail(
                     $"A {info.Label.ToLowerInvariant()} can be recorded only for a real email the mail server accepted. Dry-run emails go to your test mailboxes, never to the prospect.");
@@ -179,9 +187,10 @@ public class OutcomeService
                     OutcomeType = type,
                     DeliveryFailureRuleId = rule?.Id,
                     Note = trimmedNote,
-                    RecordedByUserId = userId,
-                    IsAutoRecorded = false,
-                    ReviewStatus = OutcomeReviewStatus.NotRequired
+                    RecordedByUserId = auto != null ? null : userId,
+                    IsAutoRecorded = auto != null,
+                    ReviewStatus = auto != null ? OutcomeReviewStatus.Pending : OutcomeReviewStatus.NotRequired,
+                    InboundMessageId = auto?.InboundMessageId
                 });
 
                 await _activityRepository.InsertAsync(new ProspectActivity

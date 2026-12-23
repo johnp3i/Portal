@@ -466,7 +466,7 @@ All new code follows the workspace rules: full table names with no aliases in SQ
     - `Unit/Outreach/OutreachRetentionServiceTests` and `Integration/Outreach/SubjectAccessIntegrationTests` (skippable): an uncontacted prospect older than the period is removed and a contacted one is kept until the period after its last Accepted message; an engaged or held prospect is never removed; erasure keeps only the Suppression_Entry so a later import of the same address is still suppressed; a search never returns another business's prospect; an export contains no password, ciphertext or token
     - _Requirements: 26.1, 26.3, 26.4, 26.6, 26.7, 26.8, 26.13, 26.14_
 
-- [ ] 26. Phase D: reply mailbox
+- [x] 26. Phase D: reply mailbox
   - [x] 26.1 Migration `240_CreateOutreachInboxTables.sql`
     - Done: four static lookups (reply mailbox mode and status, inbound classification, match kind), `[outreach].[ReplyMailbox]` (one per sender, mode field checks, approver checks, the reader's UID cursor), `[outreach].[InboundMessage]` (no bodies, unique by folder, UID validity and UID, and by Message-ID), `[outreach].[OutcomeReviewer]`, the `IsReplyReceived`, `ReplyReceivedAtUtc` and `HasDeliveryEvidence` columns on the message and the foreign key from `OutcomeRecord.InboundMessageId`. Entities, mappings and `InboxTablesIntegrationTests` are in; 426 tests pass. Repositories come with 26.3 and 27.1
     - Idempotent script for `ReplyMailbox`, `InboundMessage` (unique UID and message id keys) and `OutcomeReviewer`, the new `OutreachMessage` columns `IsReplyReceived`, `ReplyReceivedAtUtc` and `HasDeliveryEvidence`, and the foreign key from `OutcomeRecord.InboundMessageId` to `InboundMessage`, with entities, registration and repositories. The auto-recorded and review columns of `OutcomeRecord` already exist from migration 235
@@ -479,20 +479,20 @@ All new code follows the workspace rules: full table names with no aliases in SQ
     - `ReplyMailboxService` with the three modes (none, same as the sender, separate mailbox), validation, own encrypted write-only secret for a separate mailbox, Reply-To and envelope sender behaviour, IMAP connection test that opens the folder read-only with no fallback, approval reset on change, decryption failure handling, and the section on the sender account screen from the mockup
     - _Requirements: 34.1 to 34.7, 34.27_
 
-- [ ] 27. Phase D: inbox reader and reviewed outcomes
-  - [ ] 27.1 Implement the classifier and the inbox reader
+- [x] 27. Phase D: inbox reader and reviewed outcomes
+  - [x] 27.1 Implement the classifier and the inbox reader (done, 514 tests pass: `InboundClassifier`, `InboxReaderService`, `MailKitInboxClient`, `OutreachInboxReaderBackgroundService` behind `OutreachOptions.EnableInboxReader`, off in `appsettings.json` and on only in the git-ignored Development file. Unrelated messages keep identifiers only, without the sender address. A class 5 report that matches no "bad recipient" rule records no outcome and raises an alert. `OutcomeService.RecordAsync` takes an `AutoOutcomeContext` for auto-recorded outcomes)
     - `InboundClassifier` (match by In-Reply-To or References, or the original Message-ID of a delivery status report; uncertain match by sender address or domain; failed, delayed, automatic reply and ordinary reply classes) and `InboxReaderService` plus `OutreachInboxReaderBackgroundService` using MailKit `ImapClient` with strict TLS, read-only folder and `BODY.PEEK` so flags never change, idempotent by UID and message id, no bodies stored, effects through `DeliveryFailureService`, `DeliveryFailureActionService` and `OutcomeService`, Reply received flag with follow-up cancellation, Unknown evidence flag, dry-run exclusion, and failure alerts after repeated read errors
     - _Requirements: 34.8 to 34.18, 34.25, 34.26_
 
-  - [ ] 27.2 Write tests for the inbound classifier and the reader rules
+  - [x] 27.2 Write tests for the inbound classifier and the reader rules (done as `Unit/Outreach/InboundClassifierTests` and `Integration/Outreach/InboxReaderIntegrationTests` with a fake IMAP client; the classifier has no text input, so "never infers an opt-out" holds by construction instead of by a property test)
     - `PropertyBased/Outreach/InboundClassifierPropertyTests` and `Unit/Outreach/InboxReaderServiceTests` with sample messages: a failed delivery status report with 5.1.1 matched by Message-ID gives an automatic hard bounce; a delayed report gives a temporary failure without suppression; `Auto-Submitted: auto-replied` gives out-of-office; any other matched message gives Reply received and never an Outcome type; for any reply text, the classifier never returns opt-out, positive, question or negative (property); a message matched only by domain is uncertain and records no outcome; the same UID processed twice changes nothing; a foreign message is never flagged, moved or deleted
     - _Requirements: 34.9 to 34.16_
 
-  - [ ] 27.3 Implement reviewed automatic outcomes
+  - [x] 27.3 Implement reviewed automatic outcomes (done: `OutcomeReviewService`, `OutcomeReviewNotifier` run by the inbox reader loop, `/Outreach/OutcomeReview` as the ninth menu entry with a pending badge, assistant card line and warning, help `oxHelpOutcomeReview`)
     - `OutcomeReviewService` with the review list, Confirm and Reject (reason required, removes only the suppression the outcome created, never restores cancelled messages), reviewer designation and permissions, hourly digest to the assistant recipients and reviewers through `IOutreachAdminAlert`, 24 hour reminder and administrator alert, assistant card additions (reader status, last read, pending count), and the review page following mockup tab 9
     - _Requirements: 28.20, 34.19 to 34.24_
 
-  - [ ] 27.4 Write tests for the outcome review
+  - [x] 27.4 Write tests for the outcome review (done as SQL tests in `Integration/Outreach/OutcomeReviewIntegrationTests`)
     - `Unit/Outreach/OutcomeReviewServiceTests`: Reject removes only the Suppression_Entry whose `OutcomeRecordId` is the rejected outcome and never a pre-existing one; Reject does not restore cancelled messages; a user who is not the Super_Admin, the founder user or a designated reviewer is refused; a Pending outcome older than the escalation period sends one reminder and one alert, not one per cycle
     - _Requirements: 34.21, 34.22, 34.24_
 

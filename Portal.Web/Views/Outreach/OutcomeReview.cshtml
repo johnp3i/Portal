@@ -1,0 +1,230 @@
+@using Portal.Infrastructure.Entities.Outreach
+@using Portal.Infrastructure.Services.Outreach
+@using Portal.Web.Models.Outreach
+@model OutcomeReviewViewModel
+@{
+    ViewData["Title"] = "Outcome review";
+    var pending = Model.Pending;
+    var first = pending.Total == 0 ? 0 : (pending.Page - 1) * Model.PageSize + 1;
+    var last = Math.Min(pending.Page * Model.PageSize, pending.Total);
+
+    string OutcomePill(OutcomeType type) => type switch
+    {
+        OutcomeType.HardBounce => "pill-red",
+        OutcomeType.TemporaryDeliveryFailure => "pill-amber",
+        _ => "pill-grey"
+    };
+
+    // What the reader saw, in plain words; never message text.
+    string EvidenceText(Portal.Infrastructure.Repositories.Outreach.PendingOutcomeRow row)
+    {
+        var how = row.MatchKind == InboundMatchKind.MessageId ? ", matched by message id" : string.Empty;
+        return row.Type == OutcomeType.OutOfOffice
+            ? (row.Evidence ?? "Automatic reply header") + how
+            : "Delivery report" + (string.IsNullOrEmpty(row.Evidence) ? string.Empty : ", status " + row.Evidence) + how;
+    }
+
+    string EffectText(Portal.Infrastructure.Repositories.Outreach.PendingOutcomeRow row) => row.Type switch
+    {
+        OutcomeType.HardBounce => row.IsSuppressed ? "Address suppressed, unsent emails cancelled" : "Unsent emails cancelled",
+        OutcomeType.TemporaryDeliveryFailure => "None (not suppressed)",
+        _ => "Follow-up kept, date unchanged"
+    };
+
+    string Found(DateTime utc) =>
+        utc.ToString("dd MMM HH:mm", System.Globalization.CultureInfo.InvariantCulture) + " UTC";
+}
+
+@section Head {
+    <link rel="stylesheet" href="~/css/outreach.css?v=5" />
+}
+
+@Html.AntiForgeryToken()
+
+<div class="topbar">
+    <div>
+        <div class="eyebrow"><span class="dot"></span> Prospecting · Email outreach</div>
+        <h1 class="topbar-heading">Outcome review</h1>
+        <p class="topbar-subtitle">The reader found these obvious cases in the reply mailbox and recorded them straight away, so a bad address is never mailed again. Please confirm or reject each one. If you are away, a reviewer you designated can do it.</p>
+    </div>
+    <div style="display:flex;gap:8px;flex-shrink:0;">
+        <button type="button" class="btn btn-secondary" style="white-space:nowrap;" onclick="oxOpenHelp('oxHelpOutcomeReview')">? How outcome review works</button>
+        <a class="btn btn-secondary" style="white-space:nowrap;" href="/Outreach/Senders">Reply mailbox settings</a>
+    </div>
+</div>
+
+@await Html.PartialAsync("_OutreachStrip", OutreachNavigation.OutcomesKey)
+
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:18px;margin-bottom:22px;">
+    <div class="glass" style="padding:20px 22px;border-radius:16px;">
+        <div style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.8px;color:#8a9bac;">Pending review</div>
+        <div style="font-family:'Manrope',sans-serif;font-size:30px;font-weight:800;color:#0D5EA6;letter-spacing:-1px;margin-top:4px;">@pending.Total</div>
+        <div style="font-size:13px;color:#5a6b7c;">@(pending.OldestPendingAtUtc.HasValue ? "oldest found " + Found(pending.OldestPendingAtUtc.Value) : "nothing waiting")</div>
+    </div>
+    <div class="glass" style="padding:20px 22px;border-radius:16px;">
+        <div style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.8px;color:#8a9bac;">Replies received</div>
+        <div style="font-family:'Manrope',sans-serif;font-size:30px;font-weight:800;color:#129867;letter-spacing:-1px;margin-top:4px;">@Model.Replies.Count</div>
+        <div style="font-size:13px;color:#5a6b7c;">you choose the outcome</div>
+    </div>
+    <div class="glass" style="padding:20px 22px;border-radius:16px;">
+        <div style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.8px;color:#8a9bac;">Reply mailbox</div>
+        <div style="margin-top:10px;">
+            <span class="pill pill-sm @(Model.MailboxState == "Reading" ? "pill-green" : Model.MailboxState == "Failing" ? "pill-red" : "pill-grey")">@Model.MailboxState</span>
+        </div>
+        <div style="font-size:13px;color:#5a6b7c;margin-top:8px;">@(Model.LastReadAtUtc.HasValue ? "last read " + Found(Model.LastReadAtUtc.Value) : "not read yet")</div>
+    </div>
+    <div class="glass" style="padding:20px 22px;border-radius:16px;">
+        <div style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.8px;color:#8a9bac;">Reviewers</div>
+        <div style="font-family:'Manrope',sans-serif;font-size:30px;font-weight:800;color:#0D5EA6;letter-spacing:-1px;margin-top:4px;">@Model.ReviewerOptions.Count(option => option.IsSelected)</div>
+        <div style="font-size:13px;color:#5a6b7c;">plus Super Admin and the founder</div>
+    </div>
+</div>
+
+<section class="glass card-pad" style="margin-bottom:22px;">
+    <div class="ox-section-label">Automatic outcomes waiting for review</div>
+    @if (pending.Total == 0)
+    {
+        <div class="empty-state"><p>Nothing waits for review.</p></div>
+    }
+    else
+    {
+        <div class="ox-table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Prospect</th>
+                        <th>Outcome</th>
+                        <th>Evidence</th>
+                        <th>Effect already applied</th>
+                        <th>Found</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in pending.Rows)
+                    {
+                        <tr>
+                            <td>
+                                <a href="/Prospecting/ProspectDetail/@row.ProspectId" style="color:#0D5EA6;font-weight:700;">@row.ProspectName</a>
+                                @if (!string.IsNullOrEmpty(row.ProspectEmail))
+                                {
+                                    <div class="ox-small ox-muted">@row.ProspectEmail</div>
+                                }
+                            </td>
+                            <td>
+                                <span class="pill pill-sm @OutcomePill(row.Type)" style="white-space:nowrap;">@OutcomeService.Label(row.Type)</span>
+                                @if (!string.IsNullOrEmpty(row.RuleReason))
+                                {
+                                    <div class="ox-small ox-muted">@row.RuleReason</div>
+                                }
+                            </td>
+                            <td class="ox-small">@EvidenceText(row)</td>
+                            <td class="ox-small">@EffectText(row)</td>
+                            <td class="ox-small" style="white-space:nowrap;">@Found(row.RecordedAtUtc)</td>
+                            <td style="white-space:nowrap;text-align:right;">
+                                @if (Model.CanReview)
+                                {
+                                    <button class="tbl-action tbl-action--primary" onclick="confirmOutcome(@row.OutcomeId)">Confirm</button>
+                                    <button class="tbl-action tbl-action--danger" onclick="rejectOutcome(@row.OutcomeId, @(row.IsSuppressed ? "true" : "false"))">Reject</button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:18px;flex-wrap:wrap;gap:12px;">
+            <div style="font-size:14px;color:#5a6a7a;">Showing @first-@last of @pending.Total</div>
+            <div style="display:flex;gap:6px;">
+                @if (pending.Page > 1)
+                {
+                    <a class="btn btn-secondary" style="padding:6px 12px;border-radius:8px;font-size:13px;font-weight:700;" href="/Outreach/OutcomeReview?page=@(pending.Page - 1)">Previous</a>
+                }
+                @if (pending.Page < pending.TotalPages)
+                {
+                    <a class="btn btn-secondary" style="padding:6px 12px;border-radius:8px;font-size:13px;font-weight:700;" href="/Outreach/OutcomeReview?page=@(pending.Page + 1)">Next</a>
+                }
+            </div>
+        </div>
+    }
+    @if (!Model.CanReview)
+    {
+        <div class="ox-note warn">You can see these outcomes but only a Super Admin, the founder or a designated reviewer can confirm or reject them.</div>
+    }
+    <div class="ox-note">Only three obvious cases are recorded automatically: a failed delivery report, a delayed one, and an automatic reply. The text of a reply is never read to guess whether it is positive, a question, negative or an opt-out.</div>
+</section>
+
+<section class="glass card-pad" style="margin-bottom:22px;">
+    <div class="ox-section-label">Replies received (you decide the outcome)</div>
+    @if (Model.Replies.Count == 0)
+    {
+        <div class="empty-state"><p>No replies found yet.</p></div>
+    }
+    else
+    {
+        <div class="ox-table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr><th>Prospect</th><th>Match</th><th>Received</th><th></th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var reply in Model.Replies)
+                    {
+                        <tr>
+                            <td><b>@reply.ProspectName</b></td>
+                            <td>
+                                @if (reply.IsCertain)
+                                {
+                                    <span class="pill pill-sm pill-green">Certain</span> <span class="ox-small ox-muted">reply to our email</span>
+                                }
+                                else
+                                {
+                                    <span class="pill pill-sm pill-amber">Uncertain</span> <span class="ox-small ox-muted">same address or company domain, no message id</span>
+                                }
+                            </td>
+                            <td class="ox-small" style="white-space:nowrap;">@Found(reply.ReceivedAtUtc)</td>
+                            <td style="text-align:right;"><a class="tbl-action tbl-action--secondary" href="/Prospecting/ProspectDetail/@reply.ProspectId">Open prospect</a></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    <div class="ox-note">Read the reply in your mailbox, then record the outcome on the prospect. A certain reply has already stopped the unsent follow-up. An uncertain one changes nothing until you decide.</div>
+</section>
+
+<section class="glass card-pad">
+    <div class="ox-section-label">Who helps when you are away</div>
+    @if (Model.ReviewerOptions.Count == 0)
+    {
+        <div class="empty-state"><p>No team members with a portal login were found.</p></div>
+    }
+    else
+    {
+        <div id="reviewerList" style="display:flex;gap:10px 24px;flex-wrap:wrap;margin-bottom:12px;">
+            @foreach (var option in Model.ReviewerOptions)
+            {
+                <label style="font-size:14px;font-weight:600;">
+                    <input type="checkbox" class="reviewer-box" value="@option.UserId" @(option.IsSelected ? "checked" : "") @(Model.CanEditReviewers ? "" : "disabled") style="width:auto;margin-right:6px;" />
+                    @option.DisplayName
+                </label>
+            }
+        </div>
+        @if (Model.CanEditReviewers)
+        {
+            <button class="btn btn-secondary btn-sm" onclick="saveReviewers()">Save reviewers</button>
+        }
+        else
+        {
+            <div class="ox-small ox-muted">Only a Super Admin or the founder can change the reviewers.</div>
+        }
+    }
+    <div class="ox-note">New outcomes are announced in one digest at most every @Model.DigestMinutes minutes, to the Cold Outreach assistant's recipients and the reviewers. An outcome still pending after @Model.EscalationHours hours gets a reminder and an administrator alert, so review never waits on one person. Bad addresses are already suppressed while it waits.</div>
+</section>
+
+@await Html.PartialAsync("_OutreachHelp")
+
+@section Scripts {
+    <script src="~/js/outreach/outreach-review-outcomes.js?v=1"></script>
+}

@@ -10,7 +10,8 @@ public enum OutreachNavCount
 {
     None,
     Review,
-    Unknown
+    Unknown,
+    Outcomes
 }
 
 /// <summary>One entry of the email outreach navigation (side menu group and page strip).</summary>
@@ -28,6 +29,7 @@ public sealed record OutreachNavEntry(string Key, string Label, string StripLabe
     {
         OutreachNavCount.Review => counts.ReviewTotal,
         OutreachNavCount.Unknown => counts.UnknownCount,
+        OutreachNavCount.Outcomes => counts.PendingOutcomeReviews,
         _ => 0
     };
 }
@@ -47,6 +49,7 @@ public static class OutreachNavigation
     public const string SendersKey = "senders";
     public const string GroupsKey = "groups";
     public const string DataKey = "data";
+    public const string OutcomesKey = "outcomes";
 
     private const string Svg = "<svg width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" viewBox=\"0 0 24 24\">";
 
@@ -75,6 +78,9 @@ public static class OutreachNavigation
             new[] { "EvaluationGroups", "EvaluationGroup", "EvaluationGroupEdit" }, OutreachNavCount.None),
         new OutreachNavEntry(DataKey, "Data Requests", "Data requests", "/Outreach/DataRequests",
             Svg + "<path d=\"M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6z\"/><path d=\"M9 12l2 2 4-4\"/></svg>",
-            new[] { "DataRequests" }, OutreachNavCount.None)
+            new[] { "DataRequests" }, OutreachNavCount.None),
+        new OutreachNavEntry(OutcomesKey, "Outcome Review", "Outcome review", "/Outreach/OutcomeReview",
+            Svg + "<path d=\"M9 11l3 3L22 4\"/><path d=\"M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11\"/></svg>",
+            new[] { "OutcomeReview" }, OutreachNavCount.Outcomes)
     };
 }

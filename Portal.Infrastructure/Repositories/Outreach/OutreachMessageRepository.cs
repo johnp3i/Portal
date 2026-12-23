@@ -1287,6 +1287,110 @@ public class OutreachMessageRepository : OutreachRepositoryBase<OutreachMessage>
         }
     }
 
+    // ------------------------------------------------------------------ inbox reader (phase D, R34)
+
+    /// <summary>The message of the business that carries this Message-ID (without angle brackets), or null (R34.10).</summary>
+    public async Task<OutreachMessage?> FindByMessageIdHeaderAsync(int businessId, string messageIdHeader)
+    {
+        try
+        {
+            var query = $@"
+                SELECT TOP (1) {SelectColumns}
+                FROM [outreach].[OutreachMessage]
+                WHERE [outreach].[OutreachMessage].[BusinessId] = @BusinessId
+                  AND [outreach].[OutreachMessage].[MessageIdHeader] = @MessageIdHeader
+                ORDER BY [outreach].[OutreachMessage].[Id] DESC";
+
+            return await QuerySingleAsync(query,
+                new SqlParameter("@BusinessId", businessId),
+                new SqlParameter("@MessageIdHeader", messageIdHeader));
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// The newest real email the mail server accepted for exactly this address or, failing that, any address at
+    /// this domain: the basis of an uncertain match (R34.11). Null when the prospect was never contacted.
+    /// </summary>
+    public async Task<OutreachMessage?> FindContactedByAddressOrDomainAsync(int businessId, string address, string? domain)
+    {
+        try
+        {
+            var query = $@"
+                SELECT TOP (1) {SelectColumns}
+                FROM [outreach].[OutreachMessage]
+                WHERE [outreach].[OutreachMessage].[BusinessId] = @BusinessId
+                  AND [outreach].[OutreachMessage].[IsDryRun] = 0
+                  AND [outreach].[OutreachMessage].[OutreachMessageStatusTypeId] = @Accepted
+                  AND ([outreach].[OutreachMessage].[RecipientAddress] = @Address
+                       OR RIGHT([outreach].[OutreachMessage].[RecipientAddress], LEN(@DomainSuffix)) = @DomainSuffix)
+                ORDER BY CASE WHEN [outreach].[OutreachMessage].[RecipientAddress] = @Address THEN 0 ELSE 1 END,
+                         [outreach].[OutreachMessage].[AcceptedAtUtc] DESC, [outreach].[OutreachMessage].[Id] DESC";
+
+            return await QuerySingleAsync(query,
+                new SqlParameter("@BusinessId", businessId),
+                new SqlParameter("@Accepted", (byte)OutreachMessageStatus.Accepted),
+                new SqlParameter("@Address", address),
+                new SqlParameter("@DomainSuffix", Db(string.IsNullOrEmpty(domain) ? null : "@" + domain)));
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    /// <summary>Marks the message as replied to, keeping the first reply time (R34.15).</summary>
+    public async Task<bool> MarkReplyReceivedAsync(int id, int businessId, DateTime receivedAtUtc)
+    {
+        try
+        {
+            const string query = @"
+                UPDATE [outreach].[OutreachMessage]
+                SET [IsReplyReceived] = 1,
+                    [ReplyReceivedAtUtc] = COALESCE([ReplyReceivedAtUtc], @ReceivedAtUtc)
+                WHERE [Id] = @Id AND [BusinessId] = @BusinessId AND [IsReplyReceived] = 0";
+
+            var rows = await ExecuteAsync(query,
+                new SqlParameter("@Id", id),
+                new SqlParameter("@BusinessId", businessId),
+                DateTimeParam("@ReceivedAtUtc", receivedAtUtc));
+            return rows == 1;
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Flags a message in Unknown status as having evidence of delivery for the Operator to resolve (R34.25).
+    /// It never resolves the message.
+    /// </summary>
+    public async Task<bool> MarkDeliveryEvidenceAsync(int id, int businessId)
+    {
+        try
+        {
+            const string query = @"
+                UPDATE [outreach].[OutreachMessage]
+                SET [HasDeliveryEvidence] = 1
+                WHERE [Id] = @Id AND [BusinessId] = @BusinessId AND [HasDeliveryEvidence] = 0
+                  AND [OutreachMessageStatusTypeId] = @Unknown";
+
+            var rows = await ExecuteAsync(query,
+                new SqlParameter("@Id", id),
+                new SqlParameter("@BusinessId", businessId),
+                new SqlParameter("@Unknown", (byte)OutreachMessageStatus.Unknown));
+            return rows == 1;
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
     private async Task<int> CancelUnsentByScopeAsync(int businessId, string scopeWhere, string reason, params SqlParameter[] scopeParameters)
     {
         try

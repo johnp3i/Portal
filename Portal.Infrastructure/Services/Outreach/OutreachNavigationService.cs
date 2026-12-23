@@ -4,7 +4,7 @@ using Portal.Infrastructure.Repositories.Outreach;
 namespace Portal.Infrastructure.Services.Outreach;
 
 /// <summary>The counts the outreach menu group and the page strip show (mockup tab 15, option A1).</summary>
-public record OutreachNavigationCounts(IReadOnlyList<ReviewCampaignCount> Campaigns, int UnknownCount)
+public record OutreachNavigationCounts(IReadOnlyList<ReviewCampaignCount> Campaigns, int UnknownCount, int PendingOutcomeReviews = 0)
 {
     public int ReviewTotal => Campaigns.Sum(campaign => campaign.Total);
 
@@ -20,11 +20,13 @@ public record OutreachNavigationCounts(IReadOnlyList<ReviewCampaignCount> Campai
 public class OutreachNavigationService
 {
     private readonly OutreachMessageRepository _messageRepository;
+    private readonly OutcomeRepository? _outcomeRepository;
     private readonly Dictionary<int, OutreachNavigationCounts> _perRequest = new();
 
-    public OutreachNavigationService(OutreachMessageRepository messageRepository)
+    public OutreachNavigationService(OutreachMessageRepository messageRepository, OutcomeRepository? outcomeRepository = null)
     {
         _messageRepository = messageRepository;
+        _outcomeRepository = outcomeRepository;
     }
 
     public async Task<OutreachNavigationCounts> GetCountsAsync(int businessId)
@@ -36,7 +38,8 @@ public class OutreachNavigationService
 
             var counts = new OutreachNavigationCounts(
                 await _messageRepository.GetReviewCountsAsync(businessId),
-                await _messageRepository.CountByStatusAsync(businessId, OutreachMessageStatus.Unknown));
+                await _messageRepository.CountByStatusAsync(businessId, OutreachMessageStatus.Unknown),
+                _outcomeRepository == null ? 0 : await _outcomeRepository.CountPendingAsync(businessId));
             _perRequest[businessId] = counts;
             return counts;
         }

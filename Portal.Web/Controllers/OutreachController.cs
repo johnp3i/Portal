@@ -47,6 +47,8 @@ public class OutreachController : Controller
     private readonly SubjectAccessService _subjectAccessService;
     private readonly OutreachRetentionService _retentionService;
     private readonly ReplyMailboxService _replyMailboxService;
+    private readonly OutcomeReviewService _outcomeReviewService;
+    private readonly Portal.Infrastructure.Services.Sales.ITeamMemberService _teamMemberService;
     private readonly ILogger<OutreachController> _logger;
 
     public OutreachController(
@@ -75,8 +77,12 @@ public class OutreachController : Controller
         SubjectAccessService subjectAccessService,
         OutreachRetentionService retentionService,
         ReplyMailboxService replyMailboxService,
+        OutcomeReviewService outcomeReviewService,
+        Portal.Infrastructure.Services.Sales.ITeamMemberService teamMemberService,
         ILogger<OutreachController> logger)
     {
+        _outcomeReviewService = outcomeReviewService;
+        _teamMemberService = teamMemberService;
         _replyMailboxService = replyMailboxService;
         _subjectAccessService = subjectAccessService;
         _retentionService = retentionService;
@@ -292,6 +298,106 @@ public class OutreachController : Controller
         {
             _logger.LogError(ex, "Failed to resume sender account {SenderAccountId}", request?.Id);
             return Json(new { success = false, message = "The sender account could not be resumed. Please try again." });
+        }
+    }
+
+    // ------------------------------------------------------------------ outcome review (R34.19 to R34.24, mockup tab 9)
+
+    [HttpGet]
+    public async Task<IActionResult> OutcomeReview(int page = 1)
+    {
+        var pending = await _outcomeReviewService.GetPendingPageAsync(BusinessId, page);
+        var replies = await _outcomeReviewService.GetRepliesAsync(BusinessId);
+        var reviewers = (await _outcomeReviewService.GetReviewersAsync(BusinessId)).Select(r => r.UserId).ToHashSet(StringComparer.Ordinal);
+        var members = await _teamMemberService.GetActiveAsync();
+        var mailboxes = await _replyMailboxService.GetAllAsync(BusinessId);
+        var active = mailboxes.Where(m => m.Mode != ReplyMailboxMode.None).ToList();
+
+        string state;
+        if (active.Count == 0) state = "Not set up";
+        else if (active.Any(m => m.Status == ReplyMailboxStatus.Approved)) state = "Reading";
+        else if (active.Any(m => m.Status == ReplyMailboxStatus.Failing)) state = "Failing";
+        else state = "Pending approval";
+
+        var canReview = await _outcomeReviewService.CanReviewAsync(BusinessId, UserId, IsSuperAdmin);
+        var isFounder = !string.IsNullOrEmpty(_options.FounderUserId) && string.Equals(_options.FounderUserId, UserId, StringComparison.Ordinal);
+
+        return View(new OutcomeReviewViewModel
+        {
+            Pending = pending,
+            Replies = replies,
+            ReviewerOptions = members
+                .Where(member => !string.IsNullOrEmpty(member.UserId))
+                .Select(member => new ReviewerOption(member.UserId!, member.DisplayName, reviewers.Contains(member.UserId!)))
+                .OrderBy(option => option.DisplayName)
+                .ToList(),
+            MailboxState = state,
+            LastReadAtUtc = active.Where(m => m.LastReadAtUtc.HasValue).Select(m => m.LastReadAtUtc).Max(),
+            CanReview = canReview,
+            CanEditReviewers = IsSuperAdmin || isFounder,
+            EscalationHours = _options.OutcomeEscalationHours,
+            DigestMinutes = _options.OutcomeDigestMinutes
+        });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AxPostConfirmOutcome([FromBody] OutcomeReviewRequest request)
+    {
+        try
+        {
+            var result = await _outcomeReviewService.ConfirmAsync(BusinessId, request.Id, UserId, IsSuperAdmin);
+            return Json(new { success = result.Success, message = result.Success ? "Outcome confirmed." : result.Message });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to confirm outcome {OutcomeRecordId}", request?.Id);
+            return Json(new { success = false, message = "The outcome could not be confirmed. Please try again." });
+        }
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AxPostRejectOutcome([FromBody] OutcomeReviewRequest request)
+    {
+        try
+        {
+            var result = await _outcomeReviewService.RejectAsync(BusinessId, request.Id, request.Reason, UserId, IsSuperAdmin);
+            return Json(new
+            {
+                success = result.Success,
+                message = result.Success
+                    ? "Outcome rejected. Its suppression was removed; emails it cancelled stay cancelled, so create and approve them again if you want them sent."
+                    : result.Message
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to reject outcome {OutcomeRecordId}", request?.Id);
+            return Json(new { success = false, message = "The outcome could not be rejected. Please try again." });
+        }
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AxPostSaveOutcomeReviewers([FromBody] SaveOutcomeReviewersRequest request)
+    {
+        try
+        {
+            // Only people of this business's team who have a portal user can be designated.
+            var allowed = (await _teamMemberService.GetActiveAsync())
+                .Where(member => !string.IsNullOrEmpty(member.UserId))
+                .Select(member => member.UserId!)
+                .ToHashSet(StringComparer.Ordinal);
+            var chosen = (request?.UserIds ?? new List<string>()).Where(allowed.Contains).ToList();
+
+            var result = await _outcomeReviewService.SaveReviewersAsync(BusinessId, chosen, UserId, IsSuperAdmin);
+            return Json(new { success = result.Success, message = result.Success ? "Reviewers saved." : result.Message });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to save the outcome reviewers");
+            return Json(new { success = false, message = "The reviewers could not be saved. Please try again." });
         }
     }
 
@@ -1488,6 +1594,13 @@ public class OutreachController : Controller
         {
             var activityArea = Enum.TryParse<AssistantActivityArea>(area, true, out var parsed) ? parsed : AssistantActivityArea.All;
             var activity = await _limitsService.GetActivityAsync(BusinessId, activityArea, Math.Max(page, 1));
+
+            // The reply mailbox figures of the card (R34.19, R34.26).
+            ViewData["PendingOutcomeReviews"] = await _outcomeReviewService.CountPendingAsync(BusinessId);
+            var readingMailboxes = (await _replyMailboxService.GetAllAsync(BusinessId)).Where(m => m.Mode != ReplyMailboxMode.None).ToList();
+            ViewData["ReplyMailboxFailing"] = readingMailboxes.Count(m => m.Status == ReplyMailboxStatus.Failing || m.ConsecutiveFailureCount >= _options.InboxFailureThreshold);
+            ViewData["ReplyMailboxCount"] = readingMailboxes.Count;
+
             return View(new AssistantPageViewModel
             {
                 Status = await _assistantService.GetStatusAsync(BusinessId),

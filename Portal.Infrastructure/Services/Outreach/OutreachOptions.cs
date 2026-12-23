@@ -69,6 +69,15 @@ public class OutreachOptions
 
     // --- Phase D (inbox reader) ---
 
+    /// <summary>
+    /// Master switch for the inbox reader. Off by default, so no mailbox is ever contacted until it is switched on in
+    /// the configuration (R34.8); an approved reply mailbox is read only when this is true.
+    /// </summary>
+    public bool EnableInboxReader { get; set; }
+
+    /// <summary>The most messages one poll of one mailbox takes; the rest wait for the next poll.</summary>
+    public int InboxMaxMessagesPerPoll { get; set; } = 200;
+
     public int InboxPollSeconds { get; set; } = 120;
 
     public int InboxFailureThreshold { get; set; } = 5;
@@ -140,6 +149,7 @@ public class OutreachOptions
         RequireRange(problems, nameof(SenderConnectTimeoutSeconds), SenderConnectTimeoutSeconds, 5, 300);
         RequireRange(problems, nameof(LeaseSeconds), LeaseSeconds, 60, 3600);
         RequireRange(problems, nameof(InboxPollSeconds), InboxPollSeconds, 30, 86400);
+        RequireRange(problems, nameof(InboxMaxMessagesPerPoll), InboxMaxMessagesPerPoll, 1, 2000);
         RequireRange(problems, nameof(InboxFailureThreshold), InboxFailureThreshold, 1, 100);
         RequireRange(problems, nameof(OutcomeEscalationHours), OutcomeEscalationHours, 1, 720);
         RequireRange(problems, nameof(OutcomeDigestMinutes), OutcomeDigestMinutes, 5, 1440);

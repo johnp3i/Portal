@@ -206,7 +206,8 @@ public sealed class OutreachSqlFixture : IAsyncLifetime
             [Name] NVARCHAR(100) NOT NULL, [Description] NVARCHAR(300) NOT NULL, [RecipientKind] NVARCHAR(20) NOT NULL,
             [IsCustomerFacing] BIT NOT NULL);
         CREATE TABLE [notification].[BusinessAssistantSetting] ([Id] INT IDENTITY(1,1) PRIMARY KEY, [BusinessId] INT NOT NULL,
-            [AssistantTypeId] INT NOT NULL, [IsEnabled] BIT NOT NULL DEFAULT (1));
+            [AssistantTypeId] INT NOT NULL, [IsEnabled] BIT NOT NULL DEFAULT (1),
+            [RecipientOverride] NVARCHAR(MAX) NULL, [IsRecipientOwnerIncluded] BIT NOT NULL DEFAULT (1));
         GO
         INSERT INTO [portal].[Business] ([Name]) VALUES (N'3 Inventors Limited'), (N'Other Business');
         INSERT INTO [dbo].[Plan] ([Slug]) VALUES ('enterprise');

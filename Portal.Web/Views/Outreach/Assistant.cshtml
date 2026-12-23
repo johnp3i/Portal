@@ -122,6 +122,28 @@
                     }
                 </b>
             </div>
+            @{
+                var pendingReviews = ViewData["PendingOutcomeReviews"] is int pendingCount ? pendingCount : 0;
+                var failingMailboxes = ViewData["ReplyMailboxFailing"] is int failingCount ? failingCount : 0;
+                var mailboxCount = ViewData["ReplyMailboxCount"] is int configured ? configured : 0;
+            }
+            @if (mailboxCount > 0)
+            {
+                <div style="display:flex;justify-content:space-between;align-items:center;padding-top:10px;">
+                    <span>Automatic outcomes to review</span>
+                    <b>
+                        <span class="pill pill-sm @(pendingReviews > 0 ? "pill-blue" : "pill-grey")">@pendingReviews</span>
+                        @if (pendingReviews > 0)
+                        {
+                            <a href="/Outreach/OutcomeReview" style="color:#0D5EA6;margin-left:6px;">Review</a>
+                        }
+                    </b>
+                </div>
+                @if (failingMailboxes > 0)
+                {
+                    <div class="ox-note warn" style="margin-top:8px;">@(failingMailboxes == 1 ? "A reply mailbox cannot be read." : failingMailboxes + " reply mailboxes cannot be read.") Sending is not affected; record replies and bounces by hand until it is fixed. <a href="/Outreach/Senders" style="color:#0D5EA6;">Check the sender accounts</a></div>
+                }
+            }
             <p class="ox-small ox-muted" style="margin-top:8px;">"Sent today" counts every email the daily cap was used for, including ones in Unknown status. The next send can still wait on a campaign limit or a check made just before sending.</p>
         </div>
     </div>
