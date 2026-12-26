@@ -496,12 +496,12 @@ All new code follows the workspace rules: full table names with no aliases in SQ
     - `Unit/Outreach/OutcomeReviewServiceTests`: Reject removes only the Suppression_Entry whose `OutcomeRecordId` is the rejected outcome and never a pre-existing one; Reject does not restore cancelled messages; a user who is not the Super_Admin, the founder user or a designated reviewer is refused; a Pending outcome older than the escalation period sends one reminder and one alert, not one per cycle
     - _Requirements: 34.21, 34.22, 34.24_
 
-- [ ] 28. Final closing
+- [x] 28. Final closing
   - [x] 28.1 Update scenarios, deploy script and notes (done: scenarios 12 to 19, migration 240 in the prerequisites and the deployment list, a launch gates table for the founder. `FullSchema_Deploy.sql` is obsolete and is not touched)
     - Add the phase C and D scenarios (inbox reader against the real mailbox leaves foreign mail untouched, automatic hard bounce confirmed and rejected, reminder after 24 hours, retention and subject access) to the scenarios document, reflect migration 240 in `FullSchema_Deploy.sql`, and list the remaining external launch gates for the founder
     - _Requirements: 29.12, 34.9, 34.21_
 
-  - [ ] 28.2 Final checkpoint - Build the solution and run all outreach tests
+  - [x] 28.2 Final checkpoint - Build the solution and run all outreach tests (done: outreach 536 of 536 pass with SQL, none skipped. The full suite has 35 failures, all outside outreach (payments and voiding, demo invitations, promo codes, reverse charge lines, Stripe webhooks, user admin, share pages, payslip email, bulk entry). The same suite on origin/main, before this feature, has 37 failures, so they predate it. Open points for the founder are in the launch gates table of the scenarios document)
     - Build the whole solution, run all outreach tests including the integration tests against SQL Server, and review the open points for items that need the founder's confirmation before go-live
 
 ## Backlog (outside this feature)
