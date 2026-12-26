@@ -452,6 +452,24 @@ These are not covered by code or tests and must be confirmed before the first re
 - **Legal gates:** the UK compliance policy stays Draft until the legal opinion is received; the
   footer wording and the Business Prospecting Privacy Notice are confirmed by that review.
 
+## Launch gates that stay with the founder
+
+Nothing below is a code task. Real sending to prospects stays blocked by design until the gates marked **blocking** are done.
+
+| Gate | Blocking | Notes |
+|------|----------|-------|
+| Legal opinion on the UK compliance policy and the footer wording | Yes | The UK policy stays Draft until then; a Super Admin approves it only afterwards. Ask the lawyer whether anonymised statistics rows count as non-personal data. |
+| Chaplin Pro legal pages (privacy policy, trust centre statement, cookie banner) | Yes | They must describe prospect processing, hosting and retention before the first real batch. |
+| Mail authentication of the sending domain (SPF, DKIM, DMARC) recorded as verified | Yes | The go-live checklist item; the dispatcher refuses a campaign without it. |
+| Data Protection key ring location and backup | Yes | Without it every stored mailbox password becomes unreadable. |
+| Rotate the exposed secrets (database passwords, reCAPTCHA and Stripe keys) | Yes | Keep them in User Secrets or the server environment. A database password is still in a comment of `appsettings.Development.json` on your machine. |
+| Cloudflare: origin admits only Cloudflare | Yes | So `CF-Connecting-IP` cannot be forged and the opt-out rate limit works per visitor. |
+| Signature wording and HTML signatures (open point 24) | No | Plain text only is built. |
+| Auto-approve unlock rule of 30 manual approvals (open point 23) | No | Built as proposed; keep it off in production until you have used the review queue for real. |
+| Retention switch | No | Stays in preview mode until a Super Admin switches it on. |
+| `EnableDispatcher` and `EnableInboxReader` in production | No | Both stay false in `appsettings.json`; switch them on only in the production environment's settings, after Scenarios 1, 3 and 18. |
+| Real mailbox test of the reply mailbox (Scenario 18) | No | Needs a mailbox you can read and send from. |
+
 ## Production deployment checklist
 
 1. Apply migrations **235, 236, 237, 238, 239, 240, 241, 242, 243, 244** in that order. Keep

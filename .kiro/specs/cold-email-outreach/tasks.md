@@ -497,7 +497,7 @@ All new code follows the workspace rules: full table names with no aliases in SQ
     - _Requirements: 34.21, 34.22, 34.24_
 
 - [ ] 28. Final closing
-  - [ ] 28.1 Update scenarios, deploy script and notes
+  - [x] 28.1 Update scenarios, deploy script and notes (done: scenarios 12 to 19, migration 240 in the prerequisites and the deployment list, a launch gates table for the founder. `FullSchema_Deploy.sql` is obsolete and is not touched)
     - Add the phase C and D scenarios (inbox reader against the real mailbox leaves foreign mail untouched, automatic hard bounce confirmed and rejected, reminder after 24 hours, retention and subject access) to the scenarios document, reflect migration 240 in `FullSchema_Deploy.sql`, and list the remaining external launch gates for the founder
     - _Requirements: 29.12, 34.9, 34.21_
 
