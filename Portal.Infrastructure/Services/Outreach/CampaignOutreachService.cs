@@ -245,12 +245,6 @@ public class CampaignOutreachService
         return errors;
     }
 
-    /// <summary>Auto_Approve is phase A3 (task 21.1); until then it stays off.</summary>
-    public Task<ServiceResult> SetAutoApproveAsync(int businessId, int campaignId, bool isOn, string userId) =>
-        Task.FromResult(isOn
-            ? ServiceResult.Fail("Auto-approve is not available yet. Approve messages in the review queue.")
-            : ServiceResult.Ok(campaignId));
-
     // ------------------------------------------------------------------ limits
 
     /// <summary>The stored limits, or the defaults of R14.10 and R5.4 when none are stored.</summary>

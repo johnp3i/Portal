@@ -178,6 +178,20 @@ Business Prospecting Privacy Notice v1, published 2027-01-12</pre>
                 </div>
             </details>
 
+            <details id="oxHelpAutoApprove">
+                <summary>Auto-approve, retry all and failure rules</summary>
+                <div class="ox-help-content">
+                    <ul>
+                        <li><b>Auto-approve</b> is off for every campaign. You can switch it on in the review queue only after you approved 30 first emails by hand in the business. The review queue shows the count.</li>
+                        <li>When it is on, a clean first email is approved at the next dispatcher cycle, with the same values as a manual approval, marked automatic and recorded under your name. Every check of a manual approval must pass, the market's compliance policy must be approved and the sender needs a signature.</li>
+                        <li>An email that fails a check stays a Draft in the review queue with the reasons listed. A follow-up, an email you edited, an email whose approval was ever revoked and a dry-run email are never approved automatically.</li>
+                        <li>Switching it off revokes the automatic approvals that are not sending yet. They return to Draft and need your approval again.</li>
+                        <li><b>Retry all eligible</b> (Delivery problems, with a campaign chosen) applies the rules of a single Retry to every failed email of the campaign: the failure must be temporary or the email reconciled as not sent, the approval must still be valid, the prospect eligible and not suppressed, and the market policy approved. Emails in Unknown status are never touched. You see how many went back to the queue and why the others were skipped.</li>
+                        <li><b>Failure rules</b> are edited by a Super Admin on the Failure rules page. A rule is switched off, never deleted. Every change is recorded with the old and new values, and it applies from the next dispatcher cycle. The same rules classify a failed submission and a bounce report found in the reply mailbox.</li>
+                    </ul>
+                </div>
+            </details>
+
             <details id="oxHelpReplyMailbox">
                 <summary>Reply mailbox: how replies and bounces are read</summary>
                 <div class="ox-help-content">

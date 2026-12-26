@@ -408,6 +408,32 @@ Needs migration **240** and a real sender mailbox you can read and send from. Ru
     address as Reply-To (check the headers in Gmail). With "also use for bounces" the envelope sender (Return-Path)
     is that address; check a dry run first, because some servers refuse a sender they do not own.
 
+## Scenario 19: Auto-approve, retry all and failure rules (Phase A3)
+
+Use a **dry-run-free** test campaign in Development only. Auto-approve sends nothing by itself, but approved emails
+are sent by the dispatcher, so use test prospects whose address you control.
+
+1. Open the review queue of a campaign in a business with fewer than 30 emails approved by hand. **Expected:** "Auto-approve is OFF ·
+   available after 30 manual approvals (N to go)" and no Switch on button.
+2. Approve emails by hand until the count reaches 30. **Expected:** the Switch on button appears. Follow-ups
+   and dry-run emails do not count.
+3. Click **Switch on** and confirm. **Expected:** a warning dialog first, then "Auto-approve is on". The audit trail has a
+   "SwitchedOn" entry with your name.
+4. Import or add a clean first email for an eligible, verified prospect and wait one dispatcher cycle (30 seconds).
+   **Expected:** the email is Approved and marked automatic under your user, with the policy version stored.
+5. Add a first email that fails a check (an unverified address, or a link in the text), and another while the market policy is
+   not Approved. **Expected:** both stay Drafts. The review queue shows "Not approved automatically: ..." with the reasons.
+6. Edit an email, or revoke the approval of an automatic one. **Expected:** it is never approved automatically again. A follow-up and
+   a dry-run email are never approved automatically either.
+7. **Switch off.** **Expected:** the automatic approvals that are not sending yet return to Draft and need your approval; manual
+   approvals stay. Each revoked email has an "ApprovalRevoked" entry.
+8. On Delivery problems choose a campaign that has failed emails. **Expected:** a "Retry all eligible in this campaign" button. Run it.
+   **Expected:** temporary failures go back to the queue, permanent ones and ones that fail a check are skipped with the reasons
+   grouped, and emails in Unknown status are untouched.
+9. As a Super Admin open **Edit rules** (`/Outreach/FailureRules`). Add a rule with a response text pattern, then switch it off and on
+   again. **Expected:** each change is saved, audited with old and new values, and listed on Delivery problems. A user who is not
+   a Super Admin is sent back to Delivery problems. A permanent class with retries above 0 is refused with a message.
+
 ---
 
 ## Open operational checks

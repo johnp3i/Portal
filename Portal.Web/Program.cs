@@ -492,6 +492,8 @@ builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.SuppressionSe
 builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.CampaignOutreachService>();
 builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.EligibilityService>();
 builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.ApprovalCheckService>();
+builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.AutoApprovalService>();
+builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.DeliveryFailureRuleService>();
 builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.OutreachMessageService>();
 builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.DeliveryFailureActionService>();
 builder.Services.AddScoped<Portal.Infrastructure.Services.Outreach.OutreachImportExtension>();

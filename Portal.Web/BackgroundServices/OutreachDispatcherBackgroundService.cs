@@ -112,6 +112,21 @@ public class OutreachDispatcherBackgroundService : BackgroundService
 
             // Rules are read every cycle, so edits apply without a restart (R33.10).
             rules = await ruleRepository.GetActiveAsync();
+
+            // Auto_Approve (R11.11): clean first emails of campaigns that switched it on are approved before the cycle looks
+            // for work, so an import is picked up within one cycle. A failure here never stops the cycle.
+            try
+            {
+                var approval = await scope.ServiceProvider.GetRequiredService<AutoApprovalService>().ApproveEligibleAsync();
+                if (approval.Approved > 0)
+                    _logger.LogInformation("Outreach dispatcher: {Approved} first email(s) auto-approved in {Campaigns} campaign(s), {Left} left in Draft.",
+                        approval.Approved, approval.Campaigns, approval.LeftInDraft);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError("Outreach dispatcher: automatic approval failed: {Type}", ex.GetType().Name);
+            }
+
             accounts = await dispatch.PrepareCycleAsync(DateTime.UtcNow);
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)

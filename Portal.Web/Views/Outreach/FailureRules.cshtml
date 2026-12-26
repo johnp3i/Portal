@@ -1,0 +1,115 @@
+@using Portal.Infrastructure.Entities.Outreach
+@using Portal.Web.Models.Outreach
+@model IReadOnlyList<DeliveryFailureRule>
+@{
+    ViewData["Title"] = "Failure rules";
+}
+
+@section Head {
+    <link rel="stylesheet" href="~/css/outreach.css?v=5" />
+}
+
+@Html.AntiForgeryToken()
+
+<div class="topbar">
+    <div>
+        <div class="eyebrow"><span class="dot"></span> Prospecting · Email outreach</div>
+        <h1 class="topbar-heading">Failure rules</h1>
+        <p class="topbar-subtitle">How a failed submission and a bounce report are classified, for every business on the platform. A change applies from the next dispatcher cycle and is audited. Rules are never deleted: switch a rule off instead.</p>
+    </div>
+    <div style="display:flex;gap:8px;flex-shrink:0;">
+        <a class="btn btn-secondary" style="white-space:nowrap;" href="/Outreach/DeliveryProblems">&larr; Back to Delivery problems</a>
+        <button class="btn btn-primary" style="white-space:nowrap;" onclick="openRuleModal()">+ Add rule</button>
+    </div>
+</div>
+
+@await Html.PartialAsync("_OutreachStrip", OutreachNavigation.DeliveryKey)
+
+<section class="glass card-pad">
+    @if (Model.Count == 0)
+    {
+        <div class="empty-state"><p>No failure rules are set up.</p></div>
+    }
+    else
+    {
+        <div class="ox-table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Reason</th><th>Codes</th><th>Class</th><th style="text-align:right;">Retries</th><th>Backoff</th>
+                        <th>Action</th><th>Hard bounce</th><th style="text-align:right;">Priority</th><th>Active</th><th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var rule in Model)
+                    {
+                        <tr data-id="@rule.Id" data-reason="@rule.ReasonName" data-enhanced="@rule.EnhancedStatusCode" data-reply="@rule.SmtpReplyCode"
+                            data-pattern="@rule.ResponseTextPattern" data-class="@((byte)rule.FailureClass)" data-retries="@rule.RetryCount"
+                            data-backoff="@rule.InitialBackoffSeconds" data-action="@((byte)rule.Action)" data-hard="@(rule.IsHardBounce ? "1" : "0")"
+                            data-priority="@rule.Priority" data-active="@(rule.IsActive ? "1" : "0")">
+                            <td>@rule.ReasonName</td>
+                            <td class="ox-small">@DeliveryProblemsViewModel.Codes(rule)</td>
+                            <td class="ox-small">@DeliveryProblemsViewModel.ClassLabel(rule.FailureClass)</td>
+                            <td style="text-align:right;">@rule.RetryCount</td>
+                            <td class="ox-small">@DeliveryProblemsViewModel.Backoff(rule)</td>
+                            <td class="ox-small">@DeliveryProblemsViewModel.ActionLabel(rule.Action)</td>
+                            <td class="ox-small">@(rule.IsHardBounce ? "Yes" : "No")</td>
+                            <td style="text-align:right;">@rule.Priority</td>
+                            <td><span class="pill pill-sm @(rule.IsActive ? "pill-green" : "pill-grey")">@(rule.IsActive ? "ON" : "OFF")</span></td>
+                            <td style="white-space:nowrap;text-align:right;">
+                                <button class="tbl-action tbl-action--secondary" onclick="editRule(this)">Edit</button>
+                                <button class="tbl-action @(rule.IsActive ? "tbl-action--danger" : "tbl-action--primary")" onclick="toggleRule(this)">@(rule.IsActive ? "Switch off" : "Switch on")</button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    <div class="ox-note">Within a matching level (enhanced status code, then reply code, then response text) the rule with the higher priority wins; on a tie the older rule wins. Permanent classes cannot have retries. The same rules classify a failed submission and a delivery report found in the reply mailbox.</div>
+</section>
+
+<!-- Rule modal -->
+<div id="ruleModal" class="modal-overlay" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="ruleModalTitle">
+    <div class="modal-content" style="max-width:760px;">
+        <h3 id="ruleModalTitle" style="margin-bottom:16px;">Add rule</h3>
+        <input type="hidden" id="ruleId" />
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;">
+            <div class="field" style="grid-column:1/-1;"><label for="ruleReason">Reason name</label><input id="ruleReason" maxlength="100" /></div>
+            <div class="field"><label for="ruleEnhanced">Enhanced status code</label><input id="ruleEnhanced" maxlength="10" placeholder="5.1.1" /></div>
+            <div class="field"><label for="ruleReply">SMTP reply code</label><input id="ruleReply" type="number" min="200" max="599" placeholder="550" /></div>
+            <div class="field"><label for="rulePattern">Response text contains</label><input id="rulePattern" maxlength="200" placeholder="user unknown" /></div>
+            <div class="field"><label for="ruleClass">Class</label>
+                <select id="ruleClass">
+                    <option value="1">Permanent recipient</option>
+                    <option value="2">Permanent policy</option>
+                    <option value="3">Temporary</option>
+                    <option value="4">Authentication</option>
+                </select></div>
+            <div class="field"><label for="ruleRetries">Retries</label><input id="ruleRetries" type="number" min="0" value="0" /></div>
+            <div class="field"><label for="ruleBackoff">First wait (seconds)</label><input id="ruleBackoff" type="number" min="0" value="0" /></div>
+            <div class="field"><label for="ruleAction">Action</label>
+                <select id="ruleAction">
+                    <option value="0">None</option>
+                    <option value="1">Suppress address</option>
+                    <option value="2">Pause sender</option>
+                </select></div>
+            <div class="field"><label for="rulePriority">Priority (higher wins)</label><input id="rulePriority" type="number" value="100" /></div>
+            <div class="field" style="align-self:end;">
+                <label style="text-transform:none;letter-spacing:0;font-size:13px;"><input id="ruleHard" type="checkbox" style="width:auto;margin-right:6px;" /> Counts as a hard bounce</label>
+                <label style="text-transform:none;letter-spacing:0;font-size:13px;"><input id="ruleActive" type="checkbox" checked style="width:auto;margin-right:6px;" /> Active</label>
+            </div>
+        </div>
+        <div class="ox-hint">Enter at least one of the three criteria; all that you enter must match. Retries must be 0 for permanent classes and at most the platform maximum.</div>
+        <div style="display:flex;gap:12px;justify-content:flex-end;margin-top:16px;">
+            <button class="btn btn-secondary" onclick="closeRuleModal()">Cancel</button>
+            <button class="btn btn-primary" onclick="saveRule()">Save</button>
+        </div>
+    </div>
+</div>
+
+@await Html.PartialAsync("_OutreachHelp")
+
+@section Scripts {
+    <script src="~/js/outreach/outreach-failure-rules.js?v=1"></script>
+}

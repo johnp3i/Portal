@@ -390,20 +390,20 @@ All new code follows the workspace rules: full table names with no aliases in SQ
 - [x] 20a. Navigation and shortcuts (founder request before Phase B, mockup tab 15, option A1)
   - Side menu: an "Email outreach" label (not a clickable level) with six entries one step in behind a guide line, in a fixed order: Review emails (count of Draft first emails plus follow-ups Due for review), Delivery Problems (count of Unknown emails; Failed is not counted because it never clears on its own), Email Log, Suppression List, Limits & Activity, Sender Accounts. Collapsed sidebar: the label and line hide and a dot replaces each number. The same entries as a strip (`Views/Outreach/_OutreachStrip.cshtml`) at the top of every outreach page, replacing the ad hoc jump buttons; both read `Portal.Web.Models.Outreach.OutreachNavigation`. "Review emails" (`/Outreach/ReviewEmails`) goes straight to the queue when one campaign has something waiting, otherwise shows a chooser of open email campaigns. Campaigns page: one "Email outreach" button instead of three, and a count badge on each email campaign's "Review emails". Counts from `OutreachMessageRepository.GetReviewCountsAsync` through the scoped `OutreachNavigationService`, read once per request. Test `ReviewQueueIntegrationTests.NavigationCounts_CountDraftFirstEmailsAndDueFollowUps_InTheCampaignsMode`
 
-- [ ] 21. Phase A3: after the first 30 manual approvals
-  - [ ] 21.1 Implement Auto_Approve
+- [x] 21. Phase A3: after the first 30 manual approvals
+  - [x] 21.1 Implement Auto_Approve (done: `AutoApprovalService`, switch in the review queue, runs at the start of each dispatcher cycle, off by default)
     - `AutoApprovalService` (initial messages only, never edited, revoked or dry-run, only when all checks pass and the market policy is Approved, failed conditions recorded) and the campaign switch with the 30-manual-approval rule and the revocation of auto-approved unsent messages when switched off
     - _Requirements: 5.20 to 5.22, 11.11 to 11.15_
 
-  - [ ] 21.2 Implement Retry all eligible
+  - [x] 21.2 Implement Retry all eligible (done: `OutreachMessageService.RetryAllEligibleAsync`, button on Delivery problems with a campaign chosen)
     - Bulk Retry on the delivery problems page applying the single Retry rules to every eligible Failed message of a campaign, never to Unknown, with a requeued and skipped summary
     - _Requirements: 33.14_
 
-  - [ ] 21.3 Implement the failure rules admin screen
+  - [x] 21.3 Implement the failure rules admin screen (done: `DeliveryFailureRuleService`, `/Outreach/FailureRules`; reordering is the editable priority number)
     - Super_Admin create, edit, deactivate and reorder of Delivery_Failure_Rules with the validation of task 6.2, audit entries for every change, and effect from the next dispatcher cycle
     - _Requirements: 33.10_
 
-  - [ ] 21.4 Write tests for Auto_Approve
+  - [x] 21.4 Write tests for Auto_Approve (done as SQL tests: `AutoApprovalIntegrationTests` and `FailureRulesAndRetryAllIntegrationTests`, 536 tests pass)
     - `Unit/Outreach/AutoApprovalServiceTests` with Moq repositories: switching on is rejected below 30 manual approvals and accepted at 30; a follow-up, an edited message, a revoked message and a dry-run message are never auto-approved; a message with any failed check stays Draft with the failed conditions recorded; nothing is auto-approved while the market policy is not Approved; switching off revokes auto-approved messages that are not yet Sending and leaves Sending ones alone
     - _Requirements: 5.21, 5.22, 11.11, 11.13, 11.14_
 - [x] 22. Phase B: follow-ups

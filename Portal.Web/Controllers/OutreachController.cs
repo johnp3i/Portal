@@ -48,6 +48,8 @@ public class OutreachController : Controller
     private readonly OutreachRetentionService _retentionService;
     private readonly ReplyMailboxService _replyMailboxService;
     private readonly OutcomeReviewService _outcomeReviewService;
+    private readonly AutoApprovalService _autoApprovalService;
+    private readonly DeliveryFailureRuleService _failureRuleService;
     private readonly Portal.Infrastructure.Services.Sales.ITeamMemberService _teamMemberService;
     private readonly ILogger<OutreachController> _logger;
 
@@ -78,9 +80,13 @@ public class OutreachController : Controller
         OutreachRetentionService retentionService,
         ReplyMailboxService replyMailboxService,
         OutcomeReviewService outcomeReviewService,
+        AutoApprovalService autoApprovalService,
+        DeliveryFailureRuleService failureRuleService,
         Portal.Infrastructure.Services.Sales.ITeamMemberService teamMemberService,
         ILogger<OutreachController> logger)
     {
+        _failureRuleService = failureRuleService;
+        _autoApprovalService = autoApprovalService;
         _outcomeReviewService = outcomeReviewService;
         _teamMemberService = teamMemberService;
         _replyMailboxService = replyMailboxService;
@@ -298,6 +304,94 @@ public class OutreachController : Controller
         {
             _logger.LogError(ex, "Failed to resume sender account {SenderAccountId}", request?.Id);
             return Json(new { success = false, message = "The sender account could not be resumed. Please try again." });
+        }
+    }
+
+    // ------------------------------------------------------------------ failure rules admin (R33.10, Super Admin)
+
+    [HttpGet]
+    public async Task<IActionResult> FailureRules()
+    {
+        if (!IsSuperAdmin)
+            return RedirectToAction(nameof(DeliveryProblems));
+
+        return View(await _failureRuleService.GetAllAsync());
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AxPostSaveFailureRule([FromBody] SaveFailureRuleRequest request)
+    {
+        try
+        {
+            if (request == null)
+                return Json(new { success = false, message = "Nothing to save." });
+
+            var result = await _failureRuleService.SaveAsync(new DeliveryFailureRuleInput
+            {
+                Id = request.Id,
+                ReasonName = request.ReasonName,
+                EnhancedStatusCode = request.EnhancedStatusCode,
+                SmtpReplyCode = request.SmtpReplyCode,
+                ResponseTextPattern = request.ResponseTextPattern,
+                FailureClass = (DeliveryFailureClass)request.FailureClass,
+                RetryCount = request.RetryCount,
+                InitialBackoffSeconds = request.InitialBackoffSeconds,
+                Action = (DeliveryFailureAction)request.Action,
+                IsHardBounce = request.IsHardBounce,
+                Priority = request.Priority,
+                IsActive = request.IsActive
+            }, UserId, IsSuperAdmin);
+
+            return Json(new { success = result.Success, message = result.Success ? "Rule saved. It applies from the next dispatcher cycle." : result.Message });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to save failure rule {RuleId}", request?.Id);
+            return Json(new { success = false, message = "The rule could not be saved. Please try again." });
+        }
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AxPostSetFailureRuleActive([FromBody] SetFailureRuleActiveRequest request)
+    {
+        try
+        {
+            var result = await _failureRuleService.SetActiveAsync(request.Id, request.IsActive, UserId, IsSuperAdmin);
+            return Json(new { success = result.Success, message = result.Success ? "Rule updated. It applies from the next dispatcher cycle." : result.Message });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to switch failure rule {RuleId}", request?.Id);
+            return Json(new { success = false, message = "The rule could not be changed. Please try again." });
+        }
+    }
+
+    // ------------------------------------------------------------------ auto-approve (R5.20 to R5.22, R11.11)
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AxPostSetAutoApprove([FromBody] SetAutoApproveRequest request)
+    {
+        try
+        {
+            if (request == null)
+                return Json(new { success = false, message = "Nothing to save." });
+
+            var result = await _autoApprovalService.SetAutoApproveAsync(BusinessId, request.CampaignId, request.IsOn, UserId);
+            return Json(new
+            {
+                success = result.Success,
+                message = result.Success
+                    ? (request.IsOn ? "Auto-approve is on. Clean first emails are approved at the next dispatcher cycle." : "Auto-approve is off. Automatic approvals that were not sending yet were revoked.")
+                    : result.Message
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to change auto-approve of campaign {CampaignId}", request?.CampaignId);
+            return Json(new { success = false, message = "The setting could not be saved. Please try again." });
         }
     }
 
@@ -1812,6 +1906,33 @@ public class OutreachController : Controller
         {
             _logger.LogError(ex, "Failed to retry outreach message {MessageId}", request?.MessageId);
             return Json(new { success = false, message = "The email could not be retried. Please try again." });
+        }
+    }
+
+    /// <summary>Retries every eligible Failed email of one campaign with the single-retry rules; Unknown emails are never touched (R33.14).</summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AxPostRetryAllEligible([FromBody] RetryAllRequest request)
+    {
+        try
+        {
+            if (request == null || request.CampaignId <= 0)
+                return Json(new { success = false, message = "Choose a campaign first." });
+
+            var result = await _messageService.RetryAllEligibleAsync(BusinessId, request.CampaignId, UserId);
+            if (!result.Success)
+                return Json(new { success = false, message = result.Message });
+
+            var data = result.Data!;
+            var text = $"{data.Requeued} email(s) went back to the queue. {data.Skipped} were skipped.";
+            if (data.SkippedReasons.Count > 0)
+                text += " Skipped: " + string.Join("; ", data.SkippedReasons.Take(5)) + ".";
+            return Json(new { success = true, message = text });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to retry the eligible emails of campaign {CampaignId}", request?.CampaignId);
+            return Json(new { success = false, message = "The emails could not be retried. Please try again." });
         }
     }
 

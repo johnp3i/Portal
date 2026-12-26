@@ -67,6 +67,36 @@
         }
     };
 
+    window.oxReviewSetAutoApprove = async function (campaignId, turnOn) {
+        var answer = await Swal.fire({
+            title: turnOn ? 'Switch on auto-approve?' : 'Switch off auto-approve?',
+            html: turnOn
+                ? 'Clean first emails of this campaign will be approved without you. Every check of a manual approval still has to pass, and the compliance policy of the market must be approved.'
+                : 'Emails that were approved automatically and are not sending yet go back to Draft and need your approval again.',
+            icon: turnOn ? 'warning' : 'question',
+            showCancelButton: true,
+            confirmButtonText: turnOn ? 'Switch on' : 'Switch off',
+            cancelButtonText: 'Cancel',
+            confirmButtonColor: turnOn ? '#C24A4A' : BLUE
+        });
+        if (!answer.isConfirmed) return;
+
+        BlockUI.show('Saving...');
+        try {
+            var result = await postJson('/Outreach/AxPostSetAutoApprove', { campaignId: campaignId, isOn: turnOn });
+            BlockUI.hide();
+            if (result.success) {
+                await Swal.fire({ icon: 'success', title: 'Done', text: result.message, confirmButtonColor: BLUE });
+                window.location.reload();
+            } else {
+                Swal.fire({ icon: 'error', title: 'Error', text: result.message, confirmButtonColor: BLUE });
+            }
+        } catch (e) {
+            BlockUI.hide();
+            Swal.fire({ icon: 'error', title: 'Error', text: 'An unexpected error occurred.', confirmButtonColor: BLUE });
+        }
+    };
+
     window.oxReviewEdit = function () {
         document.getElementById('oxReviewPreview').style.display = 'none';
         document.getElementById('oxReviewActions').style.display = 'none';

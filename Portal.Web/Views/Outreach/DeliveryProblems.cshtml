@@ -104,6 +104,17 @@
 
 <!-- List -->
 <section class="glass card-pad">
+    @if (filter.CampaignId.HasValue)
+    {
+        var selectedCampaign = result.Campaigns.FirstOrDefault(option => option.Id == filter.CampaignId.Value);
+        if (selectedCampaign != null)
+        {
+            <div style="display:flex;justify-content:flex-end;margin-bottom:12px;">
+                <button type="button" class="btn btn-secondary btn-sm" onclick="oxDpRetryAll(this)"
+                        data-campaign-id="@selectedCampaign.Id" data-campaign-name="@selectedCampaign.Name">Retry all eligible in this campaign</button>
+            </div>
+        }
+    }
     @if (result.Rows.Count == 0)
     {
         <div class="empty-state"><p>No delivery problems match these filters.</p></div>
@@ -222,7 +233,13 @@
 
 <!-- Failure rules (read-only) -->
 <section class="glass card-pad" style="margin-top:24px;">
-    <div class="ox-section-label">Failure rules <span class="ox-small ox-muted" style="text-transform:none;letter-spacing:0;font-weight:600;">(read-only here, platform-wide)</span></div>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+        <div class="ox-section-label" style="margin:0;">Failure rules <span class="ox-small ox-muted" style="text-transform:none;letter-spacing:0;font-weight:600;">(platform-wide)</span></div>
+        @if (User.IsInRole("SuperAdmin"))
+        {
+            <a class="btn btn-secondary btn-sm" href="/Outreach/FailureRules">Edit rules</a>
+        }
+    </div>
     @if (result.Rules.Count == 0)
     {
         <div class="empty-state"><p>No failure rules are set up.</p></div>
@@ -253,7 +270,7 @@
         </div>
     }
     <div class="ox-note">Permanent classes cannot be given retries. A reply with no matching rule never retries. If we cannot tell whether an email was accepted (for example a timeout while sending), it is Unknown and rules do not apply.</div>
-    <div class="ox-note warn">Most "address does not exist" answers arrive later as a bounce email in the mailbox, not as the server reply. Until the bounce reader is built, record them on the prospect page with Record outcome &gt; Hard bounce and pick the reason from this list.</div>
+    <div class="ox-note warn">Most "address does not exist" answers arrive later as a bounce email in the mailbox, not as the server reply. With an approved reply mailbox the reader records them for you (see Outcome review). Without one, record them on the prospect page with Record outcome &gt; Hard bounce and pick the reason from this list.</div>
 </section>
 
 @section Scripts {

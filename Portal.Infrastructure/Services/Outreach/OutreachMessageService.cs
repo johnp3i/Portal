@@ -5,6 +5,9 @@ using Portal.Infrastructure.Repositories.Sales;
 
 namespace Portal.Infrastructure.Services.Outreach;
 
+/// <summary>The outcome of "Retry all eligible": what was requeued and, grouped, why the rest was skipped (R33.14).</summary>
+public record RetryAllResult(int Requeued, int Skipped, IReadOnlyList<string> SkippedReasons);
+
 /// <summary>
 /// Operator actions on Outreach_Messages (R10, R11, R16.8, R16.9, R33.13, R33.15): edit with
 /// RowVersion, manual approval, revoke, Unknown reconciliation, Retry, correct address and
@@ -189,6 +192,50 @@ public class OutreachMessageService
 
             await AuditAsync(businessId, messageId, "Retried", userId, "Returned to the queue with its approval.");
             return ServiceResult.Ok(messageId);
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Retries every eligible Failed message of one campaign with the rules of a single Retry (R33.14). Unknown messages are
+    /// never touched. The result says how many went back to the queue and why the others were skipped.
+    /// </summary>
+    public async Task<ServiceResult<RetryAllResult>> RetryAllEligibleAsync(int businessId, int campaignId, string userId)
+    {
+        try
+        {
+            var campaign = await _campaignRepository.GetByIdUnfilteredAsync(campaignId, businessId);
+            if (campaign == null)
+                return ServiceResult<RetryAllResult>.Fail("Campaign not found.");
+
+            var failed = await _messageRepository.GetForCampaignAsync(businessId, campaignId, new[] { OutreachMessageStatus.Failed });
+            int requeued = 0, skipped = 0;
+            var reasons = new Dictionary<string, int>(StringComparer.Ordinal);
+
+            foreach (var message in failed)
+            {
+                var problems = await FindRetryProblemsAsync(businessId, message);
+                if (problems.Count == 0)
+                {
+                    if (await _messageRepository.RetryAsync(message.Id, businessId, DateTime.UtcNow))
+                    {
+                        await AuditAsync(businessId, message.Id, "Retried", userId, "Returned to the queue with its approval (retry all).");
+                        requeued++;
+                        continue;
+                    }
+
+                    problems = new List<string> { "The message changed in the meantime." };
+                }
+
+                skipped++;
+                reasons[problems[0]] = reasons.GetValueOrDefault(problems[0]) + 1;
+            }
+
+            return ServiceResult<RetryAllResult>.Ok(new RetryAllResult(requeued, skipped,
+                reasons.OrderByDescending(pair => pair.Value).Select(pair => $"{pair.Value} x {pair.Key}").ToList()));
         }
         catch (Exception ex)
         {

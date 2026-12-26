@@ -305,6 +305,53 @@ public class ProspectCampaignRepository : GenericStoredProcedureRepository<Prosp
         }
     }
 
+    /// <summary>Sets Auto_Approve; returns false when it already had that value (R5.20, R5.22).</summary>
+    public async Task<bool> SetAutoApproveAsync(int id, int businessId, bool isAutoApprove)
+    {
+        try
+        {
+            const string query = @"
+                UPDATE [sales].[ProspectCampaign]
+                SET [IsAutoApprove] = @IsAutoApprove
+                WHERE [Id] = @Id AND [BusinessId] = @BusinessId AND [IsAutoApprove] <> @IsAutoApprove";
+
+            var rows = await _context.Database.ExecuteSqlRawAsync(query,
+                new SqlParameter("@Id", id),
+                new SqlParameter("@BusinessId", businessId),
+                new SqlParameter("@IsAutoApprove", isAutoApprove));
+            return rows == 1;
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Email campaigns with Auto_Approve on that are live: not a dry run and not paused. Across all businesses, for the
+    /// dispatcher's cycle (R11.11); each is checked again against its own business when it is processed.
+    /// </summary>
+    public async Task<List<ProspectCampaign>> GetAutoApproveCampaignsUnfilteredAsync()
+    {
+        try
+        {
+            var query = $@"
+                SELECT {SelectColumns}
+                FROM [sales].[ProspectCampaign]
+                WHERE [IsAutoApprove] = 1 AND [IsDryRun] = 0 AND [IsOutreachPaused] = 0 AND [OutreachChannelTypeId] = 2";
+
+            return await _context.Set<ProspectCampaign>()
+                .FromSqlRaw(query)
+                .IgnoreQueryFilters()
+                .AsNoTracking()
+                .ToListAsync();
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
     /// <summary>Sets the campaign kill switch; returns false when it already had that value.</summary>
     public async Task<bool> SetOutreachPausedAsync(int id, int businessId, bool isPaused)
     {

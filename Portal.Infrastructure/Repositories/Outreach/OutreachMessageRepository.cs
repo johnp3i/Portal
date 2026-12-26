@@ -421,6 +421,49 @@ public class OutreachMessageRepository : OutreachRepositoryBase<OutreachMessage>
         => RevokeByScopeAsync(businessId, "[ProspectCampaignId] = @CampaignId", reason,
             new SqlParameter("@CampaignId", campaignId));
 
+    /// <summary>Revokes the automatic approvals of unsent messages of a campaign (Auto_Approve switched off, R5.22).</summary>
+    public Task<int> RevokeAutoApprovedForCampaignAsync(int businessId, int campaignId, string reason)
+        => RevokeByScopeAsync(businessId, "[ProspectCampaignId] = @CampaignId AND [ApprovalKindTypeId] = @Auto", reason,
+            new SqlParameter("@CampaignId", campaignId),
+            new SqlParameter("@Auto", (byte)ApprovalKind.Auto));
+
+    /// <summary>
+    /// Draft first emails an automatic approval may consider (R11.14): real, never edited by an Operator, and never
+    /// revoked before, whoever revoked them, so a message cannot be approved and revoked in a loop.
+    /// </summary>
+    public async Task<List<OutreachMessage>> GetAutoApproveCandidatesAsync(int businessId, int campaignId, int take)
+    {
+        try
+        {
+            var query = $@"
+                SELECT TOP (@Take) {SelectColumns}
+                FROM [outreach].[OutreachMessage]
+                WHERE [outreach].[OutreachMessage].[BusinessId] = @BusinessId
+                  AND [outreach].[OutreachMessage].[ProspectCampaignId] = @CampaignId
+                  AND [outreach].[OutreachMessage].[MessageSequence] = 1
+                  AND [outreach].[OutreachMessage].[IsDryRun] = 0
+                  AND [outreach].[OutreachMessage].[IsManuallyEdited] = 0
+                  AND [outreach].[OutreachMessage].[OutreachMessageStatusTypeId] = @Draft
+                  AND NOT EXISTS (
+                        SELECT 1 FROM [outreach].[AuditEntry]
+                        WHERE [outreach].[AuditEntry].[BusinessId] = [outreach].[OutreachMessage].[BusinessId]
+                          AND [outreach].[AuditEntry].[EntityType] = N'OutreachMessage'
+                          AND [outreach].[AuditEntry].[EntityId] = [outreach].[OutreachMessage].[Id]
+                          AND [outreach].[AuditEntry].[ActionType] = N'ApprovalRevoked')
+                ORDER BY [outreach].[OutreachMessage].[Id]";
+
+            return await QueryListAsync(query,
+                new SqlParameter("@Take", take),
+                new SqlParameter("@BusinessId", businessId),
+                new SqlParameter("@CampaignId", campaignId),
+                new SqlParameter("@Draft", (byte)OutreachMessageStatus.Draft));
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
     private async Task<int> RevokeByScopeAsync(int businessId, string scopeWhere, string reason, params SqlParameter[] scopeParameters)
     {
         try

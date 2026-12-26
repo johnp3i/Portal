@@ -62,7 +62,19 @@
             {
                 <text>· available after @ReviewQueueService.AutoApproveUnlockCount manual approvals (@unlockLeft to go)</text>
             }
+            @if (campaign.IsAutoApprove)
+            {
+                <button type="button" class="btn btn-secondary btn-sm" style="margin-left:8px;" onclick="oxReviewSetAutoApprove(@campaign.Id, false)">Switch off</button>
+            }
+            else if (unlockLeft == 0)
+            {
+                <button type="button" class="btn btn-secondary btn-sm" style="margin-left:8px;" onclick="oxReviewSetAutoApprove(@campaign.Id, true)">Switch on</button>
+            }
         </div>
+        @if (campaign.IsAutoApprove)
+        {
+            <div class="ox-small ox-muted" style="margin-top:6px;">Clean first emails are approved for you at the next dispatcher cycle. An email that fails any check stays here as a Draft with the reasons. Follow-ups, edited emails and emails whose approval was revoked are never approved automatically.</div>
+        }
     </div>
 </section>
 
@@ -113,6 +125,10 @@ else
                     </div>
                 </div>
 
+                @if (campaign.IsAutoApprove && !string.IsNullOrWhiteSpace(message.FailedConditions))
+                {
+                    <div class="ox-note warn">Not approved automatically: @message.FailedConditions</div>
+                }
                 <div class="ox-actions" id="oxReviewActions">
                     <button type="button" class="btn btn-primary" onclick="oxReviewApprove()"
                             data-problems="@System.Text.Json.JsonSerializer.Serialize(check?.Problems ?? Array.Empty<string>())">Approve &amp; next</button>

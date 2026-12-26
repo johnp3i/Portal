@@ -59,6 +59,19 @@
         post('Retrying...', '/Outreach/AxPostRetryOutreachMessage', { messageId: row.id });
     };
 
+    window.oxDpRetryAll = async function (button) {
+        var campaignId = Number(button.getAttribute('data-campaign-id'));
+        var campaignName = button.getAttribute('data-campaign-name') || '';
+        var answer = await Swal.fire({
+            title: 'Retry all eligible emails?',
+            html: 'Every failed email of <b>' + escapeHtml(campaignName) + '</b> that may be retried goes back to the queue with its approval. ' +
+                'Emails in Unknown status are never touched, and each email is checked again before sending.',
+            icon: 'question', showCancelButton: true, confirmButtonText: 'Retry all eligible', cancelButtonText: 'Cancel', confirmButtonColor: BLUE
+        });
+        if (!answer.isConfirmed) return;
+        post('Retrying...', '/Outreach/AxPostRetryAllEligible', { campaignId: campaignId });
+    };
+
     window.oxDpCorrectAddress = async function (button) {
         var row = rowOf(button);
         var answer = await Swal.fire({

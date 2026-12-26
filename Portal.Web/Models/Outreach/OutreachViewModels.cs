@@ -146,6 +146,39 @@ public class SaveReplyMailboxRequest
     public bool IsBounceAddress { get; set; }
 }
 
+public class SaveFailureRuleRequest
+{
+    public int Id { get; set; }
+    public string? ReasonName { get; set; }
+    public string? EnhancedStatusCode { get; set; }
+    public int? SmtpReplyCode { get; set; }
+    public string? ResponseTextPattern { get; set; }
+    public byte FailureClass { get; set; }
+    public int RetryCount { get; set; }
+    public int InitialBackoffSeconds { get; set; }
+    public byte Action { get; set; }
+    public bool IsHardBounce { get; set; }
+    public int Priority { get; set; }
+    public bool IsActive { get; set; } = true;
+}
+
+public class SetFailureRuleActiveRequest
+{
+    public int Id { get; set; }
+    public bool IsActive { get; set; }
+}
+
+public class RetryAllRequest
+{
+    public int CampaignId { get; set; }
+}
+
+public class SetAutoApproveRequest
+{
+    public int CampaignId { get; set; }
+    public bool IsOn { get; set; }
+}
+
 public class SenderAccountActionRequest
 {
     public int Id { get; set; }
