@@ -151,6 +151,33 @@ public class ReplyMailboxServiceIntegrationTests
     }
 
     [SkippableFact]
+    public async Task LeavingTheSeparateMode_RemovesTheStoredPassword_AndComingBackNeedsItAgain()
+    {
+        Skip.IfNot(_fixture.IsAvailable, _fixture.UnavailableReason);
+        using var harness = await HarnessAsync();
+        Assert.True((await harness.Service.SaveAsync(harness.Business, harness.Sender, Separate(), "operator-1")).Success);
+
+        var same = new ReplyMailboxInput
+        {
+            Mode = ReplyMailboxMode.SameAsSender,
+            ImapHost = "imap.pro.example",
+            ImapPort = 993,
+            SecurityMode = SmtpSecurityMode.SslOnConnect,
+            FolderName = "INBOX"
+        };
+        Assert.True((await harness.Service.SaveAsync(harness.Business, harness.Sender, same, "operator-1")).Success);
+
+        var stored = await harness.Repository.GetBySenderAsync(harness.Business, harness.Sender);
+        Assert.Null(stored!.PasswordCipher);
+        Assert.Null(stored.Username);
+        Assert.Null(stored.ReplyAddress);
+
+        var backWithoutPassword = await harness.Service.SaveAsync(harness.Business, harness.Sender, Separate(password: null), "operator-1");
+        Assert.False(backWithoutPassword.Success);
+        Assert.Contains("password", backWithoutPassword.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [SkippableFact]
     public async Task SameAsSender_TestsWithTheSendersOwnUsernameAndPassword()
     {
         Skip.IfNot(_fixture.IsAvailable, _fixture.UnavailableReason);

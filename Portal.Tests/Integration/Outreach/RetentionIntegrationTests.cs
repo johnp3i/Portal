@@ -45,6 +45,12 @@ public class RetentionIntegrationTests
         await _fixture.ScalarAsync($@"
             INSERT INTO [outreach].[OutcomeRecord] ([BusinessId], [ProspectId], [ProspectCampaignId], [OutcomeTypeId], [RecordedByUserId])
             VALUES ({setup.BusinessId}, {replied}, {setup.EmailCampaign}, {(byte)OutcomeType.NeutralReply}, N'operator-1'); SELECT 1;");
+        // Phase D: a reply the reader found, with no outcome recorded yet, is engagement too.
+        var readerReplied = await AddProspectAsync(setup, setup.EmailCampaign, daysOld: 500);
+        await AddMessageAsync(setup, readerReplied, setup.EmailCampaign, daysAgo: 400);
+        await _fixture.ScalarAsync($@"
+            UPDATE [outreach].[OutreachMessage] SET [IsReplyReceived] = 1, [ReplyReceivedAtUtc] = DATEADD(DAY, -399, GETUTCDATE())
+            WHERE [ProspectId] = {readerReplied}; SELECT 1;");
         var held = await AddProspectAsync(setup, setup.EmailCampaign, daysOld: 500);
         var converted = await AddProspectAsync(setup, setup.EmailCampaign, daysOld: 500, convertedLeadId: 77);
         var callCampaign = await AddProspectAsync(setup, setup.CallCampaign, daysOld: 500);
@@ -61,7 +67,7 @@ public class RetentionIntegrationTests
             Assert.Equal(AnonymisationReason.RetentionUncontacted, due[oldUncontacted].Reason);
             Assert.Equal(AnonymisationReason.RetentionContacted, due[oldContacted].Reason);
             Assert.False(overview.IsEnforced);
-            _ = (youngUncontacted, recentlyContacted, dryRunOnly, replied, converted, callCampaign);
+            _ = (youngUncontacted, recentlyContacted, dryRunOnly, replied, readerReplied, converted, callCampaign);
         }
 
         // A dry-run email is not contact: that prospect counts as uncontacted, so two days later (179 + 2 days

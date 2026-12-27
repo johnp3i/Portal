@@ -121,6 +121,9 @@ public class OutreachDispatcherBackgroundService : BackgroundService
                 if (approval.Approved > 0)
                     _logger.LogInformation("Outreach dispatcher: {Approved} first email(s) auto-approved in {Campaigns} campaign(s), {Left} left in Draft.",
                         approval.Approved, approval.Campaigns, approval.LeftInDraft);
+                if (approval.FailedCampaigns > 0)
+                    _logger.LogError("Outreach dispatcher: automatic approval failed for {Failed} campaign(s); last: {LastError}. They are tried again next cycle.",
+                        approval.FailedCampaigns, approval.LastError);
             }
             catch (Exception ex)
             {

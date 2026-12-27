@@ -7,7 +7,9 @@ using Portal.Infrastructure.Repositories.Sales;
 namespace Portal.Infrastructure.Services.Outreach;
 
 /// <summary>What one automatic approval pass did.</summary>
-public record AutoApprovalSummary(int Campaigns, int Approved, int LeftInDraft);
+/// <param name="FailedCampaigns">Campaigns whose pass stopped with an error; the next cycle tries them again.</param>
+/// <param name="LastError">The type of the last error, for the log; never its text, which can hold addresses.</param>
+public record AutoApprovalSummary(int Campaigns, int Approved, int LeftInDraft, int FailedCampaigns = 0, string? LastError = null);
 
 /// <summary>
 /// Auto_Approve (R5.20 to R5.22, R11.11 to R11.15). A per-campaign setting, off by default, that approves clean first
@@ -125,7 +127,8 @@ public class AutoApprovalService
     {
         try
         {
-            int campaigns = 0, approved = 0, left = 0;
+            int campaigns = 0, approved = 0, left = 0, failed = 0;
+            string? lastError = null;
             foreach (var campaign in await _campaignRepository.GetAutoApproveCampaignsUnfilteredAsync())
             {
                 try
@@ -139,11 +142,13 @@ public class AutoApprovalService
                 }
                 catch (Exception ex)
                 {
-                    // Logged by the caller's cycle; the next cycle tries again.
+                    // One campaign never stops the others; the caller logs the count and the type, and the next cycle tries again.
+                    failed++;
+                    lastError = $"campaign {campaign.Id}: {ex.GetType().Name}";
                 }
             }
 
-            return new AutoApprovalSummary(campaigns, approved, left);
+            return new AutoApprovalSummary(campaigns, approved, left, failed, lastError);
         }
         catch (Exception ex)
         {

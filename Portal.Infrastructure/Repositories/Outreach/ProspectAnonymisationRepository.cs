@@ -79,6 +79,11 @@ public class ProspectAnonymisationRepository : OutreachRepositoryBase<ProspectAn
                                   WHERE [outreach].[OutcomeRecord].[ProspectId] = [sales].[Prospect].[Id]
                                     AND [outreach].[OutcomeRecord].[OutcomeTypeId] BETWEEN @FirstReply AND @LastReply
                                     AND [outreach].[OutcomeRecord].[OutcomeReviewStatusTypeId] <> @Rejected)
+                  -- A reply the reader found counts as engagement even before an outcome is recorded (phase D).
+                  AND NOT EXISTS (SELECT 1 FROM [outreach].[OutreachMessage]
+                                  WHERE [outreach].[OutreachMessage].[ProspectId] = [sales].[Prospect].[Id]
+                                    AND [outreach].[OutreachMessage].[IsReplyReceived] = 1
+                                    AND [outreach].[OutreachMessage].[IsDryRun] = 0)
                   AND (   (LastAccepted.[LastAcceptedAtUtc] IS NULL AND [sales].[Prospect].[CreatedAtUtc] < @UncontactedCutoff)
                        OR (LastAccepted.[LastAcceptedAtUtc] IS NOT NULL AND LastAccepted.[LastAcceptedAtUtc] < @ContactedCutoff))
                 ORDER BY [sales].[Prospect].[Id]";
@@ -214,6 +219,14 @@ public class ProspectAnonymisationRepository : OutreachRepositoryBase<ProspectAn
                     [OptOutToken] = 'erased-' + REPLACE(CONVERT(VARCHAR(36), NEWID()), '-', ''),
                     [UpdatedAtUtc] = GETUTCDATE()
                 WHERE [BusinessId] = @BusinessId AND [ProspectId] = @ProspectId;
+
+                -- Phase D: what the inbox reader kept of the person's messages. The UID key stays, so a message seen
+                -- again is still recognised and never applied twice; the classification and status code stay for the figures.
+                UPDATE [outreach].[InboundMessage]
+                SET [FromAddress] = NULL, [InboundMessageIdHeader] = NULL
+                FROM [outreach].[InboundMessage]
+                INNER JOIN [outreach].[OutreachMessage] ON [outreach].[OutreachMessage].[Id] = [outreach].[InboundMessage].[OutreachMessageId]
+                WHERE [outreach].[InboundMessage].[BusinessId] = @BusinessId AND [outreach].[OutreachMessage].[ProspectId] = @ProspectId;
 
                 UPDATE [outreach].[OutcomeRecord]
                 SET [Note] = NULL, [ReviewReason] = NULL

@@ -35,8 +35,8 @@ public sealed record OutreachNavEntry(string Key, string Label, string StripLabe
 }
 
 /// <summary>
-/// The seven email outreach entries, in one fixed order (mockup tab 15, option A1; Evaluation
-/// groups added by task 23.3, mockup tab 16). The side menu and
+/// The nine email outreach entries, in one fixed order (mockup tab 15, option A1; Evaluation
+/// groups added by task 23.3, Data requests by 25.1, Outcome review by 27.3). The side menu and
 /// the strip at the top of every outreach page both read this list.
 /// </summary>
 public static class OutreachNavigation

@@ -315,7 +315,16 @@ public class OutreachController : Controller
         if (!IsSuperAdmin)
             return RedirectToAction(nameof(DeliveryProblems));
 
-        return View(await _failureRuleService.GetAllAsync());
+        try
+        {
+            return View(await _failureRuleService.GetAllAsync());
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to load the failure rules page");
+            TempData["Error"] = "The failure rules could not be loaded. Please try again.";
+            return RedirectToAction(nameof(DeliveryProblems));
+        }
     }
 
     [HttpPost]
@@ -399,6 +408,20 @@ public class OutreachController : Controller
 
     [HttpGet]
     public async Task<IActionResult> OutcomeReview(int page = 1)
+    {
+        try
+        {
+            return await OutcomeReviewPageAsync(page);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to load the outcome review page");
+            TempData["Error"] = "The outcome review page could not be loaded. Please try again.";
+            return RedirectToAction(nameof(Assistant));
+        }
+    }
+
+    private async Task<IActionResult> OutcomeReviewPageAsync(int page)
     {
         var pending = await _outcomeReviewService.GetPendingPageAsync(BusinessId, page);
         var replies = await _outcomeReviewService.GetRepliesAsync(BusinessId);

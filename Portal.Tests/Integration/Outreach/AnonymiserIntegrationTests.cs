@@ -100,6 +100,36 @@ public class AnonymiserIntegrationTests
     }
 
     [SkippableFact]
+    public async Task Anonymise_AlsoWipesWhatTheReplyMailboxReaderKept_ButKeepsTheUidKey()
+    {
+        Skip.IfNot(_fixture.IsAvailable, _fixture.UnavailableReason);
+        var setup = await SeedAsync();
+        var (prospect, firstEmail, _) = await SeedContactedProspectAsync(setup);
+        var mailbox = Convert.ToInt32(await _fixture.ScalarAsync($@"
+            INSERT INTO [outreach].[ReplyMailbox] ([BusinessId], [SenderAccountId], [ReplyMailboxModeTypeId], [ImapHost], [ImapPort], [SmtpSecurityModeTypeId])
+            VALUES ({setup.BusinessId}, {setup.SenderId}, 1, N'imap.own.example', 993, 1);
+            SELECT CAST(SCOPE_IDENTITY() AS INT);"));
+        var inbound = Convert.ToInt32(await _fixture.ScalarAsync($@"
+            INSERT INTO [outreach].[InboundMessage]
+                ([BusinessId], [ReplyMailboxId], [FolderName], [UidValidity], [Uid], [InboundMessageIdHeader], [ReceivedAtUtc], [FromAddress],
+                 [InboundClassificationTypeId], [InboundMatchKindTypeId], [OutreachMessageId], [Evidence])
+            VALUES ({setup.BusinessId}, {mailbox}, N'INBOX', 1, 42, N'reply.1@acme.example', GETUTCDATE(), N'{Address}', 1, 1, {firstEmail}, NULL);
+            SELECT CAST(SCOPE_IDENTITY() AS INT);"));
+
+        await using (var context = _fixture.CreateContext())
+            Assert.Equal(AnonymisationOutcome.Done,
+                await Anonymiser(context).AnonymiseAsync(setup.BusinessId, prospect, AnonymisationReason.ErasureRequest, "operator-1"));
+
+        var fromAddress = await _fixture.ScalarAsync($"SELECT [FromAddress] FROM [outreach].[InboundMessage] WHERE [Id] = {inbound}");
+        var messageId = await _fixture.ScalarAsync($"SELECT [InboundMessageIdHeader] FROM [outreach].[InboundMessage] WHERE [Id] = {inbound}");
+        Assert.True(fromAddress == null || fromAddress is DBNull);
+        Assert.True(messageId == null || messageId is DBNull);
+        Assert.Equal(42L, Convert.ToInt64(await _fixture.ScalarAsync($"SELECT [Uid] FROM [outreach].[InboundMessage] WHERE [Id] = {inbound}")));
+        Assert.Equal((byte)InboundClassification.Reply, Convert.ToByte(await _fixture.ScalarAsync(
+            $"SELECT [InboundClassificationTypeId] FROM [outreach].[InboundMessage] WHERE [Id] = {inbound}")));
+    }
+
+    [SkippableFact]
     public async Task Anonymise_IsRefused_WhileAnEmailIsBeingSent_AndChangesNothing()
     {
         Skip.IfNot(_fixture.IsAvailable, _fixture.UnavailableReason);

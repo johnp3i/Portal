@@ -15,6 +15,15 @@ public class InboundMessageRepository : OutreachRepositoryBase<InboundMessage>
         [FromAddress], [InboundClassificationTypeId], [InboundMatchKindTypeId], [OutreachMessageId], [OutcomeRecordId], [Evidence],
         [CreatedAtUtc]";
 
+    /// <summary><see cref="SelectColumns"/> with the table name, for queries that join another table.</summary>
+    private const string QualifiedColumns = @"
+        [outreach].[InboundMessage].[Id], [outreach].[InboundMessage].[BusinessId], [outreach].[InboundMessage].[ReplyMailboxId],
+        [outreach].[InboundMessage].[FolderName], [outreach].[InboundMessage].[UidValidity], [outreach].[InboundMessage].[Uid],
+        [outreach].[InboundMessage].[InboundMessageIdHeader], [outreach].[InboundMessage].[ReceivedAtUtc], [outreach].[InboundMessage].[FromAddress],
+        [outreach].[InboundMessage].[InboundClassificationTypeId], [outreach].[InboundMessage].[InboundMatchKindTypeId],
+        [outreach].[InboundMessage].[OutreachMessageId], [outreach].[InboundMessage].[OutcomeRecordId], [outreach].[InboundMessage].[Evidence],
+        [outreach].[InboundMessage].[CreatedAtUtc]";
+
     public InboundMessageRepository(DbContext context) : base(context) { }
 
     /// <summary>
@@ -97,6 +106,29 @@ public class InboundMessageRepository : OutreachRepositoryBase<InboundMessage>
             return await QueryListAsync(query,
                 new SqlParameter("@BusinessId", businessId),
                 new SqlParameter("@ReplyMailboxId", replyMailboxId));
+        }
+        catch (Exception ex)
+        {
+            throw;
+        }
+    }
+
+    /// <summary>What the reader stored about messages matched to the prospect's emails, oldest first (subject access export, R26).</summary>
+    public async Task<List<InboundMessage>> GetForProspectAsync(int businessId, int prospectId)
+    {
+        try
+        {
+            var query = $@"
+                SELECT {QualifiedColumns}
+                FROM [outreach].[InboundMessage]
+                INNER JOIN [outreach].[OutreachMessage] ON [outreach].[OutreachMessage].[Id] = [outreach].[InboundMessage].[OutreachMessageId]
+                WHERE [outreach].[InboundMessage].[BusinessId] = @BusinessId
+                  AND [outreach].[OutreachMessage].[ProspectId] = @ProspectId
+                ORDER BY [outreach].[InboundMessage].[Id]";
+
+            return await QueryListAsync(query,
+                new SqlParameter("@BusinessId", businessId),
+                new SqlParameter("@ProspectId", prospectId));
         }
         catch (Exception ex)
         {

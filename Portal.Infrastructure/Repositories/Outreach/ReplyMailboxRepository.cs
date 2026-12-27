@@ -149,7 +149,10 @@ public class ReplyMailboxRepository : OutreachRepositoryBase<ReplyMailbox>
                     [ImapPort] = @ImapPort,
                     [SmtpSecurityModeTypeId] = @SecurityMode,
                     [Username] = @Username,
-                    [PasswordCipher] = CASE WHEN @PasswordCipher IS NULL THEN [PasswordCipher] ELSE @PasswordCipher END,
+                    -- Only a Separate mailbox keeps its own secret; leaving that mode removes it.
+                    [PasswordCipher] = CASE WHEN @Mode <> @SeparateMode THEN NULL
+                                            WHEN @PasswordCipher IS NULL THEN [PasswordCipher]
+                                            ELSE @PasswordCipher END,
                     [ReplyAddress] = @ReplyAddress,
                     [IsBounceAddress] = @IsBounceAddress,
                     [FolderName] = @FolderName,
@@ -176,7 +179,8 @@ public class ReplyMailboxRepository : OutreachRepositoryBase<ReplyMailbox>
                 new SqlParameter("@ReplyAddress", Db(entity.ReplyAddress)),
                 new SqlParameter("@IsBounceAddress", entity.IsBounceAddress),
                 new SqlParameter("@FolderName", entity.FolderName),
-                new SqlParameter("@Pending", (byte)ReplyMailboxStatus.PendingApproval));
+                new SqlParameter("@Pending", (byte)ReplyMailboxStatus.PendingApproval),
+                new SqlParameter("@SeparateMode", (byte)ReplyMailboxMode.Separate));
 
             return rows > 0;
         }

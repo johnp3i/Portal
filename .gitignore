@@ -3,6 +3,9 @@ bin/
 obj/
 # Local build-and-test output folder (dotnet build -o .\build_check)
 build_check/
+build_check_*/
+# Temporary git worktrees (for example a baseline test run)
+.worktrees/
 publish/
 out/
 

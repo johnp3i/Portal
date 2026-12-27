@@ -48,12 +48,14 @@ public class SubjectAccessService
     private readonly OutreachAnonymiser _anonymiser;
     private readonly AuditEntryRepository _auditRepository;
     private readonly OutreachTransaction _transaction;
+    private readonly InboundMessageRepository? _inboundRepository;
 
     public SubjectAccessService(ProspectRepository prospectRepository, ProspectCampaignRepository campaignRepository,
         OutreachMessageRepository messageRepository, OutcomeRepository outcomeRepository, ProspectActivityRepository activityRepository,
         ProspectAttributionRepository attributionRepository, SuppressionService suppressionService, OutreachAnonymiser anonymiser,
-        AuditEntryRepository auditRepository, OutreachTransaction transaction)
+        AuditEntryRepository auditRepository, OutreachTransaction transaction, InboundMessageRepository? inboundRepository = null)
     {
+        _inboundRepository = inboundRepository;
         _prospectRepository = prospectRepository;
         _campaignRepository = campaignRepository;
         _messageRepository = messageRepository;
@@ -109,7 +111,8 @@ public class SubjectAccessService
                     await _attributionRepository.GetAsync(businessId, id),
                     suppressions,
                     timeline,
-                    outcomes.Any(outcome => outcome.OutcomeType is OutcomeType.PositiveReply or OutcomeType.Question or OutcomeType.NeutralReply or OutcomeType.NegativeReply)));
+                    outcomes.Any(outcome => outcome.OutcomeType is OutcomeType.PositiveReply or OutcomeType.Question or OutcomeType.NeutralReply or OutcomeType.NegativeReply)
+                        || messages.Any(message => message.IsReplyReceived && !message.IsDryRun)));
             }
 
             return new SubjectSearchResult(normalized, true, matches);
@@ -136,6 +139,9 @@ public class SubjectAccessService
             var activities = await _activityRepository.GetByProspectUnfilteredAsync(prospectId, businessId);
             var attribution = await _attributionRepository.GetAsync(businessId, prospectId);
             var suppressions = await _suppressionService.FindMatchesAsync(businessId, prospect.NormalizedEmail);
+            var inbound = _inboundRepository == null
+                ? new List<InboundMessage>()
+                : await _inboundRepository.GetForProspectAsync(businessId, prospectId);
 
             var document = new
             {
@@ -150,7 +156,13 @@ public class SubjectAccessService
                 emails = messages.Select(message => new
                 {
                     message.MessageSequence, message.RecipientAddress, message.Subject, message.Body, status = message.Status.ToString(),
-                    message.IsDryRun, message.AcceptedAtUtc, message.CreatedAtUtc
+                    message.IsDryRun, message.AcceptedAtUtc, message.IsReplyReceived, message.ReplyReceivedAtUtc, message.CreatedAtUtc
+                }),
+                // Phase D: what the reply mailbox reader recorded; never a message body.
+                inboundMessages = inbound.Select(item => new
+                {
+                    item.ReceivedAtUtc, item.FromAddress, classification = item.Classification.ToString(),
+                    matchKind = item.MatchKind.ToString(), item.Evidence
                 }),
                 outcomes = outcomes.Select(outcome => new { type = OutcomeService.Label(outcome.OutcomeType), outcome.Note, outcome.RecordedAtUtc }),
                 activities = activities.Select(activity => new

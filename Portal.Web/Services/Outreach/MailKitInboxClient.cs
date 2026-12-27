@@ -74,7 +74,17 @@ public class MailKitInboxClient : IInboxClient
             await folder.OpenAsync(FolderAccess.ReadOnly, cancellationToken);
 
             var uidValidity = (long)folder.UidValidity;
-            var highest = folder.UidNext.HasValue ? (long)folder.UidNext.Value.Id - 1 : 0;
+            long highest;
+            if (folder.UidNext.HasValue)
+            {
+                highest = (long)folder.UidNext.Value.Id - 1;
+            }
+            else
+            {
+                // Some servers do not report UIDNEXT on open; then the highest UID in the folder is the position.
+                var all = await folder.SearchAsync(SearchQuery.All, cancellationToken);
+                highest = all.Count == 0 ? 0 : all.Max(id => (long)id.Id);
+            }
 
             // First read, or the folder was renumbered: start from the end; never process old mail in bulk.
             if (request.AfterUid == null || request.ExpectedUidValidity != uidValidity)
