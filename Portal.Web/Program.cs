@@ -309,6 +309,11 @@ builder.Services.AddScoped<ExternalPlatformRepository>(sp =>
 builder.Services.AddScoped<IExternalPlatformService, ExternalPlatformService>();
 builder.Services.AddScoped<IImportTemplateService, ImportTemplateService>();
 
+// --- Platform Sales review page (read-only queries over the external sales records) ---
+builder.Services.AddScoped<PlatformSalesRepository>(sp =>
+    new PlatformSalesRepository(sp.GetRequiredService<PortalDbContext>()));
+builder.Services.AddScoped<IPlatformSalesService, PlatformSalesService>();
+
 // --- Sales Pipeline ---
 builder.Services.AddScoped<SalesContactRepository>(sp =>
     new SalesContactRepository(sp.GetRequiredService<PortalDbContext>()));

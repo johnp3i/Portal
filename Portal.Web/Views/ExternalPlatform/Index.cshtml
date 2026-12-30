@@ -45,6 +45,7 @@
                             </td>
                             <td>@platform.CreatedAtUtc.ToString("dd/MM/yyyy")</td>
                             <td style="white-space:nowrap;">
+                                <a href="/PlatformSales?platform=@platform.Id&range=all" class="tbl-action tbl-action--primary">View sales</a>
                                 <button type="button" class="tbl-action"
                                         data-id="@platform.Id" data-name="@platform.Name" data-code="@platform.PlatformCode" data-desc="@platform.Description"
                                         onclick="openEditFromButton(this)">Edit</button>

@@ -77,6 +77,33 @@
         .payment-item .bank-name { font-weight: 600; }
         .payment-item .iban { font-family: monospace; font-size: 12px; }
         .payment-item .payee { font-style: italic; color: var(--muted); }
+        /* Phone layout: the card fills the screen, wide blocks stack, and the line-item table scrolls
+           sideways inside the card instead of running past its edge. */
+        @@media (max-width: 640px) {
+            body { padding: 12px; font-size: 13px; }
+            .page { padding: 20px 16px; border-radius: 16px; }
+            h1 { font-size: 24px; }
+            .no-print { flex-wrap: wrap; }
+            .no-print button { flex: 1 1 auto; justify-content: center; padding: 10px 12px !important; }
+            .logo-section { flex-direction: column; gap: 14px; }
+            .business-info { text-align: left; }
+            .header { flex-direction: column; gap: 16px; margin-bottom: 24px; }
+            .header-right { text-align: left; }
+            .meta-grid { grid-template-columns: 1fr 1fr; gap: 16px; }
+            table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+            th, td { padding: 10px 8px; }
+            th { white-space: nowrap; }
+            th:first-child, td:first-child { min-width: 150px; }
+            .totals-card { max-width: none; }
+            .signature-section { grid-template-columns: 1fr; gap: 24px; }
+            .signature-block .sig-line { width: 100%; }
+            .sig-structured { grid-template-columns: 1fr !important; gap: 20px !important; padding: 16px !important; }
+            .sig-structured .recv-side { text-align: left !important; }
+            .sig-structured .recv-wrap { align-items: flex-start !important; }
+            .sig-structured .recv-line { width: 100% !important; }
+            .payment-grid { grid-template-columns: 1fr; }
+            .payment-item .iban { word-break: break-all; }
+        }
         @@media print { body { background: #fff; padding: 0; } .page { box-shadow: none; border-radius: 0; padding: 24px; } .no-print { display: none !important; } }
     </style>
 </head>
@@ -487,17 +514,17 @@
     @if (isAutoSigEnabledPreview && defaultSigPreview != null)
     {
         <!-- Structured signature layout -->
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:48px;margin-top:32px;padding:24px 28px;background:var(--bg);border:1px solid var(--border);border-radius:12px;break-inside:avoid;page-break-inside:avoid;">
+        <div class="sig-structured" style="display:grid;grid-template-columns:1fr 1fr;gap:48px;margin-top:32px;padding:24px 28px;background:var(--bg);border:1px solid var(--border);border-radius:12px;break-inside:avoid;page-break-inside:avoid;">
             <div style="text-align:left;">
                 <div style="font-size:13px;color:var(--muted);font-style:italic;margin-bottom:12px;">Issued by</div>
                 <div style="text-align:left;">
                     @await Html.PartialAsync("_SignatureBlock")
                 </div>
             </div>
-            <div style="display:flex;flex-direction:column;text-align:right;">
+            <div class="recv-side" style="display:flex;flex-direction:column;text-align:right;">
                 <div style="font-size:13px;color:var(--muted);font-style:italic;margin-bottom:12px;">Received by</div>
-                <div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-end;">
-                    <div style="border-bottom:2px solid var(--text);width:220px;margin-bottom:8px;"></div>
+                <div class="recv-wrap" style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-end;">
+                    <div class="recv-line" style="border-bottom:2px solid var(--text);width:220px;margin-bottom:8px;"></div>
                     <p style="font-size:13px;font-weight:700;margin:0;">@customerName</p>
                 </div>
             </div>

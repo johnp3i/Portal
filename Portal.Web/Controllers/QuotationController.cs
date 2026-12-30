@@ -74,12 +74,28 @@ public class QuotationController : Controller
     }
 
     [HttpGet]
-    public async Task<IActionResult> Index(int? status, int? customer, DateTime? dateFrom, DateTime? dateTo, string? search, int page = 1)
+    public async Task<IActionResult> Index(int? status, int? customer, DateTime? dateFrom, DateTime? dateTo, string? search, int page = 1, string? range = null)
     {
         // Remember the user's filters between visits (open a quotation, come back: still filtered).
         var restoreUrl = Portal.Web.Services.ListFilterMemory.Apply(HttpContext, "quotation_filter_qs", "/Quotation");
         if (restoreUrl != null)
             return Redirect(restoreUrl);
+
+        // A quick range is remembered by NAME and turned into dates on every request, so a remembered
+        // "This Month" is always the current month. Only "custom" uses the dates the user typed.
+        // The time zone service is resolved lazily (this controller is also built without an HttpContext).
+        var tzService = HttpContext?.RequestServices.GetService(typeof(IBusinessTimeZoneService)) as IBusinessTimeZoneService;
+        var nowUtc = DateTime.UtcNow;
+        var localNow = tzService != null
+            ? TimeZoneInfo.ConvertTimeFromUtc(nowUtc, await tzService.GetTimeZoneAsync(_tenantService.CurrentBusinessId))
+            : nowUtc;
+        var resolvedPeriod = PeriodRangeResolver.Resolve(
+            range,
+            dateFrom.HasValue ? DateOnly.FromDateTime(dateFrom.Value) : null,
+            dateTo.HasValue ? DateOnly.FromDateTime(dateTo.Value) : null,
+            DateOnly.FromDateTime(localNow));
+        dateFrom = resolvedPeriod.From?.ToDateTime(TimeOnly.MinValue);
+        dateTo = resolvedPeriod.To?.ToDateTime(TimeOnly.MinValue);
 
         var pagedQuotations = await _quotationService.GetQuotationsPagedAsync(status, customer, dateFrom, dateTo, search, page);
 
@@ -122,6 +138,7 @@ public class QuotationController : Controller
             CustomerFilter = customer,
             DateFrom = dateFrom,
             DateTo = dateTo,
+            Range = resolvedPeriod.Range,
             SearchTerm = search,
             Customers = customers,
             Statuses = new List<QuotationStatusType>

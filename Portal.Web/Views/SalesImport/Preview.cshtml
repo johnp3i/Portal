@@ -43,6 +43,7 @@
                     @if (Model.ExternalPlatformId.HasValue)
                     {
                         <th>Prefix</th>
+                        <th>Customer</th>
                     }
                     <th style="text-align:right;">Net</th>
                     <th style="text-align:right;">VAT</th>
@@ -77,6 +78,7 @@
                                     <span class="pill pill-green" style="font-size:11px;" title="Prefix matches platform">✓</span>
                                 }
                             </td>
+                            <td style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="@row.CustomerName">@(row.CustomerName ?? "—")</td>
                         }
                         <td style="text-align:right;">€@row.NetAmount.ToString("N2")</td>
                         <td style="text-align:right;">€@row.VatAmount.ToString("N2")</td>

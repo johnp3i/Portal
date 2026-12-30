@@ -10,5 +10,6 @@ public class CashFlowProjectionDto
     public List<DailyBalanceDto> DailyBalances { get; set; } = new();
     public List<InflowItemDto> Inflows { get; set; } = new();
     public List<OutflowCategoryDto> Outflows { get; set; } = new();
+    public List<ExternalInflowDto> ExternalInflows { get; set; } = new();
     public DateTime? AlertBreachDate { get; set; }
 }

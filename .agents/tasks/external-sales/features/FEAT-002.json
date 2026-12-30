@@ -1,0 +1,25 @@
+{
+  "id": "FEAT-002",
+  "type": "feat",
+  "description": "Add the external sales review page GET /ExternalPlatform/Sales with platform, VAT period and date filters, overall and per-platform totals, paging, and links from the External Platforms menu, ExternalPlatform page and Vat/Detail. Depends on FEAT-001 (ExternalSalesQueries). Existing SalesImport/Records stays as the cancel/restore screen. Plan.md steps 7-10.",
+  "status": "pending",
+  "steps": [
+    "Create Portal.Infrastructure/Models/ExternalSalesReviewModels.cs (row, totals, per-source totals, result) and IExternalSalesReviewService + ExternalSalesReviewService in Portal.Infrastructure/Services: GetReviewAsync(businessId, platformId?, dateFrom?, dateTo?, vatPeriodId?, page, pageSize). Use ExternalSalesQueries.Active; filter TransactionDate by range and VatSubmissionPeriodId by period; compute overall and per-source totals (net, VAT, total, count) in the database over the full filtered set; source label = ExternalPlatform.Name else RevenueSource.Name else 'External' (same as VatController l.363-365). Register scoped in Portal.Web/Program.cs near l.305.",
+    "Add Portal.Tests/Integration/ExternalSalesReviewServiceTests.cs: Chaplin Pro example (net 79.00, VAT 15.01, total 94.01, 2026-11-17, VatSubmissionPeriodId 1013) exact figures under platform, date and VAT-period filters; totals equal the VatController selection (BusinessId && IsActive && VatSubmissionPeriodId == period); inactive and other-business excluded; per-platform totals sum to overall; paging keeps totals.",
+    "ExternalPlatformController: add GET Sales(int? platformId, DateOnly? dateFrom, DateOnly? dateTo, int? vatPeriodId, int page = 1) (inject IExternalSalesReviewService, ICurrentTenantService, PortalDbContext for VatSubmissionPeriods filtered by BusinessId ordered by PeriodStartDate desc, IExternalPlatformService.GetAllAsync(includeInactive: true) for the select). Create Views/ExternalPlatform/Sales.cshtml following Views/SalesImport/Records.cshtml for filters/quick periods/_PagingControl, layout-standards spacing, MyChair colours, empty state inside the card, link 'Manage / cancel records' to /SalesImport/Records. Read .kiro/docs/mobile-action-bar-pattern.md first and apply it. No AJAX in this page.",
+    "Navigation: add 'Platform Sales' sub item in Views/Shared/Components/ModuleNavigation/Default.cshtml inside the hasExternalPlatformImportAccess block after 'Import Platform Sales' (active on ExternalPlatform/Sales; make the 'External Platforms' item active only for Index); add 'Platform Sales' button to Views/ExternalPlatform/Index.cshtml header; add 'Review these sales' link to /ExternalPlatform/Sales?vatPeriodId=<period id> in the External Platform Sales section of Views/Vat/Detail.cshtml (use the real period id property of VatSubmissionDetailViewModel)."
+  ],
+  "acceptance_criteria": [
+    "/ExternalPlatform/Sales lists active records only, filters by platform (including all), date range and VAT period, and shows overall and per-platform net, VAT, total and count computed over the full filtered set.",
+    "Totals for a VAT period equal the External Platform Sales rows on Vat/Detail for that period (service test with the 79.00 / 15.01 / 94.01 example).",
+    "The page is reachable from the External Platforms menu group, the ExternalPlatform page and Vat/Detail.",
+    "Portal.Web builds with RazorCompileOnBuild and 0 errors; ExternalSales and Vat tests pass."
+  ],
+  "verification": [
+    "dotnet build Portal.Web/Portal.Web.csproj -c Debug -p:RazorCompileOnBuild=true --nologo (output to build_check\\*.txt; 0 errors)",
+    "dotnet build Portal.Tests/Portal.Tests.csproj",
+    "dotnet test Portal.Tests/Portal.Tests.csproj --filter \"FullyQualifiedName~ExternalSales|FullyQualifiedName~Vat\" --nologo"
+  ],
+  "blocked_reason": null,
+  "findings": ""
+}

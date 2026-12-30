@@ -559,7 +559,7 @@
 <!-- Inflow Breakdown Table -->
 <div class="section-card">
     <h2 class="section-heading">Money Coming In</h2>
-    <p class="section-subheading">These customers owe you money. Here's when we expect them to pay.</p>
+    <p class="section-subheading">These customers owe you money, plus expected sales from your external platforms. Here's when we expect them to pay.</p>
     <div class="section-explainer">
         Expected payment dates are adjusted based on how quickly each customer usually pays. A customer who typically pays 4 days late will show a later expected date.
     </div>
@@ -777,7 +777,12 @@
     function renderFlow(data) {
         var inflowCount = data.inflows ? data.inflows.length : 0;
         document.getElementById('flowInAmount').textContent = formatCurrency(data.totalInflows);
-        document.getElementById('flowInDesc').textContent = 'from ' + inflowCount + ' invoice' + (inflowCount !== 1 ? 's' : '');
+        var externalCount = data.externalInflows ? data.externalInflows.length : 0;
+        var inDesc = 'from ' + inflowCount + ' invoice' + (inflowCount !== 1 ? 's' : '');
+        if (externalCount > 0) {
+            inDesc += ' and ' + externalCount + ' sales source' + (externalCount !== 1 ? 's' : '');
+        }
+        document.getElementById('flowInDesc').textContent = inDesc;
         document.getElementById('flowOutAmount').textContent = formatCurrency(data.totalOutflows);
 
         var net = data.totalInflows - data.totalOutflows;
@@ -883,9 +888,10 @@
     function renderInflows(data) {
         var tbody = document.getElementById('inflowTableBody');
         var inflows = data.inflows || [];
+        var externalInflows = data.externalInflows || [];
 
-        if (inflows.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#5E7385;padding:24px;">No outstanding invoices within this period.</td></tr>';
+        if (inflows.length === 0 && externalInflows.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#5E7385;padding:24px;">No outstanding invoices or platform sales within this period.</td></tr>';
             document.getElementById('inflowSummary').innerHTML = '';
             return;
         }
@@ -922,11 +928,38 @@
                 + '</tr>';
         }
 
+        var totalExternal = 0;
+        if (externalInflows.length > 0) {
+            html += '<tr><td colspan="6" style="background:#EEF4F8;font-weight:700;color:#0B1B28;">Platform sales (6-month average)</td></tr>';
+            for (var j = 0; j < externalInflows.length; j++) {
+                var ext = externalInflows[j];
+                totalExternal += ext.projectedAmount + ext.datedAmount;
+
+                if (ext.monthsOfData >= 2) {
+                    html += '<tr>'
+                        + '<td><strong>' + escapeHtml(ext.sourceName) + '</strong></td>'
+                        + '<td>' + formatCurrency(ext.projectedAmount) + '</td>'
+                        + '<td colspan="4">' + formatCurrency(ext.averageMonthlyAmount) + ' per month on average, based on ' + ext.monthsOfData + ' months of sales</td>'
+                        + '</tr>';
+                }
+                if (ext.datedAmount > 0) {
+                    html += '<tr>'
+                        + '<td><strong>' + escapeHtml(ext.sourceName) + '</strong></td>'
+                        + '<td>' + formatCurrency(ext.datedAmount) + '</td>'
+                        + '<td colspan="4">Recorded sales dated within this period</td>'
+                        + '</tr>';
+                }
+            }
+        }
+
         tbody.innerHTML = html;
 
-        var summaryText = 'You\'re expecting <strong>' + formatCurrency(totalIncluded) + '</strong> in the next ' + currentDaysAhead + ' days';
+        var summaryText = 'You\'re expecting <strong>' + formatCurrency(totalIncluded) + '</strong> from invoices in the next ' + currentDaysAhead + ' days';
         if (excludedCount > 0) {
             summaryText += ' (you\'ve excluded ' + excludedCount + ' invoice' + (excludedCount > 1 ? 's' : '') + ' to see what happens)';
+        }
+        if (totalExternal > 0) {
+            summaryText += ', plus <strong>' + formatCurrency(totalExternal) + '</strong> from platform sales';
         }
         summaryText += '.';
         document.getElementById('inflowSummary').innerHTML = summaryText;
@@ -1045,7 +1078,7 @@
 
         var descriptions = {
             starting: 'This is the current bank balance you entered in the settings section below. It\'s the starting point for all projections — everything is calculated forward from this number.<br><br>Keep it updated whenever you check your actual bank balance to ensure projections stay accurate.',
-            inflows: 'This is the total money you expect to receive from outstanding invoices within the selected time period.<br><br>It includes all unpaid, partially paid, and overdue invoices. Each invoice is positioned at its <strong>expected payment date</strong>, which is adjusted based on how quickly that customer typically pays.',
+            inflows: 'This is the total money you expect to receive from outstanding invoices within the selected time period.<br><br>It includes all unpaid, partially paid, and overdue invoices. Each invoice is positioned at its <strong>expected payment date</strong>, which is adjusted based on how quickly that customer typically pays.<br><br>It also includes <strong>external platform sales</strong> (VAT included): a daily run-rate from each platform\'s 6-month monthly average (platforms with fewer than 2 months of sales are left out), plus any recorded sales dated within the period.',
             outflows: 'This is your estimated spending for the selected period, calculated from your average monthly expenses over the last 6 months.<br><br>It\'s based on your actual purchase history grouped by expense category. Only categories with at least 2 months of data are included to avoid unreliable estimates.',
             balance: 'This is where your bank balance is projected to be at the end of the selected period.<br><br><strong>Formula:</strong> Starting Balance + Inflows − Outflows<br><br>If this number is below your safety net threshold, the chart will show a warning zone.'
         };

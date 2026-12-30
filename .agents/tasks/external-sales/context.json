@@ -1,0 +1,33 @@
+{
+  "project_type": "ASP.NET Core MVC 8 (Portal.Web) + Portal.Infrastructure (EF Core database-first, PortalDbContext, services/repositories) + Portal.Tests (xUnit, FsCheck, Moq, EF InMemory); SQL Server",
+  "language": "C# (net8), Razor views with vanilla JS",
+  "build_system": "dotnet CLI, Portal.Web.csproj with RazorCompileOnBuild. A running app can lock Portal.Infrastructure.dll giving MSB3021/MSB3027 copy errors (not compile errors). Builds take 2-3 minutes; terminal often shows no output, so redirect to C:\\Users\\user\\Documents\\GitHub\\Portal\\build_check\\*.txt and read the file.",
+  "test_framework": "xUnit; integration-style tests with InMemory PortalDbContext + Mock<ICurrentTenantService> in Portal.Tests/Integration (see VatIntegrationServiceTests.cs)",
+  "build_command": "dotnet build Portal.Web/Portal.Web.csproj -c Debug -p:RazorCompileOnBuild=true --nologo",
+  "test_command": "dotnet build Portal.Tests/Portal.Tests.csproj ; dotnet test Portal.Tests/Portal.Tests.csproj --filter \"FullyQualifiedName~Pnl|FullyQualifiedName~CashFlow|FullyQualifiedName~ExternalSales|FullyQualifiedName~Vat\"",
+  "verification_instructions": "Build Portal.Web with RazorCompileOnBuild (0 errors), build Portal.Tests, run the filtered tests. Reconciliations: (a) P&L revenue = previous + SUM(NetAmount) active external rows in range; (b) review page totals equal Vat/Detail External Platform Sales for the same VatSubmissionPeriodId (example net 79.00, VAT 15.01, total 94.01, 2026-11-17); (c) Cash Flow TotalInflows rises by external run-rate horizon amount + dated total.",
+  "snapshot_or_generated_files": null,
+  "environment_constraints": "Work in the user's checkout C:\\Users\\user\\Documents\\GitHub\\Portal (no worktree). Portal.Web/Views/Home/Index.cshtml has an unrelated uncommitted change: do not stage or revert it. Never push. No schema change expected; if SQL objects were needed, add a numbered migration in Portal.Database/Migrations with a USE header.",
+  "contribution_requirements": "Every catch is `catch (Exception ex)`; AJAX controller actions named AxGet.../AxPost...; repositories async with SqlParameter and full table names, no short aliases; BIT columns Is/Has; try/catch with rethrow. UI: SweetAlert2 not native alerts, BlockUI around every AJAX call, vanilla fetch, antiforgery on POST, MyChair colours (#0D5EA6, #129867, #C24A4A). Layout: filter card margin-bottom 22px, table in its own .glass.card-pad, pagination margin-top 18px, empty state inside card. Mobile list pages: .kiro/docs/mobile-action-bar-pattern.md. Financial rules: .kiro steering financial-conventions (overdue derived, settlement mechanisms subtracted). Chart.js only from wwwroot/js/vendor/chart.umd.min.js if a chart is added (none planned).",
+  "key_patterns": "Active+tenant rule for external sales: BusinessId == businessId && IsActive (VatController.cs l.356-384, VatSubmissionService l.471). Source label: ExternalPlatform.Name else RevenueSource.Name else 'External'. ExternalSalesRecord has a global tenant query filter, so new code uses IgnoreQueryFilters() + explicit BusinessId (background snapshot has no tenant). P&L revenue is one method (PnlService.ComputeRevenueAsync) feeding summary, trend, PDF, AJAX and weekly snapshot. Cash Flow is a forward projection (CashFlowService.GetProjectionAsync); outflows use 6-month per-category averages /30 per day, categories with <2 months data excluded; external inflows mirror that.",
+  "relevant_files": [
+    "Portal.Infrastructure/Services/PnlService.cs",
+    "Portal.Infrastructure/Models/Pnl/PnlSummaryDto.cs",
+    "Portal.Infrastructure/Services/CashFlowService.cs",
+    "Portal.Infrastructure/Models/CashFlow/CashFlowProjectionDto.cs",
+    "Portal.Web/Views/CashFlow/Index.cshtml",
+    "Portal.Infrastructure/Entities/ExternalSalesRecord.cs",
+    "Portal.Infrastructure/Repositories/ExternalSalesRecordRepository.cs",
+    "Portal.Web/Controllers/VatController.cs (l.354-384 pattern)",
+    "Portal.Web/Controllers/SalesImportController.cs (Records)",
+    "Portal.Web/Views/SalesImport/Records.cshtml (pattern: filters, quick periods, paging)",
+    "Portal.Web/Controllers/ExternalPlatformController.cs",
+    "Portal.Web/Views/ExternalPlatform/Index.cshtml",
+    "Portal.Web/Views/Vat/Detail.cshtml (l.195-245)",
+    "Portal.Web/Views/Shared/Components/ModuleNavigation/Default.cshtml (l.289-305)",
+    "Portal.Web/Program.cs (l.301-309 registrations)",
+    "Portal.Tests/Integration/VatIntegrationServiceTests.cs (test pattern)",
+    ".kiro/docs/mobile-action-bar-pattern.md"
+  ],
+  "directory_structure": "Portal.Web (Controllers, Views, Models, Program.cs), Portal.Infrastructure (Entities, Data/PortalDbContext.cs, Models, Repositories, Services), Portal.Tests (Integration, Unit, PropertyBased), Portal.Database/Migrations, .kiro (rules, docs), .agents/tasks (this task)."
+}

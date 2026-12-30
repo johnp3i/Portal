@@ -1,0 +1,105 @@
+@model Portal.Web.Models.PlatformSaleDetailViewModel
+@using System.Globalization
+@{
+    var d = Model.Detail;
+    var r = d.Record;
+    var cs = Model.CurrencySymbol;
+    Func<decimal, string> money = v => cs + v.ToString("N2", CultureInfo.InvariantCulture);
+    var payment = string.IsNullOrWhiteSpace(r.PaymentMethod)
+        ? "—"
+        : char.ToUpperInvariant(r.PaymentMethod[0]) + r.PaymentMethod[1..].Replace('_', ' ');
+
+    ViewData["Title"] = "Platform Sale " + (r.InvoiceNumber ?? r.Id.ToString());
+}
+
+<style>
+    .code-badge { font-family: 'Manrope', monospace; font-weight: 700; letter-spacing: .5px; background: rgba(13,94,166,.07); color: #0D5EA6; padding: 3px 9px; border-radius: 7px; font-size: 12px; }
+    .fact-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 22px 28px; }
+    .fact .f-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: #8a9bac; margin-bottom: 4px; }
+    .fact .f-value { font-size: 15px; font-weight: 600; color: #1a2b3c; word-break: break-word; }
+    .amount-row { display: flex; justify-content: space-between; padding: 10px 0; border-top: 1px solid rgba(13,94,166,.08); font-size: 15px; }
+    .amount-row:first-child { border-top: none; }
+    .amount-row .a-label { color: #5a6b7c; }
+    .amount-row .a-value { font-weight: 700; font-variant-numeric: tabular-nums; }
+    .amount-row.grand .a-value { font-family: 'Manrope', sans-serif; font-size: 22px; font-weight: 800; }
+</style>
+
+<div class="topbar">
+    <div>
+        <div class="eyebrow"><span class="dot"></span> Revenue &middot; External Platforms</div>
+        <h1 class="topbar-heading">@(r.InvoiceNumber ?? "Platform sale")</h1>
+        <p class="topbar-subtitle">Imported sale from @r.SourceName. This view is read-only.</p>
+    </div>
+    <div class="topbar-actions-desktop" style="display:flex;gap:10px;flex-wrap:wrap;">
+        <a class="btn btn-secondary" href="/PlatformSales">&larr; Back to Platform Sales</a>
+    </div>
+</div>
+
+<div class="mobile-action-bar">
+    <a href="/PlatformSales" class="mab-btn mab-primary">&larr; Back to Platform Sales</a>
+</div>
+
+@if (!r.IsActive)
+{
+    <div style="margin-bottom:22px;padding:14px 18px;border-radius:14px;background:rgba(194,74,74,.08);border:1px solid rgba(194,74,74,.25);color:#8f2f2f;font-weight:700;font-size:14px;">
+        Cancelled. This record is not counted in totals, Profit &amp; Loss, Cash Flow or the VAT return.
+    </div>
+}
+
+<section class="glass card-pad" style="margin-bottom:22px;">
+    <div class="fact-grid">
+        <div class="fact">
+            <div class="f-label">Platform</div>
+            <div class="f-value">@r.SourceName @if (!string.IsNullOrEmpty(r.PlatformCode)) { <span class="code-badge" style="margin-left:6px;">@r.PlatformCode</span> }</div>
+        </div>
+        <div class="fact">
+            <div class="f-label">Invoice #</div>
+            <div class="f-value">@(r.InvoiceNumber ?? "—")</div>
+        </div>
+        <div class="fact">
+            <div class="f-label">Sale date</div>
+            <div class="f-value">@r.TransactionDate.ToString("dd MMM yyyy", CultureInfo.InvariantCulture)</div>
+        </div>
+        <div class="fact">
+            <div class="f-label">Customer</div>
+            <div class="f-value">@(string.IsNullOrWhiteSpace(r.CustomerName) ? "—" : r.CustomerName)</div>
+        </div>
+        <div class="fact">
+            <div class="f-label">Payment</div>
+            <div class="f-value">@payment</div>
+        </div>
+        <div class="fact">
+            <div class="f-label">VAT period</div>
+            <div class="f-value">
+                @if (r.VatSubmissionPeriodId.HasValue && !string.IsNullOrEmpty(r.VatPeriodLabel))
+                {
+                    <a href="/Vat/Detail?periodId=@r.VatSubmissionPeriodId.Value" class="pill pill-blue">@r.VatPeriodLabel</a>
+                }
+                else
+                {
+                    <span class="pill pill-gold">Unassigned</span>
+                }
+            </div>
+        </div>
+        <div class="fact">
+            <div class="f-label">Status</div>
+            <div class="f-value">
+                @if (r.IsActive) { <span class="pill pill-green">Active</span> } else { <span class="pill pill-red">Cancelled</span> }
+            </div>
+        </div>
+        <div class="fact">
+            <div class="f-label">Imported on</div>
+            <div class="f-value">@d.ImportedAtLocal.ToString("dd MMM yyyy HH:mm", CultureInfo.InvariantCulture)</div>
+        </div>
+        <div class="fact" style="grid-column:1/-1;">
+            <div class="f-label">Description</div>
+            <div class="f-value">@(string.IsNullOrWhiteSpace(r.Description) ? "—" : r.Description)</div>
+        </div>
+    </div>
+</section>
+
+<section class="glass card-pad" style="max-width:420px;">
+    <div class="amount-row"><span class="a-label">Net</span><span class="a-value">@money(r.Net)</span></div>
+    <div class="amount-row"><span class="a-label">VAT @(d.DerivedVatRate.HasValue ? "(" + d.DerivedVatRate.Value.ToString("0.##", CultureInfo.InvariantCulture) + "%)" : "")</span><span class="a-value">@money(r.Vat)</span></div>
+    <div class="amount-row grand"><span class="a-label">Total</span><span class="a-value">@money(r.Total)</span></div>
+</section>

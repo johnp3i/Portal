@@ -39,7 +39,7 @@ public class ExternalSalesRecordRepository : GenericStoredProcedureRepository<Ex
 
             string dataQuery = $@"
                 SELECT [Id], [BusinessId], [RevenueSourceId], [TransactionDate], [InvoiceNumber],
-                       [CustomerId], [NetAmount], [VatAmount], [TotalAmount], [Description],
+                       [CustomerId], [CustomerName], [NetAmount], [VatAmount], [TotalAmount], [Description],
                        [PaymentMethod], [ImportSessionId], [ExternalPlatformId], [VatSubmissionPeriodId], [IsActive], [CreatedAtUtc]
                 FROM [revenue].[ExternalSalesRecord]
                 WHERE ExternalSalesRecord.BusinessId = @BusinessId
@@ -114,12 +114,12 @@ public class ExternalSalesRecordRepository : GenericStoredProcedureRepository<Ex
             const string query = @"
                 INSERT INTO [revenue].[ExternalSalesRecord]
                     ([BusinessId], [RevenueSourceId], [TransactionDate], [InvoiceNumber],
-                     [CustomerId], [NetAmount], [VatAmount], [TotalAmount], [Description],
+                     [CustomerId], [CustomerName], [NetAmount], [VatAmount], [TotalAmount], [Description],
                      [PaymentMethod], [ImportSessionId], [ExternalPlatformId], [VatSubmissionPeriodId], [IsActive], [CreatedAtUtc])
                 OUTPUT INSERTED.Id
                 VALUES
                     (@BusinessId, @RevenueSourceId, @TransactionDate, @InvoiceNumber,
-                     @CustomerId, @NetAmount, @VatAmount, @TotalAmount, @Description,
+                     @CustomerId, @CustomerName, @NetAmount, @VatAmount, @TotalAmount, @Description,
                      @PaymentMethod, @ImportSessionId, @ExternalPlatformId, @VatSubmissionPeriodId, @IsActive, @CreatedAtUtc)";
 
             var connection = _context.Database.GetDbConnection();
@@ -139,6 +139,7 @@ public class ExternalSalesRecordRepository : GenericStoredProcedureRepository<Ex
                 command.Parameters.Add(new SqlParameter("@TransactionDate", entity.TransactionDate.ToDateTime(TimeOnly.MinValue)));
                 command.Parameters.Add(new SqlParameter("@InvoiceNumber", entity.InvoiceNumber ?? (object)DBNull.Value));
                 command.Parameters.Add(new SqlParameter("@CustomerId", entity.CustomerId ?? (object)DBNull.Value));
+                command.Parameters.Add(new SqlParameter("@CustomerName", entity.CustomerName ?? (object)DBNull.Value));
                 command.Parameters.Add(new SqlParameter("@NetAmount", entity.NetAmount));
                 command.Parameters.Add(new SqlParameter("@VatAmount", entity.VatAmount));
                 command.Parameters.Add(new SqlParameter("@TotalAmount", entity.TotalAmount));

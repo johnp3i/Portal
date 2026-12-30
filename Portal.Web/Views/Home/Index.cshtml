@@ -129,7 +129,11 @@ if (systemBriefing != null)
             {
                 var pillClass = t.IsProspect ? "pill-gold" : "pill-blue";
                 var bg = t.IsProspect ? "rgba(200,145,46,.05)" : "rgba(13,94,166,.03)";
-                var time = t.ScheduledTimeUtc.HasValue ? t.ScheduledTimeUtc.Value.ToString("HH:mm") : "";
+                var timeOnly = t.ScheduledTimeUtc.HasValue ? t.ScheduledTimeUtc.Value.ToString("HH:mm") : "";
+                // Upcoming items sit under a generic "Upcoming" heading, so show WHICH day they fall on
+                // (Today / Tomorrow headings already say it, so they keep the time only).
+                var dateLabel = t.Urgency == "upcoming" ? t.DueAtUtc.ToString("ddd d MMM") : "";
+                var time = string.Join(" · ", new[] { dateLabel, timeOnly }.Where(s => !string.IsNullOrEmpty(s)));
                 var builder = new Microsoft.AspNetCore.Html.HtmlContentBuilder();
                 builder.AppendHtml($@"<a href=""{taskHref(t)}"" style=""display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:10px;background:{bg};margin-bottom:6px;text-decoration:none;color:inherit;"">");
                 builder.AppendHtml($@"<span class=""pill {pillClass}"" style=""font-size:11px;margin:0;"">");
@@ -183,7 +187,10 @@ if (systemBriefing != null)
                 builder.Append(m.ContactName);
                 builder.AppendHtml("</span>");
                 builder.AppendHtml(@"<span style=""font-family:'Inter',sans-serif;font-size:12px;font-weight:600;color:#5a6a7a;"">");
-                builder.Append(m.ScheduledAtUtc.ToString("HH:mm"));
+                // Upcoming meetings show the day as well as the time (see renderTask).
+                builder.Append(m.Urgency == "upcoming"
+                    ? m.ScheduledAtUtc.ToString("ddd d MMM") + " · " + m.ScheduledAtUtc.ToString("HH:mm")
+                    : m.ScheduledAtUtc.ToString("HH:mm"));
                 builder.AppendHtml("</span></a>");
                 return builder;
             };

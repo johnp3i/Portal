@@ -1,0 +1,7 @@
+{
+  "task_id": "external-sales",
+  "task_description": "Include active ExternalSalesRecord rows in P&L revenue (NET) and Cash Flow inflows (run-rate + dated, TOTAL), and add a per-platform external sales review page at /ExternalPlatform/Sales. Full plan with findings: C:\\Users\\user\\Documents\\GitHub\\Portal\\.agents\\tasks\\external-sales\\plan.md",
+  "status": "pending",
+  "feature_order": ["FEAT-001", "FEAT-002"],
+  "blocked_reason": null
+}

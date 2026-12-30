@@ -1,6 +1,7 @@
 @model Portal.Web.Models.QuotationListViewModel
 @{
     ViewData["Title"] = "Quotations";
+    var rangeKey = (Model.Range) ?? string.Empty;
 
     // Active-filter count for the mobile Filters button badge.
     var activeFilterCount =
@@ -40,6 +41,7 @@
 <!-- Filter Panel (own card, separate from the table card) -->
 <section class="glass card-pad mobile-filter-card" style="margin-bottom:22px;">
     <form id="quotationFilterForm" method="get" asp-action="Index" asp-controller="Quotation">
+        <input type="hidden" name="range" id="quotationRange" value="@rangeKey" />
         <div class="filter-panel" id="quotationFilterPanel">
         <div style="display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap;">
             <div class="field" style="min-width:180px;">
@@ -68,11 +70,11 @@
             </div>
             <div class="field" style="min-width:180px;">
                 <label>From</label>
-                <input type="date" name="dateFrom" id="dateFrom" value="@(Model.DateFrom?.ToString("yyyy-MM-dd"))" />
+                <input type="date" name="dateFrom" id="dateFrom" onchange="document.getElementById('quotationRange').value='custom'" value="@(Model.DateFrom?.ToString("yyyy-MM-dd"))" />
             </div>
             <div class="field" style="min-width:180px;">
                 <label>To</label>
-                <input type="date" name="dateTo" id="dateTo" value="@(Model.DateTo?.ToString("yyyy-MM-dd"))" />
+                <input type="date" name="dateTo" id="dateTo" onchange="document.getElementById('quotationRange').value='custom'" value="@(Model.DateTo?.ToString("yyyy-MM-dd"))" />
             </div>
             <div style="display:flex;gap:10px;padding-bottom:2px;">
                 <button type="submit" class="btn btn-primary">Filter</button>
@@ -82,13 +84,13 @@
         </div>
         <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
             <span style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:#5E7385;margin-right:4px;">Quick:</span>
-            <button type="button" class="period-shortcut" onclick="setQuotationPeriod('this_month')">This Month</button>
-            <button type="button" class="period-shortcut" onclick="setQuotationPeriod('last_month')">Last Month</button>
-            <button type="button" class="period-shortcut" onclick="setQuotationPeriod('last_3')">Last 3 Months</button>
-            <button type="button" class="period-shortcut" onclick="setQuotationPeriod('last_6')">Last 6 Months</button>
-            <button type="button" class="period-shortcut" onclick="setQuotationPeriod('this_year')">This Year</button>
-            <button type="button" class="period-shortcut" onclick="setQuotationPeriod('last_year')">Last Year</button>
-            <button type="button" class="period-shortcut" onclick="setQuotationPeriod('all')">All Time</button>
+            <button type="button" class="period-shortcut @(rangeKey == "this_month" ? "active" : "")" onclick="setQuotationPeriod('this_month')">This Month</button>
+            <button type="button" class="period-shortcut @(rangeKey == "last_month" ? "active" : "")" onclick="setQuotationPeriod('last_month')">Last Month</button>
+            <button type="button" class="period-shortcut @(rangeKey == "last_3" ? "active" : "")" onclick="setQuotationPeriod('last_3')">Last 3 Months</button>
+            <button type="button" class="period-shortcut @(rangeKey == "last_6" ? "active" : "")" onclick="setQuotationPeriod('last_6')">Last 6 Months</button>
+            <button type="button" class="period-shortcut @(rangeKey == "this_year" ? "active" : "")" onclick="setQuotationPeriod('this_year')">This Year</button>
+            <button type="button" class="period-shortcut @(rangeKey == "last_year" ? "active" : "")" onclick="setQuotationPeriod('last_year')">Last Year</button>
+            <button type="button" class="period-shortcut @(rangeKey == "all" ? "active" : "")" onclick="setQuotationPeriod('all')">All Time</button>
             <select class="mobile-period-select" onchange="if(this.value) setQuotationPeriod(this.value)">
                 <option value="">Quick date range...</option>
                 <option value="this_month">This Month</option>
@@ -207,23 +209,11 @@
 @section Scripts {
     <script>
         function setQuotationPeriod(preset) {
-            var now = new Date();
-            var from, to;
-            switch (preset) {
-                case 'this_month': from = new Date(now.getFullYear(), now.getMonth(), 1); to = now; break;
-                case 'last_month': from = new Date(now.getFullYear(), now.getMonth() - 1, 1); to = new Date(now.getFullYear(), now.getMonth(), 0); break;
-                case 'last_3': from = new Date(now.getFullYear(), now.getMonth() - 3, 1); to = now; break;
-                case 'last_6': from = new Date(now.getFullYear(), now.getMonth() - 6, 1); to = now; break;
-                case 'this_year': from = new Date(now.getFullYear(), 0, 1); to = now; break;
-                case 'last_year': from = new Date(now.getFullYear() - 1, 0, 1); to = new Date(now.getFullYear() - 1, 11, 31); break;
-                case 'all': from = null; to = null; break;
-            }
-            document.getElementById('dateFrom').value = from ? from.toISOString().slice(0, 10) : '';
-            document.getElementById('dateTo').value = to ? to.toISOString().slice(0, 10) : '';
-            document.querySelectorAll('.period-shortcut').forEach(function(b) { b.classList.remove('active'); });
-            if (event && event.target && event.target.classList) {
-                event.target.classList.add('active');
-            }
+            // Send the range NAME; the server turns it into dates on every request, so a remembered
+            // quick range never goes stale. Date boxes are cleared and refilled after the reload.
+            document.getElementById('quotationRange').value = preset;
+            document.getElementById('dateFrom').value = '';
+            document.getElementById('dateTo').value = '';
             // Submit the filter form specifically. Using document.querySelector('form')
             // would grab the first form in the DOM (the layout's logout form), signing the user out.
             document.getElementById('quotationFilterForm').submit();

@@ -19,6 +19,13 @@ public class ExternalSalesRecord
 
     public int? CustomerId { get; set; }
 
+    /// <summary>
+    /// Customer name exactly as supplied by the platform's import file (free text, max 200).
+    /// Captured for later customer-retention analysis; not linked to the Customer table.
+    /// NULL for records imported before this column existed.
+    /// </summary>
+    public string? CustomerName { get; set; }
+
     public decimal NetAmount { get; set; }
 
     public decimal VatAmount { get; set; }

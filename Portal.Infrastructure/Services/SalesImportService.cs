@@ -390,6 +390,7 @@ public class SalesImportService : ISalesImportService
                     TransactionDate = row.TransactionDate,
                     InvoiceNumber = row.InvoiceNumber?.Trim(),
                     CustomerId = null,
+                    CustomerName = row.CustomerName,
                     NetAmount = row.NetAmount,
                     VatAmount = row.VatAmount,
                     TotalAmount = row.TotalAmount,
@@ -501,6 +502,7 @@ public class SalesImportService : ISalesImportService
         var descIdx = FindCol(headers, "description", "desc", "item");
         var payMethodIdx = FindCol(headers, "payment method", "paymentmethod", "payment", "method");
         var customerIdx = FindCol(headers, "customer", "customer id", "customerid", "customer_id");
+        var customerNameIdx = FindCol(headers, "customername", "customer name", "customer_name");
 
         if (dateIdx == -1) return (rows, "Required column 'Date' not found in header.");
         if (netIdx == -1 && totalIdx == -1) return (rows, "Required column 'Net' or 'Total' not found in header.");
@@ -535,6 +537,21 @@ public class SalesImportService : ISalesImportService
                 if (!string.IsNullOrWhiteSpace(custVal) && int.TryParse(custVal, out var custId))
                     row.CustomerId = custId;
             }
+
+            // Customer NAME (optional free text). Prefer a dedicated name column; otherwise accept a
+            // plain "Customer" column when its value is text (an integer there keeps its old meaning,
+            // the customer id above). Trimmed, capped at 200 characters, empty becomes null.
+            var customerNameValue = GetCol(cols, customerNameIdx);
+            if (customerNameIdx < 0 && customerIdx >= 0)
+            {
+                var asText = GetCol(cols, customerIdx);
+                if (!string.IsNullOrWhiteSpace(asText) && !int.TryParse(asText, out _))
+                    customerNameValue = asText;
+            }
+            customerNameValue = string.IsNullOrWhiteSpace(customerNameValue) ? null : customerNameValue.Trim();
+            if (customerNameValue != null && customerNameValue.Length > 200)
+                customerNameValue = customerNameValue[..200];
+            row.CustomerName = customerNameValue;
 
             // Amounts
             TryParseDec(GetCol(cols, netIdx), out var net);

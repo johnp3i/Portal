@@ -164,6 +164,77 @@ public class CashFlowService : ICashFlowService
             // Sort outflows by AverageMonthlyAmount descending
             outflows = outflows.OrderByDescending(o => o.AverageMonthlyAmount).ToList();
 
+            // 3b. External platform sales inflows (TotalAmount basis, like purchases/invoices).
+            //  - Run-rate: per source, 6-month average over [sixMonthsAgo, today), sources with < 2 months excluded.
+            //  - Dated: records with TransactionDate in [today, endDate] land on their own date.
+            // The two windows do not overlap, so nothing is counted twice.
+            var externalHistory = await ExternalSalesQueries
+                .InRange(ExternalSalesQueries.Active(_dbContext, businessId), sixMonthsAgo, today.AddDays(-1))
+                .Select(r => new
+                {
+                    SourceName = r.ExternalPlatform != null ? r.ExternalPlatform.Name
+                               : r.RevenueSource != null ? r.RevenueSource.Name
+                               : "External",
+                    r.TotalAmount,
+                    r.TransactionDate
+                })
+                .ToListAsync();
+
+            var externalDated = await ExternalSalesQueries
+                .InRange(ExternalSalesQueries.Active(_dbContext, businessId), today, endDate)
+                .Select(r => new
+                {
+                    SourceName = r.ExternalPlatform != null ? r.ExternalPlatform.Name
+                               : r.RevenueSource != null ? r.RevenueSource.Name
+                               : "External",
+                    r.TotalAmount,
+                    r.TransactionDate
+                })
+                .ToListAsync();
+
+            var externalMonthlyAverages = new Dictionary<string, decimal>();
+            var externalInflows = new Dictionary<string, ExternalInflowDto>();
+
+            foreach (var group in externalHistory.GroupBy(r => r.SourceName))
+            {
+                var distinctMonths = group
+                    .Select(r => new { r.TransactionDate.Year, r.TransactionDate.Month })
+                    .Distinct()
+                    .Count();
+
+                if (distinctMonths < 2) continue;
+
+                var monthlyAverage = group.Sum(r => r.TotalAmount) / distinctMonths;
+                externalMonthlyAverages[group.Key] = monthlyAverage;
+                externalInflows[group.Key] = new ExternalInflowDto
+                {
+                    SourceName = group.Key,
+                    AverageMonthlyAmount = Math.Round(monthlyAverage, 2),
+                    MonthsOfData = distinctMonths,
+                    ProjectedAmount = Math.Round(monthlyAverage / 30m * daysAhead, 2)
+                };
+            }
+
+            foreach (var group in externalDated.GroupBy(r => r.SourceName))
+            {
+                if (!externalInflows.TryGetValue(group.Key, out var dto))
+                {
+                    dto = new ExternalInflowDto { SourceName = group.Key };
+                    externalInflows[group.Key] = dto;
+                }
+                dto.DatedAmount = group.Sum(r => r.TotalAmount);
+            }
+
+            var externalInflowList = externalInflows.Values
+                .OrderByDescending(e => e.ProjectedAmount + e.DatedAmount)
+                .ThenBy(e => e.SourceName)
+                .ToList();
+
+            var dailyExternalRunRate = externalMonthlyAverages.Values.Sum() / 30m;
+            var externalDatedByDay = externalDated
+                .GroupBy(r => r.TransactionDate)
+                .ToDictionary(g => g.Key, g => g.Sum(r => r.TotalAmount));
+
             // 4. Build daily running balance
             var totalMonthlyOutflow = outflows.Sum(o => o.AverageMonthlyAmount);
             var dailyOutflow = totalMonthlyOutflow / 30m; // Simplified even spread
@@ -180,9 +251,16 @@ public class CashFlowService : ICashFlowService
                 var dayInflows = inflows.Where(i => i.AdjustedDueDate == currentDate).Sum(i => i.OutstandingAmount);
                 runningBalance += dayInflows;
 
-                // Subtract daily outflow (skip day 0 — starting balance)
+                // Dated external sales on their own date
+                if (externalDatedByDay.TryGetValue(currentDate, out var datedExternal))
+                    runningBalance += datedExternal;
+
+                // Run-rate external inflow and daily outflow (skip day 0 — starting balance)
                 if (day > 0)
+                {
+                    runningBalance += dailyExternalRunRate;
                     runningBalance -= dailyOutflow;
+                }
 
                 dailyBalances.Add(new DailyBalanceDto
                 {
@@ -197,7 +275,8 @@ public class CashFlowService : ICashFlowService
                 }
             }
 
-            var totalInflows = inflows.Sum(i => i.OutstandingAmount);
+            var totalInflows = inflows.Sum(i => i.OutstandingAmount)
+                             + externalInflowList.Sum(e => e.ProjectedAmount + e.DatedAmount);
             var totalOutflows = Math.Round(dailyOutflow * daysAhead, 2);
             var projectedBalance = dailyBalances.LastOrDefault()?.Balance ?? startingBalance;
 
@@ -211,6 +290,7 @@ public class CashFlowService : ICashFlowService
                 DailyBalances = dailyBalances,
                 Inflows = inflows,
                 Outflows = outflows,
+                ExternalInflows = externalInflowList,
                 AlertBreachDate = alertBreachDate
             };
         }

@@ -1,0 +1,27 @@
+{
+  "id": "FEAT-001",
+  "type": "feat",
+  "description": "Include active external sales in Profit & Loss revenue (NetAmount) and Cash Flow inflows (run-rate + dated, TotalAmount), with shared tenant/active query helper and tests. Independent of FEAT-002 except that FEAT-002 reuses ExternalSalesQueries created here. Full rationale in plan.md (steps 1-6).",
+  "status": "pending",
+  "steps": [
+    "Create Portal.Infrastructure/Services/ExternalSalesQueries.cs: static Active(PortalDbContext, int businessId) => db.ExternalSalesRecords.IgnoreQueryFilters().Where(r => r.BusinessId == businessId && r.IsActive); static InRange(IQueryable<ExternalSalesRecord>, DateOnly start, DateOnly end).",
+    "PnlService.ComputeRevenueAsync (Portal.Infrastructure/Services/PnlService.cs): return payments sum + SUM(NetAmount) of ExternalSalesQueries.Active in [startDate, endDate] by TransactionDate. Update XML docs on PnlService and PnlSummaryDto.Revenue. Trend, snapshot, PDF and AJAX follow automatically.",
+    "Add Portal.Tests/Integration/PnlServiceExternalSalesTests.cs (InMemory PortalDbContext + Mock<ICurrentTenantService>, pattern of VatIntegrationServiceTests.cs): payments + external net; example 79.00/15.01/94.01 adds 79.00; IsActive=false excluded; other business excluded; out-of-range excluded; previous-year trend includes external; ComputeSnapshotAsync works when tenant mock returns another business id.",
+    "CashFlowService.GetProjectionAsync: add external run-rate (window [today-6 months, today), per source = platform name else revenue source name else 'External', monthlyAverage = SUM(TotalAmount)/distinct (year,month), skip sources with <2 distinct months, horizon amount Round(avg/30*daysAhead,2), added per day for day>0) and dated inflows (TransactionDate in [today, today+daysAhead] added on that date at TotalAmount). Add to TotalInflows and the daily running balance. Add Models/CashFlow/ExternalInflowDto.cs (SourceName, AverageMonthlyAmount, MonthsOfData, ProjectedAmount, DatedAmount) and CashFlowProjectionDto.ExternalInflows.",
+    "Add Portal.Tests/Integration/CashFlowServiceExternalSalesTests.cs: run-rate math and TotalInflows increase; 1-month source excluded; inactive and other-business excluded; dated record on its date, not in run-rate; record dated today counted once; projected balance arithmetic.",
+    "Portal.Web/Views/CashFlow/Index.cshtml: update renderFlow text (from N invoices + external sources), renderInflows (section 'Platform sales (6-month average)' and dated rows from data.externalInflows), showKpiInfo('inflows') text, empty-state text. Keep BlockUI/Swal patterns, add no chart, leave CDN script tags as is."
+  ],
+  "acceptance_criteria": [
+    "P&L Revenue for a period equals payments revenue plus SUM(NetAmount) of active external records for the business in that period (test asserts the 79.00 example).",
+    "Inactive records and other businesses' records never change P&L or Cash Flow figures (tests).",
+    "Cash Flow TotalInflows increases by external run-rate horizon amount plus dated TotalAmount; projected balance reflects it (tests).",
+    "Portal.Web builds with RazorCompileOnBuild and 0 errors; Pnl, CashFlow tests pass."
+  ],
+  "verification": [
+    "dotnet build Portal.Web/Portal.Web.csproj -c Debug -p:RazorCompileOnBuild=true --nologo (output to build_check\\*.txt; 0 errors)",
+    "dotnet build Portal.Tests/Portal.Tests.csproj",
+    "dotnet test Portal.Tests/Portal.Tests.csproj --filter \"FullyQualifiedName~Pnl|FullyQualifiedName~CashFlow\" --nologo"
+  ],
+  "blocked_reason": null,
+  "findings": ""
+}

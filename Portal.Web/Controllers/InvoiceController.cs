@@ -126,12 +126,21 @@ public class InvoiceController : Controller
     }
 
     [HttpGet]
-    public async Task<IActionResult> Index(int? status, int? financialStatus, int? customer, string? search, int? vatPeriodId, DateOnly? dateFrom, DateOnly? dateTo, int page = 1)
+    public async Task<IActionResult> Index(int? status, int? financialStatus, int? customer, string? search, int? vatPeriodId, DateOnly? dateFrom, DateOnly? dateTo, int page = 1, string? range = null)
     {
         // Remember the user's filters between visits (open an invoice, come back: still filtered).
         var restoreUrl = Portal.Web.Services.ListFilterMemory.Apply(HttpContext, "invoice_filter_qs", "/Invoice");
         if (restoreUrl != null)
             return Redirect(restoreUrl);
+
+        // A quick range is remembered by NAME and turned into dates on every request, so a remembered
+        // "This Month" is always the current month. Only "custom" uses the dates the user typed.
+        var tz = await _businessTimeZoneService.GetTimeZoneAsync(_tenantService.CurrentBusinessId);
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, tz));
+        var resolvedPeriod = PeriodRangeResolver.Resolve(range, dateFrom, dateTo, today);
+        dateFrom = resolvedPeriod.From;
+        dateTo = resolvedPeriod.To;
+        ViewBag.Range = resolvedPeriod.Range;
 
         var pagedResult = await _invoiceService.GetInvoicesPagedAsync(status, financialStatus, customer, search, page, vatPeriodId: vatPeriodId, dateFrom: dateFrom, dateTo: dateTo);
 

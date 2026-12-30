@@ -11,7 +11,7 @@ public class PnlSummaryDto
     /// <summary>Period end date.</summary>
     public DateOnly PeriodEnd { get; set; }
 
-    /// <summary>Total revenue from non-voided payments in the period.</summary>
+    /// <summary>Total revenue in the period: non-voided payments plus the net amount of active external platform sales.</summary>
     public decimal Revenue { get; set; }
 
     /// <summary>Cost of Goods Sold (PurchaseTypeId == 2).</summary>

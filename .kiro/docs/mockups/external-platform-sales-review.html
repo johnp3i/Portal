@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Platform Sales — Portal (mockup)</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
+    <style>
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+        :root {
+            --primary-blue: #0D5EA6; --accent-cyan: #57B8E8; --success: #129867; --warning: #C8912E; --danger: #C24A4A;
+            --bg-base: #F7FAFC; --bg-secondary: #EEF4F8; --text-primary: #1a2b3c; --text-secondary: #5a6b7c; --text-muted: #8a9bac; --border: #e2e8f0;
+        }
+        body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; background: #F7FAFC; color: var(--text-primary); line-height: 1.6; -webkit-font-smoothing: antialiased; }
+        .page-container { max-width: 1240px; margin: 0 auto; padding: 40px 32px 16px; }
+
+        /* Topbar */
+        .topbar { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 24px; flex-wrap: wrap; gap: 16px; }
+        .eyebrow { font-family: 'Manrope', sans-serif; font-size: 12px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; color: var(--primary-blue); margin-bottom: 4px; display: flex; align-items: center; gap: 6px; }
+        .eyebrow .dot { width: 6px; height: 6px; background: var(--primary-blue); border-radius: 50%; }
+        .topbar-heading { font-family: 'Manrope', sans-serif; font-size: 32px; font-weight: 800; letter-spacing: -0.5px; margin-bottom: 4px; }
+        .topbar-subtitle { font-size: 15px; color: var(--text-secondary); max-width: 680px; }
+
+        /* Cards */
+        .glass { background: #fff; border-radius: 20px; box-shadow: 0 8px 32px rgba(11,27,40,0.06); border: 1.5px solid rgba(226,232,240,0.5); }
+        .card-pad { padding: 24px; }
+        .card-title { font-family: 'Manrope', sans-serif; font-size: 17px; font-weight: 800; }
+        .card-sub { font-size: 13px; color: var(--text-secondary); }
+
+        /* Buttons / fields */
+        .btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 10px 20px; border-radius: 10px; font-weight: 700; font-size: 14px; cursor: pointer; border: none; transition: all .15s ease; text-decoration: none; font-family: inherit; }
+        .btn-primary { background: var(--primary-blue); color: #fff; }
+        .btn-primary:hover { background: #0a4d8a; }
+        .btn-secondary { background: #EEF4F8; color: var(--text-secondary); border: 1.5px solid var(--border); }
+        .btn-sm { padding: 8px 14px; font-size: 13px; }
+        .field label { display: block; font-size: 12px; font-weight: 700; color: var(--text-secondary); margin-bottom: 4px; text-transform: uppercase; letter-spacing: .04em; }
+        .field input, .field select { width: 100%; padding: 10px 14px; border: 1.5px solid var(--border); border-radius: 10px; font-size: 14px; font-family: 'Inter', sans-serif; color: var(--text-primary); background: #fff; }
+        .field input:focus, .field select:focus { border-color: var(--primary-blue); outline: none; }
+        .icon { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 2; }
+
+        .quick { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 14px; }
+        .quick span.lbl { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: #5E7385; margin-right: 4px; }
+        .period-shortcut { padding: 6px 12px; border-radius: 8px; border: 1.5px solid var(--border); background: #fff; color: var(--text-secondary); font-size: 12px; font-weight: 700; cursor: pointer; font-family: inherit; }
+        .period-shortcut.active { background: var(--primary-blue); border-color: var(--primary-blue); color: #fff; }
+
+        /* KPI row */
+        .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+        .kpi { padding: 18px; border-radius: 14px; border: 1px solid rgba(13,94,166,.08); background: rgba(13,94,166,.03); }
+        .kpi .k-label { font-size: 12px; font-weight: 700; color: #5a6a7a; text-transform: uppercase; letter-spacing: .5px; }
+        .kpi .k-value { font-family: 'Manrope', sans-serif; font-size: 26px; font-weight: 800; margin-top: 6px; }
+        .kpi .k-sub { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+        .kpi.green { background: rgba(18,152,103,.04); border-color: rgba(18,152,103,.10); }
+        .kpi.green .k-value { color: var(--success); }
+        .kpi.gold { background: rgba(200,145,46,.04); border-color: rgba(200,145,46,.10); }
+
+        /* Tables */
+        .data-table { width: 100%; border-collapse: collapse; }
+        .data-table th { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-muted); padding: 12px 14px; text-align: left; border-bottom: 1.5px solid var(--border); white-space: nowrap; }
+        .data-table td { padding: 13px 14px; border-bottom: 1px solid #f4f7fa; font-size: 14px; vertical-align: middle; }
+        .data-table tbody tr:hover { background: rgba(13,94,166,.015); }
+        .data-table .r { text-align: right; font-variant-numeric: tabular-nums; }
+        .data-table tfoot td { font-weight: 800; background: #f4f8fb; border-bottom: none; }
+        .data-table tr.selected { background: rgba(13,94,166,.05); }
+        .data-table tr.muted td { color: var(--text-muted); }
+        .code-badge { font-family: 'Manrope', monospace; font-weight: 700; letter-spacing: .5px; background: rgba(13,94,166,.07); color: var(--primary-blue); padding: 3px 9px; border-radius: 7px; font-size: 12px; }
+        .pill { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 8px; font-size: 11px; font-weight: 700; white-space: nowrap; }
+        .pill-blue { background: rgba(13,94,166,.08); color: var(--primary-blue); }
+        .pill-gold { background: rgba(200,145,46,.10); color: var(--warning); }
+        .pill-grey { background: rgba(138,155,171,.12); color: var(--text-secondary); }
+        .pill-green { background: rgba(18,152,103,.08); color: var(--success); }
+        .tbl-action { font-size: 12px; font-weight: 700; padding: 6px 14px; border-radius: 8px; cursor: pointer; border: none; font-family: inherit; color: #0D5EA6; background: rgba(13,94,166,.08); }
+        .share-bar { height: 8px; width: 120px; border-radius: 6px; background: #edf2f7; overflow: hidden; display: inline-block; vertical-align: middle; margin-right: 8px; }
+        .share-bar i { display: block; height: 100%; background: linear-gradient(90deg, #1A6BB8, #57B8E8); }
+
+        /* Paging */
+        .paging { display: flex; justify-content: space-between; align-items: center; margin-top: 18px; flex-wrap: wrap; gap: 12px; }
+        .paging .info { font-size: 14px; color: #5a6a7a; }
+        .paging .nav { display: flex; gap: 6px; }
+        .pg { padding: 6px 12px; border-radius: 8px; font-size: 13px; font-weight: 700; border: 1px solid var(--border); color: var(--text-secondary); background: #fff; }
+        .pg.on { background: var(--primary-blue); color: #fff; border-color: var(--primary-blue); }
+        .pg.off { background: #E2E8F0; color: #A0AEC0; }
+
+        /* Trend (collapsible, collapsed by default) */
+        .collapse-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; cursor: pointer; }
+        .collapse-head .chev { transition: transform .15s; color: var(--primary-blue); }
+        .open .chev { transform: rotate(90deg); }
+        .collapse-body { display: none; margin-top: 18px; }
+        .open .collapse-body { display: block; }
+        .trend { display: flex; align-items: flex-end; gap: 22px; height: 190px; padding: 6px 4px 0; border-bottom: 1.5px solid var(--border); }
+        .trend .col { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; height: 100%; }
+        .trend .seg { width: 100%; }
+        .trend .tot { text-align: center; font-size: 11px; font-weight: 700; color: var(--text-secondary); margin-bottom: 4px; }
+        .trend-labels { display: flex; gap: 22px; padding: 6px 4px 0; }
+        .trend-labels div { flex: 1; text-align: center; font-size: 12px; color: var(--text-muted); font-weight: 600; }
+        .legend { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 14px; font-size: 12px; color: var(--text-secondary); font-weight: 600; }
+        .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+
+        .section-gap { margin-bottom: 22px; }
+
+        /* Notes + phone frame (reference only; not part of the real page) */
+        .notes { max-width: 1240px; margin: 8px auto 0; padding: 0 32px 24px; }
+        .notes h2 { font-family: 'Manrope', sans-serif; font-size: 20px; font-weight: 800; margin: 26px 0 10px; }
+        .notes ul { margin-left: 20px; font-size: 14px; color: var(--text-secondary); }
+        .notes li { margin-bottom: 6px; }
+        .notes code { background: #eef4f8; padding: 1px 6px; border-radius: 5px; font-size: 12.5px; }
+        .phone-wrap { display: flex; gap: 40px; flex-wrap: wrap; align-items: flex-start; margin-top: 8px; }
+        .phone { width: 360px; border: 10px solid #1a2b3c; border-radius: 34px; background: linear-gradient(180deg, #fbfdff, #eef4f8); padding: 14px 14px 18px; box-shadow: 0 20px 50px rgba(11,27,40,.18); }
+        .phone h3 { font-family: 'Manrope', sans-serif; font-size: 22px; font-weight: 800; margin: 6px 0 2px; }
+        .phone .sub { font-size: 12px; color: var(--text-secondary); margin-bottom: 12px; }
+        .mab { display: flex; gap: 8px; margin-bottom: 14px; }
+        .mab .mb { font-family: inherit; font-weight: 700; font-size: 14px; border-radius: 12px; padding: 12px 14px; border: 1.5px solid transparent; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+        .mab .prim { flex: 1; background: linear-gradient(180deg, #1A6BB8, #0D5EA6); color: #fff; box-shadow: 0 8px 18px rgba(13,94,166,.22); }
+        .mab .ghost { background: rgba(13,94,166,.06); border-color: rgba(13,94,166,.14); color: var(--primary-blue); }
+        .mab .cnt { background: var(--primary-blue); color: #fff; font-size: 10px; font-weight: 800; border-radius: 10px; min-width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center; padding: 0 5px; }
+        .m-card { background: #fff; border: 1px solid rgba(13,94,166,.10); border-radius: 16px; padding: 14px; margin-bottom: 10px; }
+        .m-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+        .m-sum { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+        .m-sum .kpi { padding: 12px; }
+        .m-sum .kpi .k-value { font-size: 18px; }
+        .m-rec { border-bottom: 1px solid #eef2f6; padding: 10px 0; }
+        .m-rec:last-child { border-bottom: none; }
+        @media (max-width: 1000px) { .kpis { grid-template-columns: repeat(2, 1fr); } }
+    </style>
+</head>
+<body>
+
+<div class="page-container">
+
+    <!-- Topbar -->
+    <div class="topbar">
+        <div>
+            <div class="eyebrow"><span class="dot"></span> Revenue &middot; External Platforms</div>
+            <h1 class="topbar-heading">Platform Sales</h1>
+            <p class="topbar-subtitle">Review the sales imported from each external platform. These sales count as revenue in Profit &amp; Loss and as cash in Cash Flow, and their VAT feeds the VAT return.</p>
+        </div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+            <button class="btn btn-secondary">
+                <svg class="icon" viewBox="0 0 24 24"><path d="M12 3v12m0 0l-4-4m4 4l4-4M5 21h14"/></svg>
+                Export CSV
+            </button>
+            <button class="btn btn-primary">
+                <svg class="icon" viewBox="0 0 24 24"><path d="M12 15V3m0 0L8 7m4-4l4 4M5 21h14"/></svg>
+                Import Sales
+            </button>
+        </div>
+    </div>
+
+    <!-- Filter card -->
+    <section class="glass card-pad section-gap">
+        <div style="display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap;">
+            <div class="field" style="min-width:200px;">
+                <label>Platform</label>
+                <select>
+                    <option>All platforms</option>
+                    <option>Chaplin Pro (CP)</option>
+                    <option>MyChair (MYC)</option>
+                    <option>Guardian (GRD)</option>
+                    <option>BiliBooks (BILI)</option>
+                    <option>WorkforcePi (WPI)</option>
+                    <option>Legacy Store (OLD) &middot; inactive</option>
+                </select>
+            </div>
+            <div class="field" style="min-width:160px;">
+                <label>Date From</label>
+                <input type="date" value="2026-11-01" />
+            </div>
+            <div class="field" style="min-width:160px;">
+                <label>Date To</label>
+                <input type="date" value="2026-11-30" />
+            </div>
+            <div class="field" style="min-width:200px;">
+                <label>VAT Period</label>
+                <select>
+                    <option>All periods</option>
+                    <option>Q4 2026 (01 Oct &ndash; 31 Dec 2026)</option>
+                    <option>Q3 2026 (01 Jul &ndash; 30 Sep 2026)</option>
+                </select>
+            </div>
+            <div class="field" style="flex:1;min-width:220px;">
+                <label>Search</label>
+                <input type="text" placeholder="Invoice # or description..." />
+            </div>
+            <div style="padding-bottom:2px;display:flex;gap:8px;">
+                <button class="btn btn-primary btn-sm">Filter</button>
+                <button class="btn btn-secondary btn-sm">Clear</button>
+            </div>
+        </div>
+        <div class="quick">
+            <span class="lbl">Quick:</span>
+            <button class="period-shortcut active">This Month</button>
+            <button class="period-shortcut">Last Month</button>
+            <button class="period-shortcut">Last 3 Months</button>
+            <button class="period-shortcut">Last 6 Months</button>
+            <button class="period-shortcut">This Year</button>
+            <button class="period-shortcut">Last Year</button>
+            <button class="period-shortcut">All Time</button>
+        </div>
+    </section>
+
+    <!-- KPI row -->
+    <section class="glass card-pad section-gap">
+        <div class="kpis">
+            <div class="kpi">
+                <div class="k-label">Net Sales</div>
+                <div class="k-value">&euro;8,990.00</div>
+                <div class="k-sub">Counted as revenue in P&amp;L</div>
+            </div>
+            <div class="kpi gold">
+                <div class="k-label">Output VAT</div>
+                <div class="k-value">&euro;1,708.10</div>
+                <div class="k-sub">Included in the VAT return</div>
+            </div>
+            <div class="kpi green">
+                <div class="k-label">Total Received</div>
+                <div class="k-value">&euro;10,698.10</div>
+                <div class="k-sub">Net + VAT</div>
+            </div>
+            <div class="kpi">
+                <div class="k-label">Records</div>
+                <div class="k-value">118</div>
+                <div class="k-sub">From 5 platforms</div>
+            </div>
+        </div>
+        <div style="margin-top:14px;font-size:12px;color:var(--text-muted);">Showing 01 Nov 2026 &ndash; 30 Nov 2026 &middot; All platforms &middot; Active records only</div>
+    </section>
+
+    <!-- By platform -->
+    <section class="glass card-pad section-gap">
+        <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:12px;">
+            <div>
+                <h3 class="card-title">By platform</h3>
+                <p class="card-sub">Click a platform to see only its records below.</p>
+            </div>
+        </div>
+        <div style="overflow-x:auto;">
+            <table class="data-table" id="platformTable">
+                <thead>
+                    <tr>
+                        <th>Platform</th>
+                        <th>Code</th>
+                        <th class="r">Records</th>
+                        <th class="r">Net</th>
+                        <th class="r">VAT</th>
+                        <th class="r">Total</th>
+                        <th>Share of net</th>
+                        <th style="text-align:right;">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr onclick="pick(this)">
+                        <td style="font-weight:700;">Chaplin Pro</td><td><span class="code-badge">CP</span></td>
+                        <td class="r">41</td><td class="r">&euro;3,120.00</td><td class="r">&euro;592.80</td><td class="r"><strong>&euro;3,712.80</strong></td>
+                        <td><span class="share-bar"><i style="width:34.7%"></i></span>34.7%</td>
+                        <td style="text-align:right;"><button class="tbl-action">View records</button></td>
+                    </tr>
+                    <tr onclick="pick(this)">
+                        <td style="font-weight:700;">MyChair</td><td><span class="code-badge">MYC</span></td>
+                        <td class="r">36</td><td class="r">&euro;2,480.00</td><td class="r">&euro;471.20</td><td class="r"><strong>&euro;2,951.20</strong></td>
+                        <td><span class="share-bar"><i style="width:27.6%"></i></span>27.6%</td>
+                        <td style="text-align:right;"><button class="tbl-action">View records</button></td>
+                    </tr>
+                    <tr onclick="pick(this)">
+                        <td style="font-weight:700;">Guardian</td><td><span class="code-badge">GRD</span></td>
+                        <td class="r">22</td><td class="r">&euro;1,890.00</td><td class="r">&euro;359.10</td><td class="r"><strong>&euro;2,249.10</strong></td>
+                        <td><span class="share-bar"><i style="width:21%"></i></span>21.0%</td>
+                        <td style="text-align:right;"><button class="tbl-action">View records</button></td>
+                    </tr>
+                    <tr onclick="pick(this)">
+                        <td style="font-weight:700;">BiliBooks</td><td><span class="code-badge">BILI</span></td>
+                        <td class="r">12</td><td class="r">&euro;960.00</td><td class="r">&euro;182.40</td><td class="r"><strong>&euro;1,142.40</strong></td>
+                        <td><span class="share-bar"><i style="width:10.7%"></i></span>10.7%</td>
+                        <td style="text-align:right;"><button class="tbl-action">View records</button></td>
+                    </tr>
+                    <tr onclick="pick(this)">
+                        <td style="font-weight:700;">WorkforcePi</td><td><span class="code-badge">WPI</span></td>
+                        <td class="r">7</td><td class="r">&euro;540.00</td><td class="r">&euro;102.60</td><td class="r"><strong>&euro;642.60</strong></td>
+                        <td><span class="share-bar"><i style="width:6%"></i></span>6.0%</td>
+                        <td style="text-align:right;"><button class="tbl-action">View records</button></td>
+                    </tr>
+                    <tr class="muted">
+                        <td style="font-weight:700;">Legacy Store <span class="pill pill-grey" style="margin-left:6px;">Inactive</span></td><td><span class="code-badge" style="opacity:.6;">OLD</span></td>
+                        <td class="r">0</td><td class="r">&mdash;</td><td class="r">&mdash;</td><td class="r">&mdash;</td>
+                        <td>&mdash;</td>
+                        <td></td>
+                    </tr>
+                </tbody>
+                <tfoot>
+                    <tr>
+                        <td colspan="2">All platforms</td>
+                        <td class="r">118</td><td class="r">&euro;8,990.00</td><td class="r">&euro;1,708.10</td><td class="r">&euro;10,698.10</td>
+                        <td>100%</td><td></td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+    </section>
+
+    <!-- Monthly trend: optional, collapsed by default -->
+    <section class="glass card-pad section-gap" id="trendCard">
+        <div class="collapse-head" onclick="document.getElementById('trendCard').classList.toggle('open')">
+            <div style="display:flex;align-items:center;gap:10px;">
+                <svg class="icon chev" viewBox="0 0 24 24" style="width:16px;height:16px;"><polyline points="9 18 15 12 9 6"/></svg>
+                <div>
+                    <h3 class="card-title">Monthly trend by platform</h3>
+                    <p class="card-sub">Net sales per month, last 6 months. Follows the platform and search filters, not the date range. Collapsed by default.</p>
+                </div>
+            </div>
+            <span class="pill pill-blue">Net, &euro;</span>
+        </div>
+        <div class="collapse-body">
+            <div class="trend" id="trend"></div>
+            <div class="trend-labels" id="trendLabels"></div>
+            <div class="legend" id="legend"></div>
+        </div>
+    </section>
+
+    <!-- Records -->
+    <section class="glass card-pad">
+        <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:12px;">
+            <div>
+                <h3 class="card-title">Records</h3>
+                <p class="card-sub">Newest first. VAT period is the period each sale was assigned to on import.</p>
+            </div>
+        </div>
+        <div style="overflow-x:auto;">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Platform</th>
+                        <th>Invoice #</th>
+                        <th>Date</th>
+                        <th>Customer</th>
+                        <th>Description</th>
+                        <th>Payment</th>
+                        <th>VAT Period</th>
+                        <th class="r">Net</th>
+                        <th class="r">VAT</th>
+                        <th class="r">Total</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr><td style="font-weight:700;">MyChair</td><td><strong>MYC-INV-2026-0642</strong></td><td>28 Nov 2026</td><td>Salon Aphrodite</td><td>Subscription &mdash; Pro (monthly)</td><td>Card</td><td><span class="pill pill-blue">Q4 2026</span></td><td class="r">&euro;49.00</td><td class="r">&euro;9.31</td><td class="r"><strong>&euro;58.31</strong></td></tr>
+                    <tr><td style="font-weight:700;">Chaplin Pro</td><td><strong>CP-2026-11-0041</strong></td><td>28 Nov 2026</td><td>PNACTIVITIES LTD</td><td>Chaplin Pro - Growth (Monthly)</td><td>Card</td><td><span class="pill pill-blue">Q4 2026</span></td><td class="r">&euro;79.00</td><td class="r">&euro;15.01</td><td class="r"><strong>&euro;94.01</strong></td></tr>
+                    <tr><td style="font-weight:700;">Guardian</td><td><strong>GRD-INV-2026-0112</strong></td><td>27 Nov 2026</td><td>St. Mary School</td><td>School licence</td><td>Bank transfer</td><td><span class="pill pill-blue">Q4 2026</span></td><td class="r">&euro;150.00</td><td class="r">&euro;28.50</td><td class="r"><strong>&euro;178.50</strong></td></tr>
+                    <tr><td style="font-weight:700;">BiliBooks</td><td><strong>BILI-INV-2026-0318</strong></td><td>27 Nov 2026</td><td>Kostas Bakery Ltd</td><td>Bookkeeping plan</td><td>Card</td><td><span class="pill pill-blue">Q4 2026</span></td><td class="r">&euro;25.00</td><td class="r">&euro;4.75</td><td class="r"><strong>&euro;29.75</strong></td></tr>
+                    <tr><td style="font-weight:700;">Chaplin Pro</td><td><strong>CP-2026-11-0040</strong></td><td>26 Nov 2026</td><td>Nicolaou Consulting</td><td>Chaplin Pro - Starter (Monthly)</td><td>Card</td><td><span class="pill pill-blue">Q4 2026</span></td><td class="r">&euro;39.00</td><td class="r">&euro;7.41</td><td class="r"><strong>&euro;46.41</strong></td></tr>
+                    <tr><td style="font-weight:700;">WorkforcePi</td><td><strong>WPI-INV-2026-0007</strong></td><td>26 Nov 2026</td><td>Orion Logistics</td><td>Workforce plan</td><td>Bank transfer</td><td><span class="pill pill-blue">Q4 2026</span></td><td class="r">&euro;120.00</td><td class="r">&euro;22.80</td><td class="r"><strong>&euro;142.80</strong></td></tr>
+                    <tr><td style="font-weight:700;">MyChair</td><td><strong>MYC-INV-2026-0641</strong></td><td>25 Nov 2026</td><td>Studio Eleni</td><td>Subscription &mdash; Basic</td><td>Card</td><td><span class="pill pill-blue">Q4 2026</span></td><td class="r">&euro;29.00</td><td class="r">&euro;5.51</td><td class="r"><strong>&euro;34.51</strong></td></tr>
+                    <tr><td style="font-weight:700;">Guardian</td><td><strong>GRD-INV-2026-0111</strong></td><td>25 Nov 2026</td><td>Nicosia Training Centre</td><td>Exempt training supply <span class="pill pill-grey" style="margin-left:4px;">0% VAT</span></td><td>Bank transfer</td><td><span class="pill pill-blue">Q4 2026</span></td><td class="r">&euro;80.00</td><td class="r">&euro;0.00</td><td class="r"><strong>&euro;80.00</strong></td></tr>
+                    <tr><td style="font-weight:700;">Chaplin Pro</td><td><strong>CP-2026-11-0039</strong></td><td>24 Nov 2026</td><td>PNACTIVITIES LTD</td><td>Chaplin Pro - Growth (Monthly)</td><td>Card</td><td><span class="pill pill-blue">Q4 2026</span></td><td class="r">&euro;79.00</td><td class="r">&euro;15.01</td><td class="r"><strong>&euro;94.01</strong></td></tr>
+                    <tr><td style="font-weight:700;">BiliBooks</td><td><strong>BILI-INV-2026-0317</strong></td><td>24 Nov 2026</td><td>Kostas Bakery Ltd</td><td>Bookkeeping plan</td><td>Card</td><td><span class="pill pill-blue">Q4 2026</span></td><td class="r">&euro;25.00</td><td class="r">&euro;4.75</td><td class="r"><strong>&euro;29.75</strong></td></tr>
+                </tbody>
+            </table>
+        </div>
+        <div class="paging">
+            <div class="info">Showing 1&ndash;15 of 118 records (sample shows 10 rows)</div>
+            <div class="nav"><span class="pg off">Previous</span><span class="pg on">1</span><span class="pg">2</span><span class="pg">3</span><span class="pg">&hellip;</span><span class="pg">8</span><span class="pg">Next</span></div>
+        </div>
+    </section>
+</div>
+
+<!-- Reference notes + mobile view (not part of the real page) -->
+<div class="notes">
+    <h2>Mobile view (&le; 768px)</h2>
+    <p style="font-size:14px;color:var(--text-secondary);">Uses the shared mobile action bar: primary action, Filters with a count badge (opens the filter card), and More for exports.</p>
+    <div class="phone-wrap">
+        <div class="phone">
+            <h3>Platform Sales</h3>
+            <div class="sub">Review sales imported from external platforms.</div>
+            <div class="mab">
+                <span class="mb prim">Import Sales</span>
+                <span class="mb ghost">Filters <span class="cnt">1</span></span>
+                <span class="mb ghost">&middot;&middot;&middot;</span>
+            </div>
+            <div class="m-sum">
+                <div class="kpi"><div class="k-label">Net</div><div class="k-value">&euro;8,990</div></div>
+                <div class="kpi gold"><div class="k-label">VAT</div><div class="k-value">&euro;1,708</div></div>
+                <div class="kpi green"><div class="k-label">Total</div><div class="k-value">&euro;10,698</div></div>
+                <div class="kpi"><div class="k-label">Records</div><div class="k-value">118</div></div>
+            </div>
+            <div class="m-card">
+                <div class="m-row"><strong>Chaplin Pro</strong><span class="code-badge">CP</span></div>
+                <div class="m-row" style="margin-top:6px;font-size:13px;color:var(--text-secondary);"><span>41 records</span><span>Net &euro;3,120.00</span></div>
+                <div class="m-row" style="font-size:13px;"><span style="color:var(--text-secondary);">VAT &euro;592.80</span><strong>&euro;3,712.80</strong></div>
+            </div>
+            <div class="m-card">
+                <div class="m-row"><strong>MyChair</strong><span class="code-badge">MYC</span></div>
+                <div class="m-row" style="margin-top:6px;font-size:13px;color:var(--text-secondary);"><span>36 records</span><span>Net &euro;2,480.00</span></div>
+                <div class="m-row" style="font-size:13px;"><span style="color:var(--text-secondary);">VAT &euro;471.20</span><strong>&euro;2,951.20</strong></div>
+            </div>
+            <div class="m-card">
+                <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--text-muted);margin-bottom:4px;">Records</div>
+                <div class="m-rec"><div class="m-row"><strong>CP-2026-11-0041</strong><strong>&euro;94.01</strong></div><div class="m-row" style="font-size:12px;color:var(--text-secondary);"><span>Chaplin Pro &middot; 28 Nov</span><span>Net &euro;79.00</span></div></div>
+                <div class="m-rec"><div class="m-row"><strong>GRD-INV-2026-0112</strong><strong>&euro;178.50</strong></div><div class="m-row" style="font-size:12px;color:var(--text-secondary);"><span>Guardian &middot; 27 Nov</span><span>Net &euro;150.00</span></div></div>
+                <div class="m-rec"><div class="m-row"><strong>MYC-INV-2026-0642</strong><strong>&euro;58.31</strong></div><div class="m-row" style="font-size:12px;color:var(--text-secondary);"><span>MyChair &middot; 28 Nov</span><span>Net &euro;49.00</span></div></div>
+            </div>
+        </div>
+        <div style="flex:1;min-width:300px;">
+            <h2 style="margin-top:0;">What this page does</h2>
+            <ul>
+                <li><strong>Where it lives:</strong> new entry <em>Platform Sales</em> under <em>External Platforms</em> in the side menu (next to <em>Import Platform Sales</em>), proposed route <code>/ExternalPlatform/Sales</code>. A "View sales" link on each platform row of the External Platforms page opens it pre-filtered.</li>
+                <li><strong>Filters:</strong> platform, date range (with quick ranges), VAT period, text search. Filters are remembered between visits, like Invoices and Quotations.</li>
+                <li><strong>One set of numbers:</strong> Net feeds Profit &amp; Loss, Total feeds Cash Flow, VAT feeds the VAT return. The totals here must equal the External Platform Sales section of the VAT detail page for the same period.</li>
+                <li><strong>Active records only</strong> are counted. Inactive platforms stay in the list (greyed, with their old records reachable) so history is not hidden.</li>
+                <li><strong>By platform</strong> is always computed over the whole filtered period, not just the current page of records.</li>
+                <li><strong>Monthly trend</strong> is optional and collapsed by default; it can be dropped without affecting the rest.</li>
+                <li><strong>Empty state:</strong> "No platform sales found for this period. Import a sales file to get started." with an Import Sales button.</li>
+                <li><strong>Read-only:</strong> no edit or delete here. Corrections stay in the import flow.</li>
+                <li><strong>Export CSV</strong> exports the filtered records, with the same filters as the list.</li>
+            </ul>
+            <h2>Open questions for the spec</h2>
+            <ul>
+                <li>Customer name is now captured at import (decided). Rows imported before the change show a dash.</li>
+                <li>Should a row link to a record detail, or is the table enough?</li>
+                <li>Keep or drop the monthly trend card?</li>
+            </ul>
+            <p style="margin-top:14px;font-size:12px;color:var(--text-muted);">Sample data is illustrative. Totals add up: 5 active platforms, 118 records, net &euro;8,990.00 + VAT &euro;1,708.10 = &euro;10,698.10.</p>
+        </div>
+    </div>
+</div>
+
+<script>
+    // Highlight the chosen platform row (the real page would filter the records below).
+    function pick(row) {
+        document.querySelectorAll('#platformTable tbody tr').forEach(function (r) { r.classList.remove('selected'); });
+        row.classList.add('selected');
+    }
+
+    // Monthly trend (illustrative data, net per platform).
+    var months = ['Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov'];
+    var series = [
+        { name: 'Chaplin Pro', color: '#0D5EA6', data: [1800, 2100, 2400, 2700, 2900, 3120] },
+        { name: 'MyChair',     color: '#57B8E8', data: [1700, 1800, 1950, 2100, 2300, 2480] },
+        { name: 'Guardian',    color: '#129867', data: [1500, 1600, 1700, 1750, 1800, 1890] },
+        { name: 'BiliBooks',   color: '#C8912E', data: [700, 760, 800, 850, 900, 960] },
+        { name: 'WorkforcePi', color: '#8E6BBE', data: [300, 380, 420, 480, 500, 540] }
+    ];
+    var max = 0;
+    months.forEach(function (m, i) { var t = 0; series.forEach(function (s) { t += s.data[i]; }); if (t > max) max = t; });
+    var trend = document.getElementById('trend'), labels = document.getElementById('trendLabels');
+    months.forEach(function (m, i) {
+        var total = 0; series.forEach(function (s) { total += s.data[i]; });
+        var col = document.createElement('div'); col.className = 'col';
+        var tot = document.createElement('div'); tot.className = 'tot'; tot.textContent = '€' + total.toLocaleString(); col.appendChild(tot);
+        series.slice().reverse().forEach(function (s) {
+            var seg = document.createElement('div'); seg.className = 'seg';
+            seg.style.height = (s.data[i] / max * 150) + 'px'; seg.style.background = s.color;
+            seg.title = s.name + ': €' + s.data[i].toLocaleString();
+            col.appendChild(seg);
+        });
+        trend.appendChild(col);
+        var l = document.createElement('div'); l.textContent = m; labels.appendChild(l);
+    });
+    var legend = document.getElementById('legend');
+    series.forEach(function (s) { legend.insertAdjacentHTML('beforeend', '<span><i style="background:' + s.color + '"></i>' + s.name + '</span>'); });
+</script>
+</body>
+</html>

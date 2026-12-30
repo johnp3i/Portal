@@ -3645,6 +3645,7 @@ public class PortalDbContext : DbContext
 
             entity.Property(e => e.TransactionDate).IsRequired();
             entity.Property(e => e.InvoiceNumber).HasMaxLength(100);
+            entity.Property(e => e.CustomerName).HasMaxLength(200);
             entity.Property(e => e.NetAmount).HasColumnType("decimal(18,2)").IsRequired();
             entity.Property(e => e.VatAmount).HasColumnType("decimal(18,2)").IsRequired();
             entity.Property(e => e.TotalAmount).HasColumnType("decimal(18,2)").IsRequired();

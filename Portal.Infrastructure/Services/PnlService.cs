@@ -7,7 +7,8 @@ namespace Portal.Infrastructure.Services;
 /// <summary>
 /// Stateless computation service for Profit &amp; Loss reporting.
 /// Computes Revenue, COGS, Operating Expenses, derived figures, category breakdown,
-/// and year-over-year trend comparison from existing Payment and Purchase data.
+/// and year-over-year trend comparison from existing Payment, Purchase and active external platform sales
+/// (revenue = non-voided payments + NetAmount of active external sales records).
 /// </summary>
 public class PnlService : IPnlService
 {
@@ -168,7 +169,12 @@ public class PnlService : IPnlService
                         && p.PaymentDateUtc < endDateTime)
             .SumAsync(p => (decimal?)p.Amount) ?? 0m;
 
-        return revenue;
+        // External platform sales count as revenue at their NET amount (by TransactionDate).
+        var externalNet = await ExternalSalesQueries
+            .InRange(ExternalSalesQueries.Active(_dbContext, businessId), startDate, endDate)
+            .SumAsync(r => (decimal?)r.NetAmount) ?? 0m;
+
+        return revenue + externalNet;
     }
 
     private async Task<decimal> ComputePurchaseAmountAsync(DateOnly startDate, DateOnly endDate, int businessId, int purchaseTypeId)
